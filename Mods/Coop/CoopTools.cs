@@ -22,6 +22,7 @@ public sealed partial class CoopMod : IModTool, IModCommand
         "    --data: another game copy's data folder) |\n" +
         "  getsave ADDRESS[:PORT] FILE   (only fetch the host's save from the host's running game) |\n" +
         "  info [ADDRESS[:PORT]]   (this game's mods/data fingerprint; with an address: compare with the host's running game) |\n" +
+        "  port [PORT] [--close | --force]   (open / close the host's port on the router through UPnP, and the Windows Firewall state; --force: even without a public address) |\n" +
         "  status | store SLOT | record SLOT [--no-launch] | replay SLOT [--no-launch] | compare [--all] |\n" +
         "  run SLOT [--record | --autoplay] [--timeout SEC] [--stall SEC] [--script FILE]   (unattended: autopilot into the mission, replay, close, compare) |\n" +
         "  net SLOT [--guest DIR | --stand] [--start FILE] [--port N] [--timeout SEC] [--stall SEC] [--guest-plays] [--shots] [--names HOST,GUEST] [--drop SEC] [--late] [--rejoin SEC] [--after SEC] [--next] [--map-quit] [--win SEC] [--desync SEC] [--checkpoint SEC] [--menu-join] [--aim SEC]   (network test: this copy hosts, the GOG copy replays live over TCP;\n" +
@@ -79,6 +80,15 @@ public sealed partial class CoopMod : IModTool, IModCommand
                     File.WriteAllBytes(a[2], got.Data);
                     ctx.Log($"Got {got.HostFile} ({got.Data.Length} bytes) from {host}:{port} -> {a[2]}; saved at host log byte {got.LogFrom}, {got.TurnEnds} turn ends before");
                     return 0;
+                }
+                case "port":
+                {
+                    int port = a.Count > 1 && int.TryParse(a[1], out int pp) ? pp : NetSession.Load().Port;
+                    if (a.Contains("--close")) { ctx.Log(Connectivity.ClosePort(port) ? $"Port {port} closed on the router." : "Not closed: no UPnP router answered, or it refused."); return 0; }
+                    var r = Connectivity.OpenPort(port, a.Contains("--force"));
+                    ctx.Log($"{r.State}: {r.Message}");
+                    if (ctx.Game != null) ctx.Log(Connectivity.Describe(Connectivity.CheckFirewall(ctx.Game)));
+                    return r.State == Connectivity.PortState.Opened ? 0 : 1;
                 }
                 case "store": ctx.Log(NetTest.StoreStart(Slot())); return 0;
                 case "record": ctx.Log(NetTest.Prepare(Game(), Slot(), replay: false, launch)); return 0;

@@ -52,6 +52,7 @@ public static class ApplyCheck
         new() { Version = mod.Version, Files = FilesHash(mod), Settings = SettingsHash(settings) };
 
     /// <param name="files">State of the game folder (<see cref="GameFiles"/>).</param>
+    /// <param name="mod">The installed mod as it is now.</param>
     /// <param name="enabled">The mod is ticked in the profile.</param>
     /// <param name="settings">Current settings of the mod, including unsaved edits.</param>
     public static ApplyStatus StatusOf(GameFiles files, ModManifest mod, bool enabled, ModSettings settings)

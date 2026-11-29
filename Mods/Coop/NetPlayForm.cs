@@ -20,6 +20,16 @@ public sealed class NetPlayForm : Form
     readonly NumericUpDown _guestSlot = new() { Minimum = 1, Maximum = SaveBanks.GameSlots, Width = 60 };
     readonly Label _hostState = new() { AutoSize = true, MaximumSize = new Size(700, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
     readonly System.Windows.Forms.Timer _probe = new() { Interval = 3000 };
+    // Host: router port (UPnP) + Windows Firewall, see Connectivity
+    readonly CheckBox _upnp = new() { Text = "Open the port on the router automatically (UPnP)", AutoSize = true, Anchor = AnchorStyles.Left };
+    readonly Label _portState = new() { AutoSize = true, MaximumSize = new Size(600, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
+    readonly Label _fwState = new() { AutoSize = true, MaximumSize = new Size(560, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
+    readonly Button _fwFix = new() { Text = "Allow in firewall…", AutoSize = true, Visible = false };
+    readonly Button _copyAddress = new() { Text = "Copy address", AutoSize = true, Visible = false };
+    readonly System.Windows.Forms.Timer _portDelay = new() { Interval = 1200 };
+    Task<Connectivity.PortResult>? _opening;
+    int _openedPort;
+    string? _publicAddress;
     int _probing;
     readonly TextBox _out = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9F) };
 
@@ -44,6 +54,7 @@ public sealed class NetPlayForm : Form
         _share.SelectedItem = _share.Items.Cast<ShareItem>().FirstOrDefault(i => i.Slot == p.ShareSlot) ?? _share.Items[0];
         _getSave.Checked = p.GetSave;
         _steam.Checked = p.Steam;
+        _upnp.Checked = p.Upnp;
         if (_game?.Store == "GOG") { _steam.Checked = false; _steam.Text = "Through Steam: not with the GOG copy (it has no Steam)"; }
         _guestSlot.Maximum = Math.Max(SaveBanks.GameSlots, Math.Max(slots.Count, p.GuestSlot + 1));
         _guestSlot.Value = p.GuestSlot + 1;
@@ -64,6 +75,9 @@ public sealed class NetPlayForm : Form
         top.Controls.Add(Row(_host, Caption("port:"), _port));
         top.Controls.Add(Row(Indent(), Caption("give the guest my save:"), _share));
         top.Controls.Add(Row(Indent(), _steam));
+        top.Controls.Add(Row(Indent(), _upnp));
+        top.Controls.Add(Row(Indent(), _portState, _copyAddress));
+        top.Controls.Add(Row(Indent(), _fwState, _fwFix));
         top.Controls.Add(Row(_join, Caption("host's address:"), _address, Hint("e.g. 192.168.1.20 or 26.1.2.3:27015")));
         top.Controls.Add(Row(Indent(), _hostState));
         top.Controls.Add(Row(Indent(), _getSave, _guestSlot, Hint("(what is there now is kept as a save bank)")));
@@ -88,8 +102,29 @@ public sealed class NetPlayForm : Form
         // Join: the host's state while the address is typed (reachable? in a battle?), every few seconds.
         _probe.Tick += (_, _) => Probe();
         _address.TextChanged += (_, _) => _hostState.Text = "";
-        Shown += (_, _) => { Probe(); _probe.Start(); };
-        FormClosed += (_, _) => _probe.Dispose();
+        Shown += (_, _) => { Probe(); _probe.Start(); CheckConnection(); };
+        FormClosed += (_, _) => { _probe.Dispose(); _portDelay.Dispose(); };
+
+        // Host: the router port follows the port box (once typing stops) and the UPnP tick.
+        _portDelay.Tick += (_, _) => { _portDelay.Stop(); CheckConnection(); };
+        _port.ValueChanged += (_, _) => { _portDelay.Stop(); _portDelay.Start(); };
+        _upnp.CheckedChanged += (_, _) =>
+        {
+            if (!_upnp.Checked && _openedPort > 0)
+            {
+                int old = _openedPort;
+                _openedPort = 0;
+                Task.Run(() => Connectivity.ClosePort(old));
+            }
+            CheckConnection();
+        };
+        _fwFix.Click += (_, _) => FixFirewall();
+        _copyAddress.Click += (_, _) =>
+        {
+            if (_publicAddress == null) return;
+            Clipboard.SetText(_publicAddress);
+            Show($"Copied {_publicAddress}: send it to the guest (they type it as the host's address).");
+        };
 
         // What was typed is kept for next time even without a start (closing the window).
         FormClosing += (_, _) => { try { NetSession.Save(Current()); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } };
@@ -104,7 +139,7 @@ public sealed class NetPlayForm : Form
 
     void StartGame(bool launch)
     {
-        if (_host.Checked) { Run(() => NetSession.Start(RequireGame(), Current(), launch)); return; }
+        if (_host.Checked) { StartHost(launch); return; }
         GameInstall game;
         try { game = RequireGame(); }
         catch (InvalidOperationException ex) { Show("ERROR: " + ex.Message); return; }
@@ -115,6 +150,103 @@ public sealed class NetPlayForm : Form
             Show(join.Result ?? (join.Error != null ? "ERROR: " + join.Error : "Join cancelled."));
         }
         _probe.Start();
+    }
+
+    /// <summary>Host: the router port is opened (or renewed) first, then the session; the port's state goes on top of the answer.</summary>
+    void StartHost(bool launch)
+    {
+        var profile = Current();
+        if (!_upnp.Checked || _game == null) { Run(() => NetSession.Start(RequireGame(), profile, launch)); return; }
+        UseWaitCursor = true;
+        Show("Opening the port on the router…");
+        OpenPortAsync(profile.Port).ContinueWith(t => BeginInvoke(new Action(() =>
+        {
+            UseWaitCursor = false;
+            ShowPort(t.Result, profile.Port);
+            try { Show(t.Result.Message + Environment.NewLine + Environment.NewLine + NetSession.Start(RequireGame(), profile, launch)); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { Show("ERROR: " + ex.Message); }
+        })));
+    }
+
+    /// <summary>One router request at a time (a new one waits for the one running).</summary>
+    Task<Connectivity.PortResult> OpenPortAsync(int port)
+    {
+        var prev = _opening;
+        var task = Task.Run(() =>
+        {
+            try { prev?.Wait(); } catch (AggregateException) { }
+            return Connectivity.OpenPort(port);
+        });
+        _opening = task;
+        return task;
+    }
+
+    /// <summary>Host: the firewall state, and with UPnP ticked the port opened on the router; both in the background.</summary>
+    void CheckConnection()
+    {
+        if (!_host.Checked || !Visible) return;
+        if (_game is { } game)
+            Task.Run(() => Connectivity.CheckFirewall(game)).ContinueWith(t => UI(() => ShowFirewall(t.Result)));
+        int port = (int)_port.Value;
+        if (!_upnp.Checked)
+        {
+            _copyAddress.Visible = false;
+            SetLabel(_portState, $"Over the internet the guest needs TCP port {port} forwarded on your router to this PC ({Connectivity.LanAddress()}) — or Steam / a VPN.",
+                SystemColors.GrayText);
+            return;
+        }
+        SetLabel(_portState, $"● Opening port {port} on the router…", SystemColors.GrayText);
+        int old = _openedPort;
+        OpenPortAsync(port).ContinueWith(t =>
+        {
+            if (old > 0 && old != port && t.Result.State == Connectivity.PortState.Opened) Connectivity.ClosePort(old);
+            UI(() => { if ((int)_port.Value == port && _upnp.Checked) ShowPort(t.Result, port); });
+        });
+    }
+
+    void ShowPort(Connectivity.PortResult r, int port)
+    {
+        if (r.State == Connectivity.PortState.Opened) _openedPort = port;
+        _publicAddress = r.PublicAddress;
+        _copyAddress.Visible = r.PublicAddress != null && _host.Checked;
+        SetLabel(_portState, "● " + r.Message, r.State switch
+        {
+            Connectivity.PortState.Opened => Color.ForestGreen,
+            Connectivity.PortState.NoPublicAddress or Connectivity.PortState.Taken => Color.Firebrick,
+            _ => Color.DarkOrange,
+        });
+    }
+
+    void ShowFirewall(Connectivity.FirewallState st)
+    {
+        SetLabel(_fwState, "● " + Connectivity.Describe(st), st switch
+        {
+            Connectivity.FirewallState.Allowed or Connectivity.FirewallState.Off => Color.ForestGreen,
+            Connectivity.FirewallState.Blocked => Color.Firebrick,
+            _ => Color.DarkOrange,
+        });
+        _fwFix.Visible = _host.Checked && st is not (Connectivity.FirewallState.Allowed or Connectivity.FirewallState.Off);
+    }
+
+    void FixFirewall()
+    {
+        if (_game is not { } game) return;
+        var error = Connectivity.AllowInFirewall(game);
+        Show(error == null ? "Windows Firewall rule added: the game may accept connections now." : "Firewall rule not added: " + error);
+        ShowFirewall(Connectivity.CheckFirewall(game));
+    }
+
+    /// <summary>Runs on the window's thread; nothing once the window is closed.</summary>
+    void UI(Action a)
+    {
+        try { if (!IsDisposed) BeginInvoke(a); }
+        catch (InvalidOperationException) { }
+    }
+
+    static void SetLabel(Label label, string text, Color color)
+    {
+        label.Text = text;
+        label.ForeColor = color;
     }
 
     void CollectLogs()
@@ -197,6 +329,9 @@ public sealed class NetPlayForm : Form
         _address.Enabled = _join.Checked;
         _share.Enabled = _host.Checked;
         _steam.Enabled = _host.Checked && _game?.Store != "GOG";
+        _upnp.Visible = _portState.Visible = _fwState.Visible = _host.Checked;
+        if (!_host.Checked) _fwFix.Visible = _copyAddress.Visible = false;
+        else if (Visible) CheckConnection();
         _getSave.Enabled = _join.Checked;
         if (!_join.Checked) _hostState.Text = "";
         _guestSlot.Enabled = _join.Checked && _getSave.Checked;
@@ -211,7 +346,7 @@ public sealed class NetPlayForm : Form
     {
         Name = _name.Text, Host = _host.Checked, Port = (int)_port.Value, Address = _address.Text.Trim(),
         ShareSlot = (_share.SelectedItem as ShareItem)?.Slot ?? -1, GetSave = _getSave.Checked, GuestSlot = (int)_guestSlot.Value - 1,
-        Steam = _steam.Checked,
+        Steam = _steam.Checked, Upnp = _upnp.Checked,
     };
 
     GameInstall RequireGame() => _game ?? throw new InvalidOperationException("No game folder set in the loader.");

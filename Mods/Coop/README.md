@@ -30,9 +30,13 @@ invite: the host presses **F8** in the game, or Shift+Tab → friends → Invite
 there goes to a save bank, `auto coop <time>`) and joins the host's battle. No address, no port, no VPN — Steam
 relays the connection. A guest whose game already runs is restarted by it (not during a battle).
 
-Without Steam (GOG copy) the guest has to reach the host's TCP port: forward it on the host's router, or both join a
-virtual LAN (Radmin VPN, ZeroTier, Tailscale) and use its address. Windows asks the host once whether the game may
-use the network — allow it.
+Without Steam (GOG copy) the guest has to reach the host's TCP port. The Network game window does what it can by itself:
+it opens the port on the host's router (UPnP, renewed at every start, gone after 12 h) and shows the internet address
+to give the guest (**Copy address**), and it checks Windows Firewall (**Allow in firewall…** replaces a rule that blocks
+the game, Windows asks for admin rights). When the router has no public address (the provider shares one between
+customers — CGNAT — or there is a second router), no port forwarding can work: the window says so — play through
+Steam or both join a virtual LAN (Radmin VPN, ZeroTier, Tailscale) and use its address. Without UPnP: forward the
+port by hand in the router.
 
 Before anything else the guest's loader checks with the host's game that both have the same Co-op version and the
 same game data (same mods with the same settings — Randomizer: the same seed). If not, it doesn't start and says
@@ -121,9 +125,13 @@ Not done yet: more than 2 players, Steam invites (instead of an IP address).
 банк сохранений `auto coop <время>`) и входит в бой хоста. Ни адреса, ни порта, ни VPN — связь идёт через Steam.
 Уже запущенную игру гостя это перезапустит (не во время боя).
 
-Без Steam (копия GOG) гость должен достучаться до TCP-порта хоста: пробросьте его на роутере хоста или оба зайдите в
-виртуальную сеть (Radmin VPN, ZeroTier, Tailscale) и используйте её адрес. Windows один раз спросит хоста, можно ли
-игре в сеть, — разрешите.
+Без Steam (копия GOG) гость должен достучаться до TCP-порта хоста. Окно Network game делает что может само: открывает
+порт на роутере хоста (UPnP, обновляется при каждом запуске, сам закрывается через 12 ч), показывает интернет-адрес для
+гостя (**Copy address**) и проверяет брандмауэр Windows (**Allow in firewall…** заменяет правило, которое блокирует
+игру; Windows спросит права администратора). Если у роутера нет публичного адреса (провайдер делит один адрес между
+клиентами — CGNAT — или стоит второй роутер), никакой проброс не поможет — окно так и скажет: играйте через Steam или
+оба зайдите в виртуальную сеть (Radmin VPN, ZeroTier, Tailscale) и используйте её адрес. Без UPnP пробросьте порт на
+роутере вручную.
 
 Сначала загрузчик гостя сверяется с игрой хоста: одна ли версия Co-op и одинаковые ли данные игры (те же моды с теми
 же настройками; Randomizer — тот же сид). Если нет — игра не запускается, а окно пишет, что именно отличается
