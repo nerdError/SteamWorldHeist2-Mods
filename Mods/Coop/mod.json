@@ -14,6 +14,8 @@
     { "id": "labelsHeader", "type": "header", "label": "Labels" },
     { "id": "labelAlways", "type": "bool", "label": "Name tags over the crewmates all the time, in the owner's colour", "default": true },
     { "id": "labelTurn", "type": "bool", "label": "Without name tags: show owners at the start of every player turn", "default": true },
-    { "id": "labelSelect", "type": "bool", "label": "Without name tags: show the owner when a bot is selected", "default": true }
+    { "id": "labelSelect", "type": "bool", "label": "Without name tags: show the owner when a bot is selected", "default": true },
+    { "id": "devHeader", "type": "header", "label": "Developer" },
+    { "id": "testAi", "type": "bool", "label": "Tests only: the game's AI plays the crew (leave off to play)", "default": false }
   ]
 }

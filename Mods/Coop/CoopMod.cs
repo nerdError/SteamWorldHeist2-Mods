@@ -32,7 +32,7 @@ public sealed partial class CoopMod : IModPlugin
         CoopInstall.AddDllLoader(ctx, DllPath, netplay: true);
         ctx.Lua.AddGlobalModule("coop", CoopInstall.CoopLua(2, [], crew.Personas, crew.Entities,
             s.Bool("labelTurn"), s.Bool("labelSelect"), inputLock: false, netplay: true, ["all", "all", "all", "all"], s.Bool("labelAlways"),
-            NetSession.DllId(Path.Combine(ctx.Mod.Dir, "swh2coop.dll"))));
+            NetSession.DllId(Path.Combine(ctx.Mod.Dir, "swh2coop.dll")), s.Bool("testAi")));
         int scripts = CoopInstall.HookMissions(ctx);
         HookWorldMap(ctx);
         CoopInstall.AddModifiers(ctx);
@@ -43,6 +43,7 @@ public sealed partial class CoopMod : IModPlugin
         AddMenuInfo(ctx);
         AddPopups(ctx);
         AddNameTags(ctx);
+        if (s.Bool("testAi")) CrewAi(ctx);
 
         ctx.Report.Section("Co-op (network)");
         ctx.Report.Line("Start a network game from the loader: select NE Co-op → Network game… (host or join, nickname).");
@@ -357,6 +358,38 @@ public sealed partial class CoopMod : IModPlugin
             $"\t\t\t<ContentAlignment>c</ContentAlignment>\r\n\t\t\t<ContentColor>{OwnerTextColors[i - 1]}</ContentColor>\r\n\t\t</Style>\r\n\t\t"));
         xml = xml.Insert(close, labels).Insert(open, frames).Insert(styles, style);   // back to front: offsets stay valid
         ctx.Content.WriteText(file, xml, bom: ctx.Content.ReadOriginal(file) is [0xEF, 0xBB, 0xBF, ..]);
+    }
+
+    /// <summary>
+    /// Tests (setting testAi): the crew gets the enemies' ranged AI (&lt;AI&gt; and the AI's actions in the CREW template's Actor), so the game's own
+    /// AI can play the crewmates in an unattended network test (netplay.c, "AI crew"). Never for playing.
+    /// </summary>
+    static void CrewAi(ModContext ctx)
+    {
+        const string file = "Definitions/entities.crew.xml", anchor = "<Faction>cowbots</Faction>";
+        var xml = ctx.Content.ReadText(file);
+        int crew = xml.IndexOf("<Entity Name=\"CREW\"", StringComparison.Ordinal);
+        int at = crew < 0 ? -1 : xml.IndexOf(anchor, crew, StringComparison.Ordinal);
+        if (at < 0) throw new InvalidOperationException($"{file}: CREW template not as expected.");
+        // The AI aims with enemy_aim and opens doors with enemy_open_door (ENEMY_BASE); without them the crew stood still (2026-11-29).
+        const string melee = "<Action>melee</Action>";
+        int act = xml.IndexOf(melee, at, StringComparison.Ordinal);
+        if (act < 0) throw new InvalidOperationException($"{file}: CREW actions not as expected.");
+        xml = xml.Insert(act + melee.Length, "\r\n\t\t\t\t<Action>enemy_aim</Action>\r\n\t\t\t\t<Action>enemy_open_door</Action>");
+        xml = xml.Insert(at + anchor.Length, "\r\n\t\t\t<AI>ai_basic_range</AI>");
+        // The dummy's entity (mission_hook.lua aiSpawnDummy): a crewmate (the player's turn takes crew only) whose own
+        // faction is townsfolk — SetActorFaction alone gave that faction no turn (2026-11-29).
+        const string end = "</EntityDefinitions>";
+        xml = xml.Insert(xml.LastIndexOf(end, StringComparison.Ordinal),
+            "\t<Entity Name=\"coop_ai_dummy\" Template=\"crew_wesley\">\r\n\t\t<Actor>\r\n\t\t\t<Faction>townsfolk</Faction>\r\n\t\t</Actor>\r\n\t</Entity>\r\n");
+        ctx.Content.WriteText(file, xml, bom: ctx.Content.ReadOriginal(file) is [0xEF, 0xBB, 0xBF, ..]);
+        // The dummy that keeps the player's faction from being empty (mission_hook.lua aiCrewHand).
+        const string mods = "Definitions/modifiers.xml", close = "</ModifierDefinitions>";
+        var m = ctx.Content.ReadText(mods);
+        ctx.Content.WriteText(mods, m.Insert(m.IndexOf(close, StringComparison.Ordinal), "\t<Modifier Name=\"coop_ai_dummy\">\r\n" +
+            "\t\t<StatusFlags>invulnerable, harmless, immaterial, hide_health_bar, ai_ignored, player_ignored, movement_disabled</StatusFlags>\r\n" +
+            "\t</Modifier>\r\n"), bom: ctx.Content.ReadOriginal(mods) is [0xEF, 0xBB, 0xBF, ..]);
+        ctx.Log("Co-op: TEST setting on — the game's AI plays the crew.");
     }
 
     const int MenuLines = 4;

@@ -120,7 +120,7 @@ public static class CoopInstall
     /// <summary>coop.lua with the install-time values filled in.</summary>
     public static string CoopLua(int players, IEnumerable<KeyValuePair<string, int>> manual, List<string> personas,
         SortedDictionary<string, string> entities, bool labelTurn, bool labelSelect, bool inputLock, bool netplay, IEnumerable<string> devices,
-        bool labelAlways = false, string dllSrc = "") =>
+        bool labelAlways = false, string dllSrc = "", bool testAi = false) =>
         Resource("coop.lua")
             .Replace("{PLAYERS}", players.ToString())
             .Replace("{MANUAL}", string.Join(", ", manual.Select(kv => $"[\"{kv.Key}\"] = {kv.Value}")))
@@ -133,6 +133,7 @@ public static class CoopInstall
             .Replace("{INPUT_LOCK}", inputLock ? "true" : "false")
             .Replace("{NET_TEST}", netplay ? "true" : "false")
             .Replace("{DLL_SRC}", dllSrc)
+            .Replace("{TEST_AI}", testAi ? "true" : "false")
             .Replace("{DEVICES}", string.Join(", ", devices.Select(d => $"\"{d}\"")));
 
     /// <summary>The mission hook (Lua/mission_hook.lua) appended to every combat mission script.</summary>

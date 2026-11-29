@@ -29,6 +29,7 @@ C.labelAlways = {LABEL_ALWAYS}  -- name tags over the crewmates all the time (C.
 C.inputLock = {INPUT_LOCK}
 C.devices = { {DEVICES} }     -- player -> input device ("kbm", "pad1".."pad4", "all")
 C.netTest = {NET_TEST}        -- netplay test (developer): the dll's recorder is on
+C.testAi = {TEST_AI}          -- installed with the test setting testAi: the crew may be handed to the AI
 C.dllSrc = "{DLL_SRC}"        -- source id of the Coop dll this script was installed with (the dll compares it: Apply missed)
 
 C.script = "?"
@@ -89,6 +90,10 @@ function C.Enter(script)
 		if path and path ~= "" then C.netLog = path end
 	end
 	C.netWrite("# mission script " .. tostring(script))
+	-- Tests: the dll's "aicrew" (mission_hook.lua aiCrew).
+	f = io.open(file("swh2_net_aicrew.txt"), "r")
+	C.netAiCrew = C.testAi and f ~= nil
+	if f then f:close() end
 	-- For the dll: this scene is a combat mission (the bar, the submarine and the shops have no mission hook).
 	f = io.open(file("swh2_net_combat.txt"), "w")
 	if f then f:write(tostring(script), "\n", C.dllSrc, "\n"); f:close() end

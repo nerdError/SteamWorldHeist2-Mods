@@ -2911,6 +2911,77 @@ static void SelectWatch(void *sim)
     NetLog("# turn: no crewmate of this player was selected: the first one with points selected");
 }
 
+/* AI crew (tests, 2026-11-29): the control line "aicrew" -> swh2_net_aicrew.txt; the mission Lua (mission_hook.lua
+ * aiCrew, Coop setting testAi) moves the crew to the AI ally faction at the landing, so the game's AI plays it. */
+static int aiCrew;
+/* The turn order (turn state [+0x08..+0x18]: vector of faction names, MSVC std::string = 32 bytes: inline text or pointer,
+ * size +0x10, capacity +0x18; [+0x20] = index of the current one) gets the factions of the living actors at each round's
+ * begin (0x483c00, new ones appended). The first round begins before the landing, so the AI crew's faction townsfolk
+ * (mission_hook.lua aiCrew) had no turn in round 1 (2026-11-29): it is appended here as soon as it's missing. */
+static void AiCrewFactions(void *sim)
+{
+    static int told;
+    __try
+    {
+        char *turn = (char *)FactionDoneObject(sim), *state = turn ? *(char **)(turn + 0x18) : NULL;
+        if (!state) return;
+        char **v = (char **)(state + 8);
+        static int listedFor = -1;
+        if (*(int *)(state + 4) != listedFor)   /* diagnostics: the order once per round */
+        {
+            char text[300];
+            int len = sprintf(text, "# ai crew: round %d, turn order:", listedFor = *(int *)(state + 4));
+            for (char *s = v[0]; s < v[1] && len < 260; s += 32)
+            {
+                unsigned long long size = *(unsigned long long *)(s + 0x10), cap = *(unsigned long long *)(s + 0x18);
+                len += sprintf(text + len, " %.*s", (int)(size < 30 ? size : 30), cap >= 16 ? *(char **)s : s);
+            }
+            NetLog("%s (now %d)", text, *(int *)(state + 0x20));
+        }
+        for (char *s = v[0]; s < v[1]; s += 32)
+        {
+            unsigned long long size = *(unsigned long long *)(s + 0x10), cap = *(unsigned long long *)(s + 0x18);
+            const char *text = cap >= 16 ? *(char **)s : s;
+            if (size == 9 && memcmp(text, "townsfolk", 9) == 0) return;
+        }
+        if (v[1] >= v[2])   /* full (round 1: room for exactly its two): a bigger buffer from the game's heap, the strings moved */
+        {
+            DWORD newRva = ExeRva(RVA_OpNew);
+            size_t n = (size_t)(v[1] - v[0]);
+            char *buf = newRva ? (char *)((OpNew_t)(base + newRva))(n + 8 * 32) : NULL;
+            if (!buf) { if (!told) { told = 1; NetLog("# ai crew: no room in the turn order for townsfolk"); } return; }
+            memcpy(buf, v[0], n);   /* the old buffer is left (the game's heap) */
+            v[0] = buf; v[1] = buf + n; v[2] = buf + n + 8 * 32;
+        }
+        char *s = v[1];
+        memset(s, 0, 32);
+        memcpy(s, "townsfolk", 9);
+        *(unsigned long long *)(s + 0x10) = 9;
+        *(unsigned long long *)(s + 0x18) = 15;
+        v[1] = s + 32;
+        NetLog("# ai crew: townsfolk added to the turn order (%d factions)", (int)((v[1] - v[0]) / 32));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { if (!told) { told = 1; NetLog("# ai crew: the turn order can't be read"); } }
+}
+
+/* Diagnostics: every 5 s the actors of the turn state (whose turn it is) with their action points. */
+static void AiCrewReport(void *sim)
+{
+    if (aiCrew && combatScene == 1 && frame % 30 == 0) AiCrewFactions(sim);
+    if (!aiCrew || combatScene != 1 || frame % 300 != 150) return;
+    int ids[64], n = CurrentFactionActors(sim, ids, 64), len;
+    char text[600];
+    len = sprintf(text, "# ai crew: turn state %d actor(s):", n);
+    for (int i = 0; i < n && len < 560; i++)
+    {
+        void *a = FindActor(sim, ids[i]);
+        int ap = -99;
+        if (a) __try { ap = *(int *)((char *)a + 0x90); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        len += sprintf(text + len, " %d:%d", ids[i], ap);
+    }
+    NetLog("%s", text);
+}
+
 /* Live guest: the replay has not moved for STUCK_MS while the host's log had more for it (2026-11-28, laptop test 9:
  * "the game hangs; ideally it would fix itself after a timeout") — it rejoins the host's battle from a new save. */
 #define STUCK_MS 60000
@@ -3036,6 +3107,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         if (hosting) { HostPump(sim); TurnWatch(sim); }
         if (me && sim == mainSim) ApWatch(sim);
         Pump(sim);
+        if (sim == mainSim) AiCrewReport(sim);
         if (me && sim == mainSim) { AimWatch(); AimDraw(sim); MoveWatch(); MoveDraw(sim); SelectWatch(sim); }
         if (me == 2 && live) StuckWatch();
 
@@ -4504,6 +4576,7 @@ void NetInstall(char *exeBase, const wchar_t *dir)
             if (strncmp(line, "drop ", 5) == 0) NetTcpTestDrop(atoi(line + 5) * 1000);   /* test: reconnect */
             /* test stand: Continue on the slot by itself at game start, as a loader's guest (nothing pressed in the menu) */
             if (strcmp(line, "continue") == 0) { loaderSlot = 1; inputBlockUntil = GetTickCount64() + 40000; }
+            if (strcmp(line, "aicrew") == 0) aiCrew = 1;   /* tests: the game's AI plays this player's crewmates */
         }
         fclose(f);
     }
@@ -4571,6 +4644,13 @@ void NetInstall(char *exeBase, const wchar_t *dir)
     DeleteFileW(movePath);
     _snwprintf(combatPath, MAX_PATH, L"%s\\swh2_net_combat.txt", dir);
     DeleteFileW(combatPath);
+    {
+        /* tests: the mission Lua hands the crew to the game's AI (coop.lua C.netAiCrew) */
+        wchar_t ai[MAX_PATH];
+        _snwprintf(ai, MAX_PATH, L"%s\\swh2_net_aicrew.txt", dir);
+        if (aiCrew) { FILE *af = _wfopen(ai, L"w"); if (af) { fputs("1\n", af); fclose(af); } }
+        else DeleteFileW(ai);
+    }
 
     if (hostPort > 0)
         NetLog(NetTcpHost(bindAddr, hostPort, outPath) ? "# host: guests connect to %s port %d" : "# ERROR: host on %s port %d not started",

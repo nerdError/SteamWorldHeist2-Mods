@@ -88,7 +88,10 @@ public sealed partial class CoopMod : IModTool, IModCommand
                     string? Opt(string name) { int i = a.ToList().IndexOf(name); return i >= 0 && i + 1 < a.Count ? a[i + 1] : null; }
                     int timeout = int.TryParse(Opt("--timeout"), out int t) ? t : 900, stall = int.TryParse(Opt("--stall"), out int st) ? st : 90;
                     var script = Opt("--script") is { } file ? File.ReadAllLines(file) : null;
-                    ctx.Log(NetTest.Run(Game(), Slot(), replay: !a.Contains("--record"), timeout, stall, script, out bool runDiffers, autoplay: a.Contains("--autoplay")));
+                    NetTest.AiCrew = a.Contains("--ai");
+                    NetTest.StartOverride = Opt("--start");
+                    NetTest.MissionCheat = Opt("--mission");
+                    ctx.Log(NetTest.Run(Game(), Slot(), replay: !a.Contains("--record"), timeout, stall, script, out bool runDiffers, autoplay: a.Contains("--autoplay"), standRun: a.Contains("--stand")));
                     return runDiffers ? 1 : 0;
                 }
                 case "net":

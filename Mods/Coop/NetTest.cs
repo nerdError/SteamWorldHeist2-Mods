@@ -17,6 +17,11 @@ public static class NetTest
 
     public static string Dir => SaveBanks.SavesRoot;
     public static string ControlFile => Path.Combine(HostDir, "swh2_net.txt");
+    /// <summary>Tests: the game's AI plays the crew (control line "aicrew"; needs the install's Coop setting testAi).</summary>
+    public static bool AiCrew;
+    /// <summary>Tests (<c>nettest run --mission ID</c>): 5 s into the start's mission the CheatMenu cheat "mission ID" takes the
+    /// game into that mission (from its landing: OnCrewDeployed, the turn order built anew).</summary>
+    public static string? MissionCheat;
     public static string RecordLog => Path.Combine(HostDir, "swh2_net_record.log");
     public static string ReplayLog => Path.Combine(HostDir, "swh2_net_replay.log");
     public static string ReplayedLog => Path.Combine(HostDir, "swh2_net_replayed.log");
@@ -118,7 +123,7 @@ public static class NetTest
         var auto = account.Put(slot, File.ReadAllBytes(start));
         lines.Add($"Test start put into slot {slot + 1}" + (auto != null ? $" (what was there is kept as bank \"{auto.Name}\")." : "."));
         Directory.CreateDirectory(HostDir);
-        File.WriteAllText(ControlFile, autoplay ? "autoplay\n" : replay ? "replay\n" : "record\n");
+        File.WriteAllText(ControlFile, (autoplay ? "autoplay\n" : replay ? "replay\n" : "record\n") + (AiCrew ? "aicrew\n" : ""));
         lines.Add(replay
             ? $"Replay on. In the game: Continue / load slot {slot + 1}, enter the mission and don't touch anything until the replay is done (then quit and compare)."
             : $"Recording on. In the game: Continue / load slot {slot + 1}, play a few turns (let the enemies act), then quit the game.");
@@ -154,10 +159,10 @@ public static class NetTest
     /// </summary>
     /// <param name="autoplay">Make a fresh record instead: the player's commands of the current record are played, the
     /// rest of the battle runs as in a normal recording; the result replaces the record.</param>
-    public static string Run(GameInstall game, int slot, bool replay, int timeoutSec, int stallSec, IEnumerable<string>? script, out bool differs, bool autoplay = false)
+    public static string Run(GameInstall game, int slot, bool replay, int timeoutSec, int stallSec, IEnumerable<string>? script, out bool differs, bool autoplay = false, bool standRun = false)
     {
         differs = true;
-        stand = false;
+        stand = standRun;   // --stand: the test copy as game instance 8, its own saves (not the Steam account's)
         testExes.Clear();
         testExes.Add(Path.GetFullPath(game.ExePath));
         var sb = new StringBuilder();
@@ -502,6 +507,8 @@ public static class NetTest
         bool minimized = false;
         DateTime? finished = null;
         string end = "timeout";
+        DateTime? firstLog = null;
+        bool cheatSent = false;
         while (true)
         {
             Thread.Sleep(2000);
@@ -509,6 +516,13 @@ public static class NetTest
             if (!game.IsRunning && (DateTime.Now - started).TotalSeconds > 20) { end = "the game closed"; break; }
             long size = File.Exists(outLog) && File.GetLastWriteTime(outLog) >= started ? new FileInfo(outLog).Length : 0;
             if (size != lastSize) { lastSize = size; lastChange = DateTime.Now; }
+            if (size > 0 && firstLog == null) firstLog = DateTime.Now;
+            if (MissionCheat != null && !cheatSent && firstLog != null && (DateTime.Now - firstLog.Value).TotalSeconds > 5)
+            {
+                cheatSent = true;
+                File.AppendAllText(Path.Combine(HostDir, "swh2_cheats_cmd.txt"), $"{DateTime.UtcNow:HHmmssfff} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} mission {MissionCheat}\n");
+                sb.AppendLine($"Cheat \"mission {MissionCheat}\" sent {(DateTime.Now - started).TotalSeconds:0} s after the start.");
+            }
             if (finished == null && size > 0 && ReadShared(outLog) is var text)
             {
                 if (text.Contains("# mission over")) { end = "mission over (" + (text.Contains("# mission over: victory") ? "victory" : "crew lost") + ")"; break; }

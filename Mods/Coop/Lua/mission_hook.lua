@@ -64,9 +64,70 @@ do
 
 	run(function() C.Enter(coopScript) end)
 
+	-- Tests (the dll's control line "aicrew", Coop setting testAi): the game's own AI plays the crew as the AI ally
+	-- faction townsfolk (friendly to the player, hostile to the enemies), like the AI allies of the rebel campaign.
+	-- At the landing (OnCrewDeployed, before the first player turn's list is made) the crew goes to townsfolk, and a
+	-- dummy (entity coop_ai_dummy, a crewmate added by the test install; modifier coop_ai_dummy: invulnerable, harmless,
+	-- ignored by everyone, can't move) takes its place in the player's faction; the player's turn — only the dummy in it —
+	-- is ended at once each time. The dll adds townsfolk to the turn order (it only gets the factions at a round's begin).
+	-- Found on 2026-11-29 (west_caribbea_23): an empty player faction = mission lost; a non-crew dummy is left out of the
+	-- player's turn (0 actors: stuck); SetActorFaction gives no turn by itself; SetCurrentFactionDone before a begun player
+	-- turn closed the game; crew moved after its turn began lost its points with that turn's end.
+	local aiDone, aiTick, aiEndedAt, aiDummy, aiTurn, aiOff = false, 0, -1000, nil, false, false
+	local function aiSpawnDummy()
+		if not C.netAiCrew or aiDummy then return end
+		aiDummy = FindEntityWithName("coop_ai_dummy")
+		if aiDummy then return end
+		local crew = (GetActorsWithFaction(GetPlayerFaction()) or {})[1]
+		if not crew then C.netWrite("# ai crew: no dummy (no crew)"); return end
+		SpawnEntity("coop_ai_dummy", GetEntityPosition(crew), Vector.Left, "coop_ai_dummy")
+		aiDummy = FindEntityWithName("coop_ai_dummy")
+		if not aiDummy then C.netWrite("# ai crew: the dummy did not spawn"); return end
+		AddModifier(aiDummy, "coop_ai_dummy")
+	end
+	local function aiHand()
+		if aiDone or not C.netAiCrew then return end
+		aiDone = true
+		if not aiDummy then aiSpawnDummy() end
+		local n = 0
+		for _, a in ipairs(GetActorsWithFaction(GetPlayerFaction()) or {}) do
+			if a ~= aiDummy then SetActorFaction(a, "townsfolk"); SetActorAlert(a, true); n = n + 1 end
+		end
+		if aiDummy then SetActorFaction(aiDummy, GetPlayerFaction()) end
+		C.netWrite("# ai crew: " .. n .. " crewmate(s) moved to townsfolk (the game's AI plays them), dummy "
+			.. (aiDummy and "in the player's faction" or "missing"))
+	end
+	local function aiCrew()
+		if not C.netAiCrew or aiOff then return end
+		aiTick = aiTick + 1
+		if aiTick % 300 == 0 then
+			C.netWrite("# ai crew: faction " .. tostring(GetCurrentFaction()) .. (aiTurn and "" or " (no player turn begun yet)")
+				.. (IsActionsOngoing() and ", actions" or "") .. (IsCameraSequenceActive() and ", camera" or "")
+				.. ", player " .. #(GetActorsWithFaction(GetPlayerFaction()) or {}) .. ", townsfolk " .. #(GetActorsWithFaction("townsfolk") or {}))
+		end
+		-- The whole crew down: the dummy goes too, so the game ends the mission as lost (it kept the faction alive).
+		if aiDone and aiDummy and #(GetActorsWithFaction("townsfolk") or {}) == 0 and not IsActionsOngoing() then
+			C.netWrite("# ai crew: the crew is down: the dummy removed (mission lost)")
+			local d = aiDummy
+			aiDummy, aiOff = nil, true   -- C is read-only here
+			DestroyEntity(d)
+			return
+		end
+		if aiTurn and GetCurrentFaction() == GetPlayerFaction() and not IsActionsOngoing() and not IsCameraSequenceActive() then
+			local left = 0
+			for _, a in ipairs(GetActorsWithFaction(GetPlayerFaction()) or {}) do if a ~= aiDummy then left = left + 1 end end
+			if left == 0 and aiTick - aiEndedAt > 60 then
+				aiEndedAt = aiTick
+				C.netWrite("# ai crew: the player's turn has only the dummy: ended")
+				SetCurrentFactionDone()
+			end
+		end
+	end
+
 	local origCrewDeployed = OnCrewDeployed
 	function OnCrewDeployed(...)
 		showIn = 30
+		run(aiHand)
 		if origCrewDeployed then return origCrewDeployed(...) end
 	end
 
@@ -79,7 +140,7 @@ do
 
 	local origTurnBegin = OnFactionTurnBegin
 	function OnFactionTurnBegin(faction, ...)
-		if faction == GetPlayerFaction() then showIn = 20 end
+		if faction == GetPlayerFaction() then showIn = 20; aiTurn = true; run(aiHand) end   -- aiHand: resumed inside a mission
 		run(function() C.netWrite("turn " .. tostring(faction) .. (faction == GetPlayerFaction() and " player" or "")) end)
 		if origTurnBegin then return origTurnBegin(faction, ...) end
 	end
@@ -187,7 +248,7 @@ do
 		run(lockInput)
 		run(netWatch)
 		if C.netLog then
-			run(C.netFix, netApi); run(netCutscene); run(netOverCheck); run(netCrew)
+			run(C.netFix, netApi); run(netCutscene); run(aiCrew); run(netOverCheck); run(netCrew)
 			if not over then run(C.netWon, frameNo, { EndMissionInVictory = EndMissionInVictory }) end
 			run(C.netMove, frameNo, { SpawnEntity = SpawnEntity, DestroyEntity = DestroyEntity, SpawnWorldText = SpawnWorldText,
 				FindEntityWithName = FindEntityWithName, Vector = Vector })
