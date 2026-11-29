@@ -599,8 +599,10 @@ static CameraPan_t realCameraPan;
 #define RVA_CameraPan 0x120990
 #define COOP_PAN_HOLD 0.3071f
 
+static void CamLog(const char *what, int kind, int id, ULONG_PTR from, int camMode, float time, const char *verdict);
 static void *HookCameraPan(void *pan, void *pos, float hold, unsigned char cinematic, unsigned short panMode)
 {
+    CamLog(fabsf(hold - COOP_PAN_HOLD) < 0.0001f ? "pan(coop)" : "pan", cinematic, -1, (ULONG_PTR)((char *)_ReturnAddress() - base), panMode, hold, "pass");
     if (fabsf(hold - COOP_PAN_HOLD) < 0.0001f) cinematic = 0;
     return realCameraPan(pan, pos, hold, cinematic, panMode);
 }
@@ -625,10 +627,31 @@ static unsigned pathDirtyAt;   /* a door / switch command of the network ran (Pa
  * command (CamDeferDue at its replay; after 3 s anyway: refused, lost). */
 static struct { int want, due, id, kind, mode, noA4; void *camera; unsigned char a4[16], a5; float time; ULONGLONG at; } camDefer;
 static int OriginOf(int real);
+static unsigned long long WorldStepsNow(void);
+
+/* Camera log (2026-11-29, the user: "the camera jerks at the start of a move", "a grenade: the camera jumps where it
+ * flew and stops", "jerks to the enemy I hit"): every camera target / pan of this game with who asked for it (the
+ * call's return address, this exe's RVA) and what the hook did, on both PCs — the host's own actions show the game's
+ * order, the guest's what came of it. "# cam f=<frame> w=<world step> <what> k=<kind> id=<entity> own=<owner> from=<rva>
+ * -> <pass|defer|other|acting|deferred-run>". The same call again within a second is counted, not logged. */
+#define CAM_LOG_MAX 4000
+static int camLogs;
+static struct { int kind, id; const char *what; ULONG_PTR from; unsigned at; int same; } camLast;
+static void CamLog(const char *what, int kind, int id, ULONG_PTR from, int camMode, float time, const char *verdict)
+{
+    if (!me || camLogs >= CAM_LOG_MAX) return;
+    if (camLast.what == verdict && camLast.kind == kind && camLast.id == id && camLast.from == from && frame - camLast.at < 60) { camLast.same++; camLast.at = frame; return; }
+    if (camLast.same) NetLog("# cam (the call before: %d more times)", camLast.same);
+    camLast.kind = kind; camLast.id = id; camLast.what = verdict; camLast.from = from; camLast.at = frame; camLast.same = 0;
+    camLogs++;
+    NetLog("# cam f=%u w=%llu %s k=%d id=%d own=%d from=%llx mode=%d t=%.2f pend=%d acting=%d -> %s%s", frame, WorldStepsNow(), what, kind, id, OwnerOf(id),
+           (unsigned long long)from, camMode, time, pending, otherActing, verdict, camLogs == CAM_LOG_MAX ? " (camera log full for this battle)" : "");
+}
 
 static void CamDeferRun(void)
 {
     if (!camDefer.want || !(camDefer.due || GetTickCount64() - camDefer.at > 3000)) return;
+    CamLog(camDefer.due ? "target(deferred)" : "target(deferred, 3 s)", camDefer.kind, camDefer.id, 0, camDefer.mode, camDefer.time, "deferred-run");
     camDefer.want = camDefer.due = 0;
     __try { realCameraTarget(camDefer.camera, camDefer.kind, camDefer.id, camDefer.noA4 ? NULL : camDefer.a4, camDefer.a5, camDefer.mode, camDefer.time); }
     __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -636,9 +659,11 @@ static void CamDeferRun(void)
 
 static void *HookCameraTarget(void *camera, int kind, int id, void *a4, unsigned char a5, int camMode, float time)
 {
+    ULONG_PTR from = (ULONG_PTR)((char *)_ReturnAddress() - base);
     if (me == 2 && live && pending && OwnerOf(id) == 2 && Mine(id) && OriginOf(0) == ORIGIN_PLAYER)
     {
         static int told;
+        CamLog("target", kind, id, from, camMode, time, "defer");
         if (!told) { told = 1; NetLog("# camera: the player's crewmate %d: the camera goes there once the command is back from the host (first time)", id); }
         camDefer.want = 1;
         camDefer.due = 0;
@@ -657,15 +682,18 @@ static void *HookCameraTarget(void *camera, int kind, int id, void *a4, unsigned
     if (me && OwnerOf(id) && !Mine(id))
     {
         static int told;
+        CamLog("target", kind, id, from, camMode, time, "other");
         if (!told) { told = 1; NetLog("# camera: the other player's crewmate %d not followed (first time)", id); }
         return NULL;
     }
     if (me && otherActing && !Mine(id))
     {
         static int told;
+        CamLog("target", kind, id, from, camMode, time, "acting");
         if (!told) { told = 1; NetLog("# camera: an action of the other player's crewmate %d: the camera stays (first time, target %d)", otherActing, id); }
         return NULL;
     }
+    CamLog("target", kind, id, from, camMode, time, "pass");
     return realCameraTarget(camera, kind, id, a4, a5, camMode, time);
 }
 
@@ -697,6 +725,7 @@ static void CameraToActor(int id)
             unsigned char none[16] = { 0 };
             if (camera)
             {
+                CamLog("target(host AI)", 2, id, 0, 0, -1.0f, "pass");
                 realCameraTarget(camera, 2, id, none, 0, 0, -1.0f);
                 if (!told) { told = 1; NetLog("# camera: the host's AI actions followed with the game's camera target (first: %d)", id); }
                 return;
@@ -3107,7 +3136,10 @@ static void Pump(void *sim)
         if ((long long)worldSteps < e->step) return;
         if ((long long)worldSteps > e->step)
         {
-            NetLog("# world steps: replay %d at step %llu, the host's at %lld: counted from here", scriptPos + 1, worldSteps, e->step);
+            /* Only the count for the lockstep goes back; the world's time (worldClock) goes on: a time going back by
+             * seconds is a guess for the guest's crewmate whose animation broke (2026-11-29). */
+            NetLog("# world steps: replay %d at step %llu, the host's at %lld: counted from here (%s, %llu steps ahead)", scriptPos + 1, worldSteps, e->step,
+                   Busy(sim) ? "an action ran" : "idle", worldSteps - (unsigned long long)e->step);
             worldSteps = (unsigned long long)e->step;
         }
     }
@@ -3133,7 +3165,11 @@ static void Pump(void *sim)
          * (status line; 2026-11-28 the user found the jumps to every action of the other player jarring). */
         if (actor && live && !e->byGuest && e->depth == 0 && e->origin == ORIGIN_AI) CameraToActor(ActorId(actor));
         if (actor && live && !e->byGuest && e->depth == 0 && e->origin == ORIGIN_PLAYER && !e->flag) otherActive = ActorId(actor);
-        if (actor && live && e->byGuest && camDefer.want && camDefer.id == ActorId(actor)) camDefer.due = 1;   /* its camera after it (HookSimUpdate) */
+        /* Its camera target now, before the command, as the game does it (the click, then the action): run after the
+         * command (HookSimUpdate, until 2.11.2) it took the camera back from the action's own targets — the grenade
+         * the camera follows, the enemy a shot hits (2026-11-29, the user: "the camera jumps where the grenade flew and
+         * stops"). */
+        if (actor && live && e->byGuest && camDefer.want && camDefer.id == ActorId(actor)) { camDefer.due = 1; CamDeferRun(); }
         if (!actor) NetLog("# DIFF: replay %d: actor %d (ordinal %d) not found, skipped", scriptPos, e->actor, e->ao);
         else if (e->index == INDEX_DONE)
         {
@@ -3947,6 +3983,204 @@ static void PoseStep(void *world, void *game, float step)
 static unsigned long long kLogged;
 static unsigned holdFrames;
 static long long releasedCap = -1;   /* held HOLD_MAX frames at this step: not held there again */
+/* The world's own time in steps (WorldDt.time): worldSteps, but never back — Pump sets the lockstep count back when the
+ * guest's world ran past the host's step during an action (until 2.11.2 the world's time went back with it, by up to
+ * 3 s: "# world steps: ... counted from here"). */
+static unsigned long long worldClock;
+static unsigned long long WorldStepsNow(void) { return worldSteps; }
+
+/* The live guest's cushion behind the host's latest step (steps): the network's jitter. Raised by 2 (up to 18) each
+ * time the world had to stand at the host's step, lowered by 1 (down to 6) after a minute without that. */
+static int lagWant = 6;
+static unsigned lagWantAt, lagHeldAt;
+static void LagWantHeld(void)
+{
+    if (!(live && guest)) return;
+    if (frame - lagHeldAt > 1 && lagWant < 18)
+    {
+        lagWant += 2;
+        NetLog("# pace: the world stood at the host's step: the cushion is now %d steps", lagWant);
+    }
+    lagHeldAt = lagWantAt = frame;
+}
+
+/* Motion trace (2026-11-29, the user: jerks of the camera and of walking actors on the guest). Every frame of a battle:
+ * world steps run this frame (n: 1 is smooth, 0 = everything stood, 2+ = jumped), held at the host's step, the pace,
+ * the lag behind the host, an action running, and the camera's view (world + 0x1c34: x, y, w, h — what 0x57c4d0 culls
+ * with). Kept in swh2_net_motion.log (frames where something moves or the steps weren't 1; Collect logs takes it), and
+ * in the main log (which the guest's sends to the host): one "# motion" line per action — how many of its frames had 0
+ * or 2+ steps, were held, ran off x1, and the camera's jerks (change of its per-frame motion > MOTION_JERK of the view
+ * width) — and a "# jerk" line with the last frames ("<steps>:<dx>,<dy>" in 1/1000 of the view width). */
+#define MOTION_JERK 0.012f
+#define MOTION_RING 12
+static wchar_t motionPath[MAX_PATH];
+static FILE *motionFile;
+static int animSeenLen, animLogs;   /* the animation log below (HookAnimComp) */
+static long motionBytes;
+static struct
+{
+    int have, busy, jerkLogs;
+    float cx, cy, vx, vy;
+    unsigned jerkAt;
+    struct { int n; short dx, dy; } ring[MOTION_RING];
+    int ringAt;
+    /* the action running now */
+    unsigned start, frames, zero, multi, held, off, jerks;
+    float jerkMax;
+    long long lagMin, lagMax;
+} mo;
+
+static void MotionReset(void)
+{
+    mo.have = mo.busy = mo.jerkLogs = 0;
+    mo.ringAt = 0;
+    memset(mo.ring, 0, sizeof mo.ring);
+    if (motionFile) fflush(motionFile);
+    animSeenLen = animLogs = camLogs = 0;   /* a new scene: new entities */
+    camLast.what = NULL;
+}
+
+static void MotionTrace(void *world, int n, int held, float rate, long long lag, int busy)
+{
+    if (!me || combatScene != 1) return;
+    float view[4] = { 0, 0, 0, 0 };
+    __try
+    {
+        char *skin = *(char **)((char *)world + 0x388);
+        if (skin) memcpy(view, *(char **)(skin + 0x10) + 0x1c34, sizeof view);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { }
+    float w = view[2] > 1 ? view[2] : 1, cx = view[0] + view[2] / 2, cy = view[1] + view[3] / 2;
+    float vx = mo.have ? cx - mo.cx : 0, vy = mo.have ? cy - mo.cy : 0;
+    float jx = (vx - mo.vx) / w, jy = (vy - mo.vy) / w, j = sqrtf(jx * jx + jy * jy);
+    int moving = fabsf(vx) / w > 0.0005f || fabsf(vy) / w > 0.0005f;
+    if (!mo.have) j = 0;
+    mo.ring[mo.ringAt].n = n;
+    mo.ring[mo.ringAt].dx = (short)(vx / w * 1000);
+    mo.ring[mo.ringAt].dy = (short)(vy / w * 1000);
+    mo.ringAt = (mo.ringAt + 1) % MOTION_RING;
+    int rateOff = fabsf(rate - 1) > 0.01f;
+    if (busy && !mo.busy)
+    {
+        mo.start = frame; mo.frames = mo.zero = mo.multi = mo.held = mo.off = mo.jerks = 0;
+        mo.jerkMax = 0; mo.lagMin = LLONG_MAX; mo.lagMax = -1;
+    }
+    if (busy)
+    {
+        mo.frames++;
+        if (n == 0) mo.zero++;
+        if (n >= 2) mo.multi++;
+        if (held) mo.held++;
+        if (rateOff) mo.off++;
+        if (j > MOTION_JERK) mo.jerks++;
+        if (j > mo.jerkMax) mo.jerkMax = j;
+        if (lag >= 0 && lag < mo.lagMin) mo.lagMin = lag;
+        if (lag > mo.lagMax) mo.lagMax = lag;
+    }
+    if (!busy && mo.busy && mo.frames > 2)
+        NetLog("# motion f=%u-%u w=%llu: an action, %u frames: %u of 0 steps, %u of 2+, %u held, %u off x1; camera jerks %u (max %.3f of the view); lag %lld..%lld, cushion %d",
+               mo.start, frame, worldSteps, mo.frames, mo.zero, mo.multi, mo.held, mo.off, mo.jerks, mo.jerkMax,
+               mo.lagMin == LLONG_MAX ? -1 : mo.lagMin, mo.lagMax, lagWant);
+    mo.busy = busy;
+    if (j > MOTION_JERK && frame - mo.jerkAt > 20 && mo.jerkLogs < 300)
+    {
+        char ctx[MOTION_RING * 20];
+        int k = 0;
+        for (int i = 0; i < MOTION_RING; i++)
+        {
+            int at = (mo.ringAt + i) % MOTION_RING;
+            k += sprintf(ctx + k, " %d:%d,%d", mo.ring[at].n, mo.ring[at].dx, mo.ring[at].dy);
+        }
+        mo.jerkAt = frame;
+        mo.jerkLogs++;
+        NetLog("# jerk f=%u w=%llu: camera %.3f of the view (n=%d held=%d pace %.2f lag %lld %s, replay %d/%d, pending %d, other acting %d); frames:%s",
+               frame, worldSteps, j, n, held, rate, lag, busy ? "action" : "idle", scriptPos, scriptLen, pending, otherActing, ctx);
+    }
+    if (live && guest && frame - lagWantAt > 3600 && lagWant > 6) { lagWant--; lagWantAt = frame; }
+    if ((busy || moving || n != 1 || held) && motionPath[0] && motionBytes < 40L * 1024 * 1024)
+    {
+        if (!motionFile)
+        {
+            motionFile = _wfopen(motionPath, L"w");
+            if (motionFile) fputs("# frame world-step steps held pace lag action camera-x camera-y view-w dx dy (1/1000 view) cushion replay/len pending\n", motionFile);
+        }
+        if (motionFile)
+            motionBytes += fprintf(motionFile, "%u %llu %d %d %.2f %lld %d %.1f %.1f %.0f %d %d %d %d/%d %d\n", frame, worldSteps, n, held, rate, lag, busy,
+                                   cx, cy, view[2], (int)(vx / w * 1000), (int)(vy / w * 1000), lagWant, scriptPos, scriptLen, pending);
+        if (motionFile && frame % 60 == 0) fflush(motionFile);
+    }
+    mo.cx = cx; mo.cy = cy; mo.vx = vx; mo.vy = vy; mo.have = 1;
+}
+
+/* Animation states of the crewmates (2026-11-29, the user: the guest's own crewmate's animation breaks now and then,
+ * e.g. after an attack). The animation simulator (animationsimulator.cpp, 0x564530) updates each animation component
+ * with 0x564bc0(sim, component): [component] -> { int entity id; ... }, layers vector [component + 0x98, + 0xa0)
+ * of 0x18 bytes, each { state machine *m; ... }; [m + 8] = its current state, whose name is the std::string at
+ * + 0x48. On both PCs each change of a crewmate's state goes to the log —
+ * "# anim f=<frame> w=<world step> id=<actor> L<layer> <from> -> <to>": the host's and the guest's lines for the same
+ * actor should match; where the guest's stop or differ is where it broke. */
+typedef void (*AnimComp_t)(void *sim, void *comp);
+static AnimComp_t realAnimComp;
+#define RVA_AnimComp 0x564bc0
+#define ANIM_LOG_MAX 8000
+#define ANIM_LAYERS 4
+static struct { int id; const void *state[ANIM_LAYERS]; char name[ANIM_LAYERS][80]; } animSeen[16];
+
+static void StdString(const char *s, char *out, int cap)
+{
+    size_t len = *(const size_t *)(s + 0x10), room = *(const size_t *)(s + 0x18);
+    const char *p = room >= 16 ? *(const char *const *)s : s;
+    if (len > (size_t)cap - 1) len = (size_t)cap - 1;
+    int k = 0;
+    for (size_t i = 0; i < len; i++) out[k++] = p[i] > ' ' && p[i] < 127 ? p[i] : '_';
+    out[k] = 0;
+    if (!k) strcpy(out, "''");
+}
+
+static void HookAnimComp(void *sim, void *comp)
+{
+    realAnimComp(sim, comp);
+    if (!me || soloScene || animLogs >= ANIM_LOG_MAX || Origin() == ORIGIN_PREVIEW) return;
+    __try
+    {
+        int id = **(int **)comp;
+        if (!OwnerOf(id)) return;
+        int s = 0;
+        while (s < animSeenLen && animSeen[s].id != id) s++;
+        if (s == animSeenLen)
+        {
+            if (animSeenLen == (int)(sizeof animSeen / sizeof animSeen[0])) return;
+            memset(&animSeen[s], 0, sizeof animSeen[s]);
+            animSeen[s].id = id;
+            for (int L = 0; L < ANIM_LAYERS; L++) strcpy(animSeen[s].name[L], "-");
+            animSeenLen++;
+        }
+        char *b = *(char **)((char *)comp + 0x98), *e = *(char **)((char *)comp + 0xa0);
+        for (int L = 0; L < ANIM_LAYERS && b + L * 0x18 < e; L++)
+        {
+            char *m = *(char **)(b + L * 0x18);
+            const void *st = m ? *(void **)(m + 8) : NULL;
+            if (st == animSeen[s].state[L]) continue;
+            char to[80] = "-", s88[26], sa8[26];
+            if (st)
+            {
+                /* three strings of the state (+0x48 is a name only for some: "Idle"; +0x88, +0xa8 read by 0x564bc0 too) */
+                StdString((const char *)st + 0x48, s88, 24);
+                strcpy(to, s88);
+                StdString((const char *)st + 0x88, s88, 24);
+                StdString((const char *)st + 0xa8, sa8, 24);
+                /* unnamed states apart: the state's place from the machine's definition [m] */
+                sprintf(to + strlen(to), "|%s|%s@%llx", s88, sa8, (unsigned long long)((const char *)st - *(char **)m) & 0xffffff);
+            }
+            animLogs++;
+            NetLog("# anim f=%u w=%llu id=%d own=%d L%d %s -> %s%s", frame, worldSteps, id, OwnerOf(id), L, animSeen[s].name[L], to,
+                   animLogs == ANIM_LOG_MAX ? " (animation log full for this battle)" : "");
+            animSeen[s].state[L] = st;
+            strcpy(animSeen[s].name[L], to);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { }
+}
 
 static long long StepCap(int stopped)
 {
@@ -3971,6 +4205,7 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
     if (cap >= 0 && !stepsAligned && hostStepsFirst >= 0)
     {
         worldSteps = (unsigned long long)hostStepsFirst;
+        if (worldClock < worldSteps) worldClock = worldSteps;
         stepsAligned = 1;
         NetLog("# world steps: joined at the host's step %lld", hostStepsFirst);
     }
@@ -3979,6 +4214,7 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
     {
         NetLog("# world steps: %lld behind the host, counted from its step %lld", cap - (long long)worldSteps, cap);
         worldSteps = (unsigned long long)cap;
+        if (worldClock < worldSteps) worldClock = worldSteps;
     }
     /* Live: the pace follows the distance to the host's latest step (2026-11-28, laptop test 9: "jerks", "it
      * stutters"): the world ran up to the latest step known, stood still until the next "k" line came (a few times a
@@ -3990,17 +4226,29 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
     if (lag >= 0) { stats.lagSum += lag; stats.lagN++; if (lag > stats.lagMax) stats.lagMax = lag; }
     if (behind && lag >= 0 && lag < CATCH_UP_STEPS * 3) behind = 0;
     if (lag >= CATCH_UP_STEPS * 6) behind = 1;
+    /* A frame of about one step's time is one step: the frame times jitter around 1/60 s at 60 Hz, and whole steps of
+     * an accumulated time gave a frame of 0 steps here and 2 there now and then — a stop and a jump of everything that
+     * moves (2026-11-29, the user: jerks on both PCs). Faster or slower screens accumulate as before. */
+    if (d > FIXED_STEP * 0.85f && d < FIXED_STEP * 1.15f) d = FIXED_STEP;
+    float raw = d;
+    int busy = live && guest ? Busy(mainSim) : 0;
     /* This player's own command came back from the host: the steps up to it at full catch-up speed — it waited for the
      * world here to reach the host's step at ~10 steps behind, part of the "I click, half a second later it walks"
-     * (2026-11-29, laptop test 11). The same steps are run, only sooner: the battle stays the same. */
-    if (live && guest && !stopped && cap >= 0 && scriptPos < scriptLen && script[scriptPos].byGuest && cap > (long long)worldSteps) behind = 1;
+     * (2026-11-29, laptop test 11). The same steps are run, only sooner: the battle stays the same. Only while nothing
+     * moves (an idle world: a few idle frames sooner); not while an action plays. */
+    if (live && guest && !stopped && !busy && cap >= 0 && scriptPos < scriptLen && script[scriptPos].byGuest && cap > (long long)worldSteps) behind = 1;
+    /* The pace (2026-11-29, the user: "a jerk when the move starts and another right after", "the enemy jumps onto its
+     * end tile", "the camera jerks"): until 2.11.2 it changed with the distance to the host's latest step at any time —
+     * x0.8 near it, x1.15 / x1.5 behind, x3 when entries queued — and a pace off x1 means frames of 0 or 2 steps while
+     * actors walk. Now: while an action plays the world goes at x1 (x1.25 only when far behind); the distance to the
+     * host is made up while the world is idle (x1.5 when behind the wanted distance, x0.5 when too close: a cushion of
+     * lagWant steps for the network's jitter, so the guest rarely stands at the host's step waiting for the next). */
     if (behind) d *= CATCH_UP;
     else if (lag >= 0)
     {
-        int command = scriptPos < scriptLen;
-        if (lag > 40) d *= 1.5f;
-        else if (lag > 12) d *= 1.15f;
-        else if (!command && lag < 4) d *= 0.8f;
+        if (busy) { if (lag > lagWant + 40) d *= 1.25f; }
+        else if (lag > lagWant + 3) d *= 1.5f;
+        else if (lag < lagWant - 3 && lag >= 0) d *= 0.5f;
     }
     stepAcc += d;
     ULONG_PTR r = 0;
@@ -4018,7 +4266,7 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
         }
         WorldDt step = *dt;
         step.dt = FIXED_STEP;
-        step.time = (double)worldSteps * FIXED_STEP;
+        step.time = (double)worldClock * FIXED_STEP;
         unsigned *g = Rng(), cosmetic[2] = { 0, 0 };
         int swapped = g && worldRngSet;
         if (swapped) { cosmetic[0] = g[0]; cosmetic[1] = g[1]; g[0] = worldRng[0]; g[1] = worldRng[1]; }
@@ -4029,6 +4277,7 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
             if (swapped) { g[0] = cosmetic[0]; g[1] = cosmetic[1]; }
         }
         worldSteps++;
+        worldClock++;
         PoseStep(world, game, FIXED_STEP);
         stepAcc -= FIXED_STEP;
     }
@@ -4038,10 +4287,12 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
     {
         WorldDt none = *dt;
         none.dt = 0;
-        none.time = (double)worldSteps * FIXED_STEP;
+        none.time = (double)worldClock * FIXED_STEP;
         r = realWorldUpdate(world, game, &none);
     }
     if (stepAcc > FIXED_STEP) stepAcc = 0;   /* too slow to keep up: the game slows down instead */
+    if (held) LagWantHeld();
+    MotionTrace(world, n, held, raw > 0 ? d / raw : 1.0f, lag, live && guest ? busy : Busy(mainSim));
     if (hosting && worldSteps - kLogged >= K_EVERY) { kLogged = worldSteps; NetLog("k %llu", worldSteps); }
     return r;
 }
@@ -4230,8 +4481,9 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     }
     if (mode != NET_OFF && r) { NetLog("scene r=%08x:%08x", r[0], r[1]); RngMark(); }
     /* World steps count from the scene, as the host's do; joined inside the host's battle: from its first step read. */
-    worldSteps = kLogged = 0;
+    worldSteps = kLogged = worldClock = 0;
     holdFrames = 0;
+    MotionReset();
     releasedCap = -1;
     stepsAligned = !inside;
     /* A new mission: the host waits for the guest again (not for one that left), the guest says "ready" again from it. */
@@ -5653,6 +5905,7 @@ void NetInstall(char *exeBase, const wchar_t *dir)
     _snwprintf(wonPath, MAX_PATH, L"%s\\swh2_net_won.txt", dir);
     DeleteFileW(wonPath);
     _snwprintf(movePath, MAX_PATH, L"%s\\swh2_net_move.txt", dir);
+    _snwprintf(motionPath, MAX_PATH, L"%s\\swh2_net_motion.log", dir);
     DeleteFileW(movePath);
     _snwprintf(combatPath, MAX_PATH, L"%s\\swh2_net_combat.txt", dir);
     DeleteFileW(combatPath);
@@ -5769,6 +6022,13 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         realSkinned = (PoseSim_t)InlineHook(RVA_Skinned, skinned, sizeof skinned, (void *)HookSkinned);
     }
     poseSteps = realActorPose && realSkinned;   /* one without the other: both stay per frame */
+    if (me)
+    {
+        static const unsigned char animComp[] = { 0x48,0x8b,0xc4,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57 };
+        realAnimComp = (AnimComp_t)InlineHook(RVA_AnimComp, animComp, sizeof animComp, (void *)HookAnimComp);
+        NetLog(realAnimComp ? "# diagnostics: crewmates' animation states, camera targets and the motion of each frame logged (swh2_net_motion.log)"
+                            : "# ERROR: animation state hook not installed (diagnostics only)");
+    }
     if (mode != NET_OFF) NetLog(poseSteps ? "# poses (skeletons, hit polygons) go with the world steps" : "# ERROR: pose hooks not installed: poses go by the frame time");
     if (mode != NET_OFF) CosmeticRng();   /* record and replay alike */
     if (!realWorldUpdate) NetLog("# ERROR: world update hook not installed: no fixed time step");
