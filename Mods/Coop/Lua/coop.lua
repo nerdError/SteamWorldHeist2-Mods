@@ -29,6 +29,7 @@ C.labelAlways = {LABEL_ALWAYS}  -- name tags over the crewmates all the time (C.
 C.inputLock = {INPUT_LOCK}
 C.devices = { {DEVICES} }     -- player -> input device ("kbm", "pad1".."pad4", "all")
 C.netTest = {NET_TEST}        -- netplay test (developer): the dll's recorder is on
+C.dllSrc = "{DLL_SRC}"        -- source id of the Coop dll this script was installed with (the dll compares it: Apply missed)
 
 C.script = "?"
 local owners = {}
@@ -90,7 +91,7 @@ function C.Enter(script)
 	C.netWrite("# mission script " .. tostring(script))
 	-- For the dll: this scene is a combat mission (the bar, the submarine and the shops have no mission hook).
 	f = io.open(file("swh2_net_combat.txt"), "w")
-	if f then f:write(tostring(script), "\n"); f:close() end
+	if f then f:write(tostring(script), "\n", C.dllSrc, "\n"); f:close() end
 end
 
 -- Netplay test: lines in the dll's log (record or replay), compared by the Coop "Netplay test…" window / swh2 nettest compare (NetTest.cs).
@@ -251,8 +252,8 @@ end
 local STATUS, shown, wanted = "swh2_net_status.txt", {}, {}
 -- Manual counters are saved with the mission: a guest that loaded the host's in-battle save got the host's status line
 -- too. The first update in a battle removes every netplay counter (removing a missing one does nothing).
-local NET_COUNTERS = { "host_waiting", "host_connected", "host_closed", "host_failed", "host_joining", "guest_waiting",
-	"guest_connected", "guest_closed", "guest_failed", "turn_both", "turn_p1", "turn_p2", "turn_enemy" }
+local NET_COUNTERS = { "host_waiting", "host_connected", "host_closed", "host_failed", "host_joining", "host_loading", "guest_waiting",
+	"guest_connected", "guest_closed", "guest_failed", "guest_catchup", "guest_desync", "turn_both", "turn_p1", "turn_p2", "turn_enemy" }
 -- A counter changes only when two reads in a row (half a second apart) want the same one: the HUD flashed as it was
 -- taken down and put up at every passing value — action points arriving over the network a moment apart, the turn
 -- change (2026-11-28, laptop test 9: "the interface blinks between the turns").
@@ -322,8 +323,8 @@ function C.netStatus(E)
 	showCounter("turn", turn, E)
 end
 
--- Camera (2026-11-28, laptop test 5, the user's call): the game's own camera, plus one pan when the crew's turn starts
--- to this player's first crewmate with action points. No more following the other player's crewmate (it held the
+-- Camera (2026-11-28, laptop test 5, the user's call): the game's own camera (the turn-start pan to this player's
+-- first crewmate with action points is gone since 2026-11-29: see below). No more following the other player's crewmate (it held the
 -- camera so it couldn't be moved, and came while this player still had an action). The host's AI on the guest (the
 -- guest's game runs no enemy turn simulator, which moves the camera at the host): the dll writes "<seq> <actor id>"
 -- to swh2_net_focus.txt per AI command, panned to the same way. The pans are made like the game's own (no letterbox:
@@ -357,13 +358,9 @@ function C.netFocus(frameNo, E)
 		F.enemy = nil
 		if a then pan(a) end
 	end
-	if S.player and not F.wasPlayer then F.startAt = frameNo + 20 end
-	F.wasPlayer = S.player
-	if F.startAt and frameNo >= F.startAt and not E.IsActionsOngoing() then
-		F.startAt = nil
-		local a = S.mine > 0 and S.own >= 0 and E.actorById(S.own)
-		if a then pan(a) end
-	end
+	-- No pan of ours when the crew's turn starts (2026-11-29, laptop test 10): a camera sequence hides the HUD and the
+	-- tile / door highlights, and it came after the game's own turn start — they went off and on again. The game
+	-- selects (and shows) the player's crewmate itself, or the dll does (netplay.c SelectWatch).
 	return F.panUntil ~= nil and frameNo < F.panUntil
 end
 

@@ -141,6 +141,32 @@ static int leftMid;   /* the guest quit to the menu inside the host's battle: it
 static long long nextFrom, rejoinFrom;
 static void ResetForJoin(int ends);
 static int askedFor;    /* autoplay host: scriptPos + 1 the guest was asked to play */
+/* Guest: its game went out of step with the host's again soon after a rejoin (Rejoin): it stops sending commands and
+ * "ready", the host plays its crewmates (2026-11-29, laptop test 10: a guest kicked to the main menu over and over, the
+ * host waited for a player who wasn't there). Its player leaves to the main menu and Continue to join afresh. */
+static int gaveUp;
+/* Host: when the guest's "ready" last came (it says it every ~5 s from its battle): a guest in its main menu or with
+ * an error stops saying it, its crewmates become the host's (WatchOther). */
+static ULONGLONG lastReadyAt;
+/* Guest: the host gives out saves (the loader got one, or a fetch here did); 0 = a rejoin has nothing to come back from
+ * (2026-11-29, stand: a host without a "save" line — the guest waited in the main menu for ever). */
+static int hostSaveSeen;
+static int loaderSave;   /* see SetFrom */
+static int NetLogHasFrom(const char *text, long long from);
+/* ---- play diagnostics (2026-11-29, the user: "log every oddity, extra delay, rough edge") ----
+ * Lines starting "# timing:" (one event that took long) and "# stats" (a summary every 60 s of battle): frame
+ * hitches, the guest's command round trip, its world lag behind the host, dialogue holds, rejoin and catch-up times,
+ * turn start until a crewmate of this player is selected. Read them to find what feels slow, not only what breaks. */
+static struct { unsigned frames; ULONGLONG gapMax; long long lagSum, lagMax; int lagN; ULONGLONG rttSum, rttMax; int rttN, hitches; } stats;
+static ULONGLONG pendingSentAt;   /* guest: when the oldest command still waiting for the host's echo went out */
+static ULONGLONG joinStartedAt;   /* guest: a (re)join began (to the menu); cleared when it caught up */
+static long long sceneLogAt;   /* this game's log size when the current scene was made */
+static int scriptLen, scriptPos;   /* the replay script (below) */
+static int live;
+static char hostName[64];
+#ifndef SWH2COOP_SRC
+#define SWH2COOP_SRC "unknown"
+#endif
 #define GUEST_WAIT 3600   /* the guest always answers (a command or gskip): this is only for a lost connection */
 #define PENDING_TIMEOUT 600   /* frames: a sent command that never came back is given up */
 
@@ -336,8 +362,12 @@ static void WriteStatus(void *sim)
     }
     FILE *f = _wfopen(statusPath, L"w");
     if (!f) return;
-    /* host, guest connected but not in the battle yet: "joining" (the host's battle is held) */
-    const char *word = me == 1 && st == NET_TCP_CONNECTED && !guestIn ? "joining" : st >= 0 && st <= 4 ? states[st] : "waiting";
+    /* host, guest connected but not in the battle yet: "joining" (the host's battle is held); connected but out of the
+     * battle (loading it again, its main menu): "loading", its crewmates are the host's. Guest: "catchup" while it plays
+     * the host's commands that came while it loaded, "desync" when it gave up following (gaveUp). */
+    const char *word = st >= 0 && st <= 4 ? states[st] : "waiting";
+    if (me == 1 && st == NET_TCP_CONNECTED) word = !guestIn ? "joining" : guestAway ? "loading" : word;
+    if (me == 2 && st == NET_TCP_CONNECTED) word = gaveUp ? "desync" : scriptLen - scriptPos > 6 ? "catchup" : word;
     fprintf(f, "%s %s %d %d %d %s %d %d %d\n", me == 1 ? "host" : "guest", word, left[1], left[2], eventSeq, eventName, eventActor, follow, own);
     fclose(f);
 }
@@ -353,6 +383,7 @@ static int OwnerOf(int id)
 static int Mine(int id)
 {
     int o = OwnerOf(id);
+    if (me == 2 && gaveUp && o) return 0;   /* out of step: the host plays the whole crew */
     return !me || !o || o == me || (me == 1 && guestAway);
 }
 
@@ -508,6 +539,76 @@ static void HookSkipMode(void *ui)
     __except (EXCEPTION_EXECUTE_HANDLER) { }
 }
 
+/* ---- cutscene skip, both games (2026-11-29) ----
+ * The skip button holds to skip a cutscene / dialogue: the HUD's skip update for the cutscene mode (0x1cfdb0(ui, dt),
+ * called by 0x1cf780 while [ui + 0x28] = 1) sets "skip requested" = byte +0x18 of the sequence simulator's state
+ * ([0xd4090(world = [ui + 8]) + 0x10]; +0x19 = unskippable, SetCutsceneUnskippable 0x327c40) once its hold animation
+ * is done and the first sequence not done (flags +0xc bit 18) is CutsceneSkippable (bit 1). Each game skipped only its
+ * own: the one that skipped ran ahead, the other's replay waited for its dialogue. Now a skip here is told to the other
+ * game (host: "skipcut" in its log, guest: "gskipcut" to the host), which sets the same byte while a skippable cutscene
+ * runs there within SKIP_WINDOW_MS (its cutscene may start a moment later). */
+typedef void (*SkipUpdate_t)(void *ui, void *dt);
+typedef void *(*SeqSystem_t)(void *world);
+static SkipUpdate_t realSkipUpdate;
+#define RVA_SkipUpdate 0x1cfdb0
+#define RVA_SeqSystem 0xd4090
+#define SKIP_WINDOW_MS 10000
+static ULONGLONG skipWantedUntil;   /* the other player skipped: skip ours until then */
+
+static unsigned char *SkipState(void *ui)
+{
+    DWORD sys = ExeRva(RVA_SeqSystem);
+    if (!sys) return NULL;
+    __try
+    {
+        char *seqSim = (char *)((SeqSystem_t)(base + sys))(*(void **)((char *)ui + 8));
+        return seqSim ? *(unsigned char **)(seqSim + 0x10) : NULL;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return NULL; }
+}
+
+/* The first sequence not done is skippable (the game's own test before it sets the byte). */
+static int SkippableNow(unsigned char *st)
+{
+    __try
+    {
+        if (st[0x19]) return 0;
+        for (char **p = *(char ***)st, **end = *(char ***)(st + 8); p < end; p++)
+        {
+            unsigned flags = *(unsigned *)(*p + 0xc);
+            if (flags & 0x40000) continue;
+            return (flags & 2) != 0;
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { }
+    return 0;
+}
+
+static void HookSkipUpdate(void *ui, void *dt)
+{
+    unsigned char *st = me ? SkipState(ui) : NULL;
+    int before = 0;
+    __try { before = st ? st[0x18] : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { st = NULL; }
+    if (st && !before && skipWantedUntil)
+    {
+        if (GetTickCount64() > skipWantedUntil) skipWantedUntil = 0;
+        else if (SkippableNow(st))
+        {
+            skipWantedUntil = 0;
+            __try { st[0x18] = 1; before = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { }
+            NetLog("# cutscene skipped: the other player skipped it");
+        }
+    }
+    realSkipUpdate(ui, dt);
+    int after = 0;
+    __try { after = st ? st[0x18] : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    if (st && !before && after)
+    {
+        NetLog(me == 1 ? "skipcut" : "# cutscene skipped here: told the host");
+        if (me == 2 && live) NetTcpSend("gskipcut");
+    }
+}
+
 /* ---- replay script ---- */
 typedef struct
 {
@@ -597,6 +698,8 @@ static int CutsceneHold(void)
             afterTalk = 1;
             return 1;
         }
+        if (talkFrames > 120 && scriptPos < scriptLen)
+            NetLog("# timing: a dialogue held the replay %d frames with %d of the host's entries waiting", talkFrames, scriptLen - scriptPos);
         talkFrames = 0;
         if (afterTalk && ++quietFrames < LIVE_CUTSCENE_QUIET) return 1;
         afterTalk = 0;
@@ -904,7 +1007,21 @@ static void ScanActors(void *sim)
                 ordLen = ordSeedLen;
                 NetLog("# joined inside the host's mission: %d actor ordinals taken from the host", ordLen);
             }
+            else
+            {
+                /* Without the host's numbering the actors here get other ordinals than at the host: every correction
+                 * found "missing" actors and rejoined again (laptop test 10). Asked again; taken when it comes. */
+                NetLog("# ERROR: joined inside the host's mission, but no actor table from the host yet: asked again");
+                NetTcpSend("rejoin");
+            }
         }
+    }
+    else if (joinedMid && !ordSeeded && live && ordSeedLen > 0)
+    {
+        ordSeeded = 1;
+        memcpy(ordIds, ordSeed, ordSeedLen * sizeof ordIds[0]);
+        ordLen = ordSeedLen;
+        NetLog("# the host's actor table came late: %d actor ordinals taken from the host", ordLen);
     }
     __try
     {
@@ -948,10 +1065,11 @@ static void LocalTargetData(const Entry *e, unsigned char *data)
 static int SendCommand(int ao, int index, int type, const unsigned char *data, int len, int to, int flag, const char *name)
 {
     static char hex[2 * (MAX_VEC_BYTES + 8) + 1], line[2 * (MAX_VEC_BYTES + 8) + 128];
+    if (gaveUp) { NetLog("# out of step with the host: command %s of actor ordinal %d not sent", name, ao); return 0; }
     Hex(hex, data, len);
     sprintf(line, "gcmd ao=%d i=%d t=%d:%s to=%d fl=%d f=%u", ao, index, type, hex, to, flag, frame);
     if (!NetTcpSend(line)) { NetLog("# not connected: command %s of actor ordinal %d not sent to the host", name, ao); return 0; }
-    if (!pending) { pendingFrame = frame; pendingAt = frame; }
+    if (!pending) { pendingFrame = frame; pendingAt = frame; pendingSentAt = GetTickCount64(); }
     pending++;
     NetLog("# to host: %s %s", name, line);
     return 1;
@@ -960,7 +1078,7 @@ static int SendCommand(int ao, int index, int type, const unsigned char *data, i
 /* Guest: asks the host to end the turn (once per turn). */
 static void SendEnd(const char *why)
 {
-    if (endAskedFor == endsArrived) return;
+    if (endAskedFor == endsArrived || gaveUp) return;
     char line[64];
     sprintf(line, "gend n=%d", endsArrived);
     if (!NetTcpSend(line)) { NetLog("# not connected: turn end not sent to the host"); return; }
@@ -1861,16 +1979,33 @@ static long long needFrom;   /* guest: the host's save must be from this host lo
 static long long scriptOffset;  /* bytes of the replay file already read */
 /* The host is asked for a fresh save ("wantsave": it saves once its battle runs) and this game takes only one written
  * after what it has read: a stuck guest that went back to an old save ended up just as stuck. */
+static ULONGLONG rejoinAskedAt;   /* guest: when this game last went to the menu to rejoin (0 = it is back) */
 static void Rejoin(const char *why)
 {
     static ULONGLONG last;
     ULONGLONG now = GetTickCount64();
-    if (last && now - last < 60000)
+    if (gaveUp) return;
+    if (last && now - last < 180000)
     {
-        NetLog("# DIFF: %s; rejoined less than a minute ago, playing on", why);
+        /* Out of step again within 3 minutes of a rejoin: another one would go the same way (2026-11-29, laptop test
+         * 10: rejoin after rejoin, then left in the main menu). This game stops following, the host plays the crew. */
+        gaveUp = 1;
+        NetLog("# ERROR: %s, again within 3 minutes of a rejoin: this game stops following the host (%s plays the whole crew)", why, hostName[0] ? hostName : "the host");
+        NetTcpSend("gaveup");
+        Notify("desync_stop", 0);
+        return;
+    }
+    if (!hostSaveSeen && !loaderSave)
+    {
+        gaveUp = 1;
+        NetLog("# ERROR: %s, but the host gives out no save to rejoin from: this game stops following the host (%s plays the whole crew)", why, hostName[0] ? hostName : "the host");
+        NetTcpSend("gaveup");
+        Notify("desync_stop", 0);
         return;
     }
     last = now;
+    rejoinAskedAt = now;
+    joinStartedAt = now;
     NetLog("# DIFF: %s: rejoining the host's battle from a new save of it", why);
     NetTcpSend("wantsave");
     needFrom = NetTcpBase() + scriptOffset;
@@ -1922,6 +2057,9 @@ static const char *const nameKeys[] = {
     "tutorial_coop_net_host_lost", "tutorial_coop_net_host_lost_page1",
     "coop_net_refused_cell", "coop_net_refused_gone", "coop_net_refused_notyours", "coop_net_refused_bad",
     "tutorial_coop_net_version", "tutorial_coop_net_version_page1", "tutorial_coop_net_wait_host", "tutorial_coop_net_wait_host_page1",
+    "coop_net_host_loading", "coop_net_guest_catchup", "coop_net_guest_desync",
+    "tutorial_coop_net_guest_desync", "tutorial_coop_net_guest_desync_page1", "tutorial_coop_net_guest_quiet", "tutorial_coop_net_guest_quiet_page1",
+    "tutorial_coop_net_desync_stop", "tutorial_coop_net_desync_stop_page1",
 };
 
 /* The value std::string of a text key in the game's table (NULL: no table yet / no such key). */
@@ -2004,6 +2142,63 @@ static void ApplyNames(void)
     }
     namesDirty = 0;
     NetLog("# names: host %s, guest %s (%d texts)", n1, n2, done);
+}
+
+/* ---- network game info in the main menu (2026-11-29, the user: "like the mod list, on the left") ----
+ * Labels coop_menu_1..4 at the bottom left of the main menu (CoopMod.AddMenuInfo, " " = nothing in single-player);
+ * this game writes them from localized templates (coop_menu_tpl_*: {1} host, {2} guest, {3} slot) while the menu
+ * runs — what a label shows is read when the menu builds it. */
+static int ContinueSlot(void);
+static void Fill(char *out, size_t max, const char *tpl, const char *n1, const char *n2, const char *n3)
+{
+    size_t o = 0;
+    for (const char *t = tpl; *t && o < max - 1; t++)
+    {
+        if (t[0] == '{' && t[1] >= '1' && t[1] <= '3' && t[2] == '}')
+        {
+            const char *n = t[1] == '1' ? n1 : t[1] == '2' ? n2 : n3;
+            size_t l = strlen(n);
+            if (o + l >= max) break;
+            memcpy(out + o, n, l);
+            o += l;
+            t += 2;
+        }
+        else out[o++] = *t;
+    }
+    out[o] = 0;
+}
+
+static void MenuInfo(void)
+{
+    static ULONGLONG last;
+    static char shown[4][256];
+    ULONGLONG now = GetTickCount64();
+    if (!me || now - last < 500) return;
+    last = now;
+    char *d1 = TextValue("coop_net_default_1"), *d2 = TextValue("coop_net_default_2");
+    if (!d1 || !d2) return;
+    char def1[64], def2[64], slot[16];
+    strncpy(def1, StrText(d1), 63); def1[63] = 0;
+    strncpy(def2, StrText(d2), 63); def2[63] = 0;
+    const char *n1 = hostName[0] ? hostName : def1, *n2 = guestName[0] ? guestName : def2;
+    int st = NetTcpState(), sl = ContinueSlot();
+    sprintf(slot, "%d", sl + 1);
+    const char *tpl[4] = {
+        "coop_menu_tpl_title",
+        me == 1 ? "coop_menu_tpl_host" : "coop_menu_tpl_guest",
+        st == NET_TCP_CONNECTED ? (me == 1 ? "coop_menu_tpl_connected_host" : "coop_menu_tpl_connected_guest")
+            : st >= 3 ? "coop_menu_tpl_lost" : (me == 1 ? "coop_menu_tpl_waiting_host" : "coop_menu_tpl_waiting_guest"),
+        sl >= 0 ? "coop_menu_tpl_slot" : "coop_menu_tpl_noslot" };
+    for (int i = 0; i < 4; i++)
+    {
+        char key[32], out[256];
+        sprintf(key, "coop_menu_%d", i + 1);
+        char *t = TextValue(tpl[i]), *v = TextValue(key);
+        if (!t || !v) continue;
+        Fill(out, sizeof out, StrText(t), n1, n2, slot);
+        if (strcmp(out, shown[i]) == 0) continue;
+        if (SetText(v, out)) strcpy(shown[i], out);
+    }
 }
 
 static void SetName(char *dst, const char *src)
@@ -2101,6 +2296,7 @@ static void HostPlay(void *sim, const char *line)
     {
         if (!guestIn) NetLog("# the guest is in the battle: it goes on");
         guestIn = 1;
+        lastReadyAt = GetTickCount64();
         if (guestAway)
         {
             guestAway = 0;
@@ -2123,8 +2319,18 @@ static void HostPlay(void *sim, const char *line)
     if (strcmp(line, "wantsave") == 0)
     {
         /* The guest rejoins (stuck, or a hard correction): from a save of now, not an old one. */
-        NetLog("# the guest rejoins: a save of this battle asked for");
+        NetLog("# the guest rejoins: a save of this battle asked for; its crewmates are the host's until it is back");
         saveForGuest = 1;
+        /* Its game loads the battle again (main menu, Continue): meanwhile no one would play its crewmates. */
+        if (!guestAway) Notify("guest_desync", 0);
+        guestAway = 1;
+        return;
+    }
+    if (strcmp(line, "gaveup") == 0)
+    {
+        NetLog("# ERROR: the guest's game is out of step and stopped following: its crewmates are the host's");
+        if (!guestAway || strcmp(eventName, "guest_desync") != 0) Notify("guest_desync", 0);
+        guestAway = 1;
         return;
     }
     if (strcmp(line, "left") == 0)
@@ -2243,9 +2449,10 @@ static void HostPump(void *sim)
     static char line[2 * (MAX_VEC_BYTES + 8) + 128], next[sizeof line];
     static int have;
     if (!have) have = NetTcpPoll(line, sizeof line);
-    while (have && (strncmp(line, "gaim ", 5) == 0 || strncmp(line, "gmove ", 6) == 0))   /* aim, move target: now, not logged */
+    while (have && (strncmp(line, "gaim ", 5) == 0 || strncmp(line, "gmove ", 6) == 0 || strcmp(line, "gskipcut") == 0))   /* aim, move target, cutscene skip: now, not logged */
     {
-        if (line[1] == 'a') AimFromLine(line + 5); else MoveFromLine(line + 6);
+        if (line[1] == 's') { skipWantedUntil = GetTickCount64() + SKIP_WINDOW_MS; NetLog("# the guest skipped the cutscene: skipped here too"); }
+        else if (line[1] == 'a') AimFromLine(line + 5); else MoveFromLine(line + 6);
         have = NetTcpPoll(line, sizeof line);
     }
     if (!have) return;
@@ -2615,6 +2822,27 @@ static void WatchOther(void)
         quitAt = 0;
         NetQuitToMenu();
     }
+    /* Host: connected, but no "ready" from the guest's battle for 30 s (its main menu after an error, a hang): its
+     * crewmates are the host's — before, the host stood in front of a crewmate no one could move (laptop test 10). */
+    if (me == 1 && guestIn && !guestAway && combatScene == 1 && lastReadyAt && now - lastReadyAt > 30000 && NetTcpState() == NET_TCP_CONNECTED)
+    {
+        guestAway = 1;
+        saveForGuest = 1;   /* the one it comes back from */
+        NetLog("# the guest's game says nothing from the battle for 30 s: its crewmates are the host's until it is back");
+        Notify("guest_quiet", 0);
+    }
+    /* Host: a new battle waits for the guest (HELD) — not for ever while it is connected but doesn't come. */
+    static ULONGLONG heldSince;
+    if (!HELD() || NetTcpState() != NET_TCP_CONNECTED) heldSince = 0;
+    else if (!heldSince) heldSince = now;
+    else if (now - heldSince > 120000)
+    {
+        heldSince = 0;
+        guestAway = 1;
+        saveForGuest = 1;
+        NetLog("# the guest is connected but not in the battle after 2 minutes: the host goes on, the guest's crewmates are the host's until it is in");
+        Notify("guest_quiet", 0);
+    }
     if (NetTcpState() == NET_TCP_CONNECTED) { wasConnected = 1; lostAt = 0; toldLost = 0; return; }
     if (!wasConnected || toldLost) return;
     if (!lostAt) lostAt = now;
@@ -2657,7 +2885,15 @@ static void SelectWatch(void *sim)
     }
     __try { sel = ((PtsSelected_t)(base + selected))(pts); }
     __except (EXCEPTION_EXECUTE_HANDLER) { waited = 0; return; }
-    if (sel) { waited = 0; return; }
+    static ULONGLONG emptySince;   /* diagnostics: this player could act, nothing selected since then */
+    if (sel)
+    {
+        if (emptySince && GetTickCount64() - emptySince > 1500)
+            NetLog("# timing: %llu ms with a crewmate of this player ready but nothing selected", GetTickCount64() - emptySince);
+        emptySince = 0;
+        waited = 0;
+        return;
+    }
     int ids[256], n = CurrentFactionActors(sim, ids, 256), ready = 0;
     for (int i = 0; i < n && !ready; i++)
     {
@@ -2665,7 +2901,8 @@ static void SelectWatch(void *sim)
         void *a = owner == me || (me == 1 && owner == 2 && guestAway) ? FindActor(sim, ids[i]) : NULL;
         if (a && HasPoints(a)) ready = 1;
     }
-    if (!ready) { waited = 0; return; }
+    if (!ready) { waited = 0; emptySince = 0; return; }
+    if (!emptySince) emptySince = GetTickCount64();
     if (++waited < 40 || (lastTry && frame - lastTry < 120)) return;
     waited = 0;
     lastTry = frame;
@@ -2695,9 +2932,53 @@ static void StuckWatch(void)
     Rejoin(why);
 }
 
+/* The game's pak has another Coop Lua than this dll was built with: logged, and the game's popup (the "version"
+ * one: an older pak has no newer popups). Once per game. */
+static void LuaStale(const char *luaSrc)
+{
+    static int told;
+    if (told) return;
+    told = 1;
+    NetLog("# ERROR: the game's NE Co-op scripts are from another version (Lua src %s, dll src:%s): click Apply to game in the loader", luaSrc, SWH2COOP_SRC);
+    Notify("version", 0);
+}
+
+static void Diagnostics(ULONGLONG now, ULONGLONG gap)
+{
+    static ULONGLONG since, hitchToldAt;
+    if (!me || combatScene != 1) return;
+    stats.frames++;
+    if (gap < 5000 && gap > stats.gapMax) stats.gapMax = gap;
+    /* a gap of seconds = pause menu / alt-tab / loading, not a hitch */
+    if (gap > 250 && gap < 5000) { stats.hitches++; if (now - hitchToldAt > 5000) { hitchToldAt = now; NetLog("# timing: frame hitch %llu ms (replay %d/%d, pending %d)", gap, scriptPos, scriptLen, pending); } }
+    if (me == 2 && joinStartedAt && scriptLen - scriptPos <= 2 && !Busy(mainSim))
+    {
+        NetLog("# timing: caught up with the host %llu ms after the join began", now - joinStartedAt);
+        joinStartedAt = 0;
+    }
+    if (me == 2 && pending && pendingSentAt && now - pendingSentAt > 3000)
+    {
+        NetLog("# timing: %d command(s) sent 3 s ago, still not back from the host", pending);
+        pendingSentAt = now;   /* told again in 3 s */
+    }
+    if (!since) since = now;
+    if (now - since < 60000) return;
+    double secs = (now - since) / 1000.0;
+    NetLog("# stats %.0f s: %.1f fps, longest frame %llu ms, %d hitches; world lag behind the host avg %.1f max %lld steps; command round trip avg %llu max %llu ms (%d); replay waiting %d, pending %d, net %d",
+           secs, stats.frames / secs, stats.gapMax, stats.hitches, stats.lagN ? (double)stats.lagSum / stats.lagN : 0.0, stats.lagMax,
+           stats.rttN ? stats.rttSum / stats.rttN : 0, stats.rttMax, stats.rttN, scriptLen - scriptPos, pending, NetTcpState());
+    memset(&stats, 0, sizeof stats);
+    since = now;
+}
+
 static ULONG_PTR HookSimUpdate(void *sim, void *arg)
 {
+    {
+        ULONGLONG now = GetTickCount64(), gap = worldTick ? now - worldTick : 0;
+        if (mode != NET_OFF && sim == mainSim) Diagnostics(now, gap);
+    }
     worldTick = GetTickCount64();   /* heartbeat for the input lock: no update = paused, menu, loading */
+    inputBlockUntil = 0;   /* the block is for the main menu until Continue: the battle is the player's */
     if (mode != NET_OFF && Origin() != ORIGIN_PREVIEW)
     {
         frame++;
@@ -2709,7 +2990,28 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         sceneFrames++;
         if (combatScene != 1 && sceneFrames % 15 == 0)
         {
-            if (GetFileAttributesW(combatPath) != INVALID_FILE_ATTRIBUTES) { combatScene = 1; NetLog("# a combat mission"); }
+            FILE *cf = _wfopen(combatPath, L"r");
+            if (cf)
+            {
+                /* 2nd line: the source id of the Coop dll the mission Lua was installed with (C.dllSrc). */
+                char script[128] = "", src[64] = "";
+                if (!fgets(script, sizeof script, cf) || !fgets(src, sizeof src, cf)) src[0] = 0;
+                fclose(cf);
+                src[strcspn(src, "\r\n")] = 0;
+                combatScene = 1;
+                NetLog("# a combat mission");
+                if (strcmp(SWH2COOP_SRC, "unknown") != 0 && (strncmp(src, "src:", 4) != 0 || strcmp(src + 4, SWH2COOP_SRC) != 0))
+                    LuaStale(src[0] ? src : "none");
+            }
+            else if (combatScene < 0 && sceneFrames >= COMBAT_WAIT && NetLogHasFrom("# mission script", sceneLogAt))
+            {
+                /* The mission hook ran, but wrote no combat file: an older Coop Lua in the game's pak than this dll
+                 * (Mods\Coop updated, Apply to game not clicked — laptop test 10: the host's whole battle counted as a
+                 * bar, the guest's rejoins never came back). Still a combat mission. */
+                combatScene = 1;
+                NetLog("# a combat mission (by its mission script line: no combat file)");
+                LuaStale("none");
+            }
             else if (combatScene < 0 && sceneFrames >= COMBAT_WAIT)
             {
                 combatScene = 0;
@@ -2722,7 +3024,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         static unsigned readyAt;
         /* Not from a battle the host has left: a guest frozen in its old mission said "ready" for the host's next one,
          * which then ran as if the guest were in (2026-11-28, laptop test 5). Only from a combat mission. */
-        if (me == 2 && combatScene == 1 && NetTcpState() == NET_TCP_CONNECTED && !HostMovedOn() && (readySentFor != NetTcpReconnects() + 1 || frame - readyAt >= 300) && NetTcpSend("ready"))
+        if (me == 2 && combatScene == 1 && !gaveUp && NetTcpState() == NET_TCP_CONNECTED && !HostMovedOn() && (readySentFor != NetTcpReconnects() + 1 || frame - readyAt >= 300) && NetTcpSend("ready"))
         {
             if (readySentFor != NetTcpReconnects() + 1) NetLog("# to host: ready (this game is in the battle)");
             readySentFor = NetTcpReconnects() + 1;
@@ -2876,6 +3178,7 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
      * the host's turn replayed from its save), else slows down a little near that step and speeds up a little when it
      * falls behind, so it rarely has to stand still. */
     long long lag = cap >= 0 && live && hostSteps >= 0 ? hostSteps - (long long)worldSteps : -1;
+    if (lag >= 0) { stats.lagSum += lag; stats.lagN++; if (lag > stats.lagMax) stats.lagMax = lag; }
     if (behind && lag >= 0 && lag < CATCH_UP_STEPS * 3) behind = 0;
     if (lag >= CATCH_UP_STEPS * 6) behind = 1;
     if (behind) d *= CATCH_UP;
@@ -3020,6 +3323,10 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     int inside = 0;   /* guest: joined inside the host's battle */
     combatScene = -1;   /* the mission script (if it is a combat mission) writes the file again */
     DeleteFileW(combatPath);
+    {
+        WIN32_FILE_ATTRIBUTE_DATA fa;
+        sceneLogAt = outPath[0] && GetFileAttributesExW(outPath, GetFileExInfoStandard, &fa) ? ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow : 0;
+    }
     lastPts = NULL;     /* the old scene's PlayerTurnSimulator */
     if (rejoinPending && live)
     {
@@ -3250,6 +3557,12 @@ static void ParseScriptLine(const char *line)
         }
         return;
     }
+    if (strcmp(line, "skipcut") == 0)
+    {
+        /* The host skipped its cutscene: ours too — not one of the lines a rejoin reads again from the past. */
+        if (live && scriptLen - scriptPos <= 8) skipWantedUntil = GetTickCount64() + SKIP_WINDOW_MS;
+        return;
+    }
     if (strncmp(line, "hostleft", 8) == 0)
     {
         /* The host quit its battle to the main menu: this battle is over too (HookSimUpdate goes to the menu). */
@@ -3271,7 +3584,18 @@ static void ParseScriptLine(const char *line)
         if (hostStepsFirst < 0) hostStepsFirst = tmp.step;
     }
     if (o >= 0 && tmp.kind == 'e') endsArrived++;
-    if (o >= 0 && tmp.kind == 'c' && pending && strstr(line, " by=guest")) pending--;   /* ours, back from the host */
+    if (o >= 0 && tmp.kind == 'c' && pending && strstr(line, " by=guest"))   /* ours, back from the host */
+    {
+        pending--;
+        if (pendingSentAt)
+        {
+            ULONGLONG ms = GetTickCount64() - pendingSentAt;
+            stats.rttSum += ms; stats.rttN++;
+            if (ms > stats.rttMax) stats.rttMax = ms;
+            if (ms > 700) NetLog("# timing: our command came back from the host after %llu ms (slow network or a busy host)", ms);
+            pendingSentAt = pending ? GetTickCount64() : 0;
+        }
+    }
     if (o < 0 || o == ORIGIN_PREVIEW || (tmp.kind == 'c' && tmp.depth > 0)) return;   /* nested = a consequence */
     if (o == ORIGIN_REPLAY) o = ORIGIN_PLAYER;
     if (tmp.kind == 'c' && o == ORIGIN_LUA) luaRecordedLen++;
@@ -3353,6 +3677,10 @@ static void ResetForJoin(int ends)
     joinedMid = 1;
     hostSteps = hostStepsFirst = -1;
     stepsAligned = 0;
+    gaveUp = 0;   /* a fresh start in the host's battle */
+    if (rejoinAskedAt) NetLog("# timing: rejoin: back in the host's battle %llu ms after leaving it", GetTickCount64() - rejoinAskedAt);
+    if (!joinStartedAt) joinStartedAt = GetTickCount64();
+    rejoinAskedAt = 0;
     DeleteFileW(syncPath);
     DeleteFileW(syncedPath);
 }
@@ -3398,6 +3726,25 @@ static ULONGLONG menuSince, continueAt;
  * runs again: GameState::Update saves when [GameState+0xb4] is set and it is safe (0xc2124 -> 0xcc360 -> 0xccc00).
  * The guest, at the scene line after "checkpoint", quits to the main menu and joins from the host's first save written
  * after that line. A guest's own checkpoint load would leave the host's battle: it rejoins the host instead. */
+/* Game start that loads a save by itself (loaderSlot): the logo movie (unskippable then: the player's input is
+ * blocked until Continue — 2026-11-29, laptop test 10: "the intro plays every time and can't be skipped") is left
+ * out, as QuickStart does: LogosSystemState::Update 0x279840 compares the movie count with 1 at 0x279894 (cmp rax, 1). */
+#define RVA_LogoCount 0x279894
+static void SkipLogoMovie(void)
+{
+    static const unsigned char cmp1[] = { 0x48,0x83,0xf8,0x01 };
+    DWORD rva = ExeRva(RVA_LogoCount);
+    unsigned char *at = rva ? (unsigned char *)base + rva : NULL;
+    if (!at) return;
+    if (memcmp(at, cmp1, 3) == 0 && at[3] == 0) { NetLog("# start: no logo movie (QuickStart)"); return; }
+    DWORD old;
+    if (memcmp(at, cmp1, 4) != 0 || !VirtualProtect(at + 3, 1, PAGE_EXECUTE_READWRITE, &old)) { NetLog("# ERROR: start: logo movie not skipped (other bytes)"); return; }
+    at[3] = 0;
+    VirtualProtect(at + 3, 1, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, 4);
+    NetLog("# start: the logo movie skipped (the save loads by itself)");
+}
+
 typedef void (*Checkpoint_t)(void *game);
 static Checkpoint_t realCheckpoint;
 #define RVA_Checkpoint 0xc7410
@@ -3449,15 +3796,22 @@ static void HookPauseSystem(void *menu)
     }
 }
 
-int NetLogHas(const char *text)
+int NetLogHas(const char *text) { return NetLogHasFrom(text, 0); }
+
+/* text in this game's log from byte `from` on. */
+static int NetLogHasFrom(const char *text, long long from)
 {
     if (!outPath[0]) return 0;
     HANDLE f = CreateFileW(outPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
     if (f == INVALID_HANDLE_VALUE) return 0;
     LARGE_INTEGER size;
     int found = 0;
-    if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < 64 * 1024 * 1024)
+    if (GetFileSizeEx(f, &size) && size.QuadPart > from && size.QuadPart - from < 64 * 1024 * 1024)
     {
+        LARGE_INTEGER at;
+        at.QuadPart = from;
+        SetFilePointerEx(f, at, NULL, FILE_BEGIN);
+        size.QuadPart -= from;
         char *buf = (char *)malloc((size_t)size.QuadPart + 1);
         DWORD got = 0;
         if (buf && ReadFile(f, buf, (DWORD)size.QuadPart, &got, NULL))
@@ -3557,6 +3911,10 @@ static int GuestSlotIndex(void)
     return p && swscanf(p + 9, L"%d", &n) == 1 ? n : -1;
 }
 
+static int hostSlotIndex = -1;   /* host: the slot whose save it shares (session "save" line) */
+/* The slot Continue loads by itself: the guest's (the host's save is in it), the host's shared one. */
+static int ContinueSlot(void) { return me == 1 ? hostSlotIndex : GuestSlotIndex(); }
+
 /* Before the host's save first goes into this game's slot: the slot's old file into a save bank of the loader
  * (%APPDATA%\SWH2ModLoader\SaveBanks\<account>\auto coop <time>\savegame.dat + bank.txt, SaveBanks.cs format) —
  * a guest that came straight from Steam's "Join game" (no loader) may have its own campaign there. Once per game. */
@@ -3605,6 +3963,7 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
 {
     ULONG_PTR r = realMenuUpdate(menu, dt);
     ULONGLONG now = GetTickCount64();
+    MenuInfo();
     if (!menuSince) menuSince = now;
     quitWanted = 0;
     DWORD flag = ExeRva(RVA_SlotsLoaded), load = ExeRva(RVA_LoadSlots);
@@ -3640,21 +3999,22 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
     {
         startContinued = 1;
         continueAt = now + 200;
-        NetLog("# main menu: game start with the host's save in slot %d: Continue by itself", GuestSlotIndex() + 1);
+        NetLog(me == 1 ? "# main menu: game start of the host: Continue on its shared slot %d by itself"
+                       : "# main menu: game start with the host's save in slot %d: Continue by itself", ContinueSlot() + 1);
     }
     if (continueAt && inputBlockUntil < continueAt + 500) inputBlockUntil = continueAt + 500;
     if (continueAt && now >= continueAt)
     {
         continueAt = 0;
         unsigned char *m = (unsigned char *)menu;
-        int slot = GuestSlotIndex();
+        int slot = ContinueSlot();
         DWORD set = ExeRva(RVA_SetProfile), go = ExeRva(RVA_LoadingGame);
         if (slot < 0 || !set || !go) NetLog("# ERROR: main menu: no slot / game addresses for Continue: Continue by hand");
         else if (m[0xa0] || m[0xa2]) NetLog("# main menu: a game is loading already");
         else
         {
             ((SetProfile_t)(base + set))(slot);
-            NetLog(((LoadingGame_t)(base + go))(menu) ? "# main menu: Continue on slot %d (the host's battle)"
+            NetLog(((LoadingGame_t)(base + go))(menu) ? (me == 1 ? "# main menu: Continue on slot %d" : "# main menu: Continue on slot %d (the host's battle)")
                                                       : "# ERROR: main menu: slot %d can't be loaded: Continue by hand", slot + 1);
         }
     }
@@ -3719,6 +4079,7 @@ static void SteamVersionCheck(void)
 
 void NetIdle(void)
 {
+    MenuInfo();   /* before the main menu is built too: its labels read the texts then */
     if (me != 1 && SteamNetAvailable()) SteamJoinWatch();
     if (me == 2) SteamVersionCheck();
     if (me != 2 || !live || !guestSlotPath[0]) return;
@@ -3740,13 +4101,16 @@ void NetIdle(void)
     if (took == -1 && loggedFrom != -1) { loggedFrom = -1; NetLog("# guest: the host's save could not be fetched (%s)", NetTcpFetchError()); }
     if (took == 1)
     {
+        hostSaveSeen = 1;
         long long seen = NetTcpBase() + scriptOffset;   /* host log bytes this guest has played */
         if (from != loggedFrom)
         {
             loggedFrom = from;
             NetLog("# guest: the host's save: %d bytes, host log byte %lld, %s (this guest played to %lld)", len, from, battle ? "battle" : "map", seen);
         }
-        if (battle && from > nextFrom && from >= needFrom && (from > seen || leftMid))
+        /* A rejoin takes the first save after what it had read even when the host didn't call it a battle save (its
+         * combat flag was wrong with an old mission script: the guest stayed in the main menu, laptop test 10). */
+        if ((battle || (needFrom && from >= needFrom)) && from > nextFrom && from >= needFrom && (from > seen || leftMid))
         {
             needFrom = 0;
             free(nextSave);
@@ -3764,6 +4128,12 @@ void NetIdle(void)
         else free(data);
     }
     if (now - lastFetch >= 3000) { lastFetch = now; NetTcpFetchStart(); }
+    static ULONGLONG toldNoSave;
+    if (rejoinAskedAt && now - rejoinAskedAt > 90000 && toldNoSave != rejoinAskedAt)
+    {
+        toldNoSave = rejoinAskedAt;
+        NetLog("# ERROR: rejoin: no new save of the host's battle after 90 s (the host plays the crew meanwhile); Continue joins from the last one");
+    }
 }
 
 /* Cosmetic RNG (2026-11-28). The game has one RNG; particles, sounds, music and the HUD draw from it inside the world
@@ -3852,7 +4222,6 @@ static wchar_t coopSlotPath[MAX_PATH];
 
 /* The co-op slot of this game and the other player's nick: the guest's = where the host's save went; the host's = the
  * slot whose save it shares (session "save" line), marked once a guest said hello. */
-static int hostSlotIndex = -1;
 static void WriteCoopSlot(void)
 {
     int slot = me == 2 ? GuestSlotIndex() : me == 1 ? hostSlotIndex : -1;
@@ -4069,6 +4438,8 @@ static int ReadSession(const wchar_t *dir, char *word, char *net, char *arg)
         if (strncmp(line, "info ", 5) == 0) { NetTcpSetInfo(line + 5); strncpy(sessionInfo, line + 5, sizeof sessionInfo - 1); continue; }
         if (strncmp(line, "from ", 5) == 0) { SetFrom(line + 5); continue; }
         if (strncmp(line, "slot ", 5) == 0) { MultiByteToWideChar(CP_UTF8, 0, line + 5, -1, guestSlotPath, MAX_PATH); loaderSlot = 1; inputBlockUntil = GetTickCount64() + 40000; continue; }
+        /* host: Continue on its shared slot ("save" line) by itself, as a guest does on its slot */
+        if (strcmp(line, "continue") == 0) { loaderSlot = 1; inputBlockUntil = GetTickCount64() + 40000; continue; }
         if (strcmp(line, "steam host") == 0) { steamMode = 1; continue; }
         if (strncmp(line, "steam join ", 11) == 0) { steamMode = 2; steamId = _strtoui64(line + 11, NULL, 10); continue; }
         if (sscanf(line, "%15s %127s", what, value) != 2) continue;
@@ -4226,6 +4597,9 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         static const unsigned char skipMode[] = { 0x48,0x89,0x5c,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x57,0x48,0x83,0xec,0x20 };
         realSkipMode = (SkipMode_t)InlineHook(RVA_SkipMode, skipMode, sizeof skipMode, (void *)HookSkipMode);
         NetLog(realSkipMode ? "# skipping actions off (the skip button would end them in one game only)" : "# ERROR: skip button hook not installed");
+        static const unsigned char skipUpdate[] = { 0x48,0x89,0x5c,0x24,0x10,0x57,0x48,0x83,0xec,0x60,0x80,0x79,0x46,0x00 };
+        realSkipUpdate = (SkipUpdate_t)InlineHook(RVA_SkipUpdate, skipUpdate, sizeof skipUpdate, (void *)HookSkipUpdate);
+        NetLog(realSkipUpdate ? "# cutscene skips go to both games" : "# ERROR: cutscene skip hook not installed: a skip skips in one game only");
         static const unsigned char slotUpdate[] = { 0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x7c,0x24,0x10,0x55,0x48,0x8b,0xec,0x48,0x83,0xec,0x50 };
         DWORD findChild = ExeRva(RVA_FindChild);
         if (findChild) atFindChild = base + findChild;
@@ -4249,10 +4623,11 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         static const unsigned char quit[] = { 0x4c,0x8b,0xdc,0x53,0x48,0x83,0xec,0x50,0x49,0xc7,0x43,0xd8,0xfe,0xff,0xff,0xff };
         realQuit = (Quit_t)InlineHook(RVA_Quit, quit, sizeof quit, (void *)HookQuit);
         if (me == 1 && !realQuit) NetLog("# ERROR: host: quit hook not installed: the guest isn't told when the host leaves its battle");
+        static const unsigned char menuUpdate[] = { 0x40,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0x6c,0x24,0xc0 };
+        realMenuUpdate = (MenuUpdate_t)InlineHook(RVA_MenuUpdate, menuUpdate, sizeof menuUpdate, (void *)HookMenuUpdate);
+        if (loaderSlot) SkipLogoMovie();
         if (me == 2)
         {
-            static const unsigned char menuUpdate[] = { 0x40,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0x6c,0x24,0xc0 };
-            realMenuUpdate = (MenuUpdate_t)InlineHook(RVA_MenuUpdate, menuUpdate, sizeof menuUpdate, (void *)HookMenuUpdate);
             NetLog(realGameUpdate && realQuit && realMenuUpdate ? "# guest: the next battle joins without a restart (to the main menu, Continue: by itself)"
                                                                 : "# ERROR: guest: main menu hooks not installed: restart the game for the next battle");
             static const unsigned char pauseSystem[] = { 0x48,0x89,0x5c,0x24,0x08,0x57,0x48,0x83,0xec,0x30,0x48,0x8d,0x99,0x90,0x00,0x00,0x00 };

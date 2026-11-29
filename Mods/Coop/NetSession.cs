@@ -4,6 +4,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using SWH2.Core;
+using SWH2.Modding;
 
 namespace SWH2.Mods.Coop;
 
@@ -102,6 +103,17 @@ public static class NetSession
         if (game.IsRunning) throw new InvalidOperationException("The game is running: close it first (the network game is set up at game start).");
         if (!NetTest.InstalledWithNetTest(game))
             throw new InvalidOperationException("NE Co-op is not applied to this game: tick it in the loader and click Apply to game first.");
+        var sb = new StringBuilder();
+        // Mods\Coop updated (new dll) but not applied: the old Lua in the game's pak with the new dll — the host took the
+        // battle for a bar (no combat file), the guest's rejoins never worked (2026-11-29, laptop test 10).
+        if (dataDir == null && LuaStale(game))
+        {
+            var log = new StringBuilder();
+            Pipeline.Install(game, ModProfile.Load(game), line => log.AppendLine(line));
+            if (LuaStale(game))
+                throw new InvalidOperationException("NE Co-op in the game is older than the one in Mods\\Coop, and applying the mods again did not fix it: click Apply to game in the loader, then start again.");
+            sb.AppendLine("NE Co-op was updated since the last Apply: the mods were applied to the game again.");
+        }
         string name = CleanName(p.Name);
         if (name.Length == 0) throw new InvalidOperationException("Enter a nickname.");
         p.Name = name;
@@ -110,7 +122,6 @@ public static class NetSession
         // A test's control file would win over the session (dll): it is only for the developer test runs.
         if (dataDir == null && File.Exists(NetTest.ControlFile)) File.Delete(NetTest.ControlFile);
         var lines = new List<string>();
-        var sb = new StringBuilder();
         if (p.Host)
         {
             if (p.Port is <= 0 or >= 65536) throw new InvalidOperationException("Port: 1–65535.");
@@ -124,7 +135,8 @@ public static class NetSession
             if (shared != null)
             {
                 lines.Add($"save {saves!.SlotPath(shared.Index)}");
-                sb.AppendLine($"The guest's loader gets your save slot {shared.Index + 1} (saved {shared.Modified:yyyy-MM-dd HH:mm}) when it joins: play that slot.");
+                lines.Add("continue");   // the game loads that slot by itself at the main menu (as the guest's does)
+                sb.AppendLine($"The guest's loader gets your save slot {shared.Index + 1} (saved {shared.Modified:yyyy-MM-dd HH:mm}) when it joins; your game loads that slot by itself.");
                 sb.AppendLine("It reads the file at that moment — if you saved later, the guest joins again from its loader to get the new one.");
             }
             else sb.AppendLine("No save to give the guest (no used slot yet): the guest has to bring a copy of your save.");
@@ -301,6 +313,25 @@ public static class NetSession
             if (id.Length > 0 && id.ToString() != "unknown") return "src:" + id;
         }
         return "file:" + Short(GameFiles.Hash(dll));
+    }
+
+    /// <summary>
+    /// The coop.lua in the game's pak was installed with another Coop dll than the one in Mods\Coop now (its
+    /// <c>C.dllSrc</c>, filled in by CoopInstall.CoopLua): the mod folder was updated, Apply to game not clicked.
+    /// </summary>
+    public static bool LuaStale(GameInstall game)
+    {
+        string dll = DllId(Path.Combine(game.ModsDir, "Coop", "swh2coop.dll"));
+        if (!dll.StartsWith("src:", StringComparison.Ordinal)) return false;   // an old dll: nothing to compare
+        try
+        {
+            using var content = new GameContent(GameInstall.PakNames.Select(n => (n, game.PakPath(n))));
+            const string lua = "Lua/Mod/coop.lua";
+            if (!content.Exists(lua)) return true;
+            var m = System.Text.RegularExpressions.Regex.Match(content.ReadText(lua), @"C\.dllSrc = ""([^""]*)""");
+            return !m.Success || m.Groups[1].Value != dll;
+        }
+        catch (IOException) { return false; }
     }
 
     static string Short(string hash) => hash.Length > 12 ? hash.Substring(0, 12) : hash;

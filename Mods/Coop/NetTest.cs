@@ -214,7 +214,7 @@ public static class NetTest
         if (guestPlays) { Directory.CreateDirectory(GuestDir); File.Copy(RecordLog, Path.Combine(GuestDir, "swh2_net_guestplay.log"), true); }
         var account0 = Saves(host) ?? throw new InvalidOperationException("No game saves found.");
         File.WriteAllText(ControlFile, $"autoplay host 127.0.0.1:{port}\n" + (names is [var hostName, ..] ? $"name {hostName}\n" : "") +
-            (late || menuJoin || rejoinSec > 0 || desyncSec > 0 || checkpointSec > 0 || next || mapQuit ? $"save {account0.SlotPath(slot)}\n" : ""));   // this PC only: no firewall question
+            $"save {account0.SlotPath(slot)}\n");   // always: a guest's rejoin after a desync needs the host's save (2026-11-29)
         // --next: after the lost mission the host loads the checkpoint (its battle again, a new save there), the guest goes
         // to the world map: its dll is to see the host's new battle, quit to the main menu from the map and Continue into it.
         var hostScript = DefaultAutoScript(slot).ToList();

@@ -140,6 +140,11 @@ Co-op (network) — mod Coop, experimental
   - Name tags in the owner's colour over the crewmates; when your crew is done, the camera follows the other player.
     A player who leaves or loses the connection is shown in a game popup; the host then controls the guest's crew.
   - When the other player aims, their crewmate raises the weapon and shows the sight line on your screen too.
+  - "Start the game" loads the save by itself for both (the host's shared slot, the guest's slot), without the logo
+    movie; if NE Co-op was updated but not applied, the loader applies the mods first.
+  - A cutscene or dialogue skipped by either player is skipped in both games.
+  - If the guest's game goes out of step or hangs (it loads the battle again, sits in the main menu), the host gets a
+    popup and plays the guest's crew until the guest is back.
 
 Remote Play Coop — mod RemoteCoop (can't be on together with Coop)
   - Play missions with 2–4 friends: the host runs the game and shares it over Parsec (parsec.app, free);

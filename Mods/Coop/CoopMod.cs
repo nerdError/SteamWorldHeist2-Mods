@@ -31,7 +31,8 @@ public sealed partial class CoopMod : IModPlugin
 
         CoopInstall.AddDllLoader(ctx, DllPath, netplay: true);
         ctx.Lua.AddGlobalModule("coop", CoopInstall.CoopLua(2, [], crew.Personas, crew.Entities,
-            s.Bool("labelTurn"), s.Bool("labelSelect"), inputLock: false, netplay: true, ["all", "all", "all", "all"], s.Bool("labelAlways")));
+            s.Bool("labelTurn"), s.Bool("labelSelect"), inputLock: false, netplay: true, ["all", "all", "all", "all"], s.Bool("labelAlways"),
+            NetSession.DllId(Path.Combine(ctx.Mod.Dir, "swh2coop.dll"))));
         int scripts = CoopInstall.HookMissions(ctx);
         HookWorldMap(ctx);
         CoopInstall.AddModifiers(ctx);
@@ -39,6 +40,7 @@ public sealed partial class CoopMod : IModPlugin
         AddCounters(ctx);
         AddPartySlotOwner(ctx);
         FitSlotName(ctx);
+        AddMenuInfo(ctx);
         AddPopups(ctx);
         AddNameTags(ctx);
 
@@ -68,10 +70,13 @@ public sealed partial class CoopMod : IModPlugin
         "tutorial_coop_net_host_lost", "tutorial_coop_net_host_lost_page1",
         "coop_net_refused_cell", "coop_net_refused_gone", "coop_net_refused_notyours", "coop_net_refused_bad",
         "tutorial_coop_net_version", "tutorial_coop_net_version_page1", "tutorial_coop_net_wait_host", "tutorial_coop_net_wait_host_page1",
+        "coop_net_host_loading", "coop_net_guest_catchup", "coop_net_guest_desync",
+        "tutorial_coop_net_guest_desync", "tutorial_coop_net_guest_desync_page1", "tutorial_coop_net_guest_quiet", "tutorial_coop_net_guest_quiet_page1",
+        "tutorial_coop_net_desync_stop", "tutorial_coop_net_desync_stop_page1",
     ];
 
     /// <summary>Notifications in the game's popup window (the dll's events, coop.lua netEvent): tutorials_popup.xml.</summary>
-    static readonly string[] Popups = ["guest_left", "guest_back", "guest_lost", "host_left", "host_lost", "version", "wait_host"];
+    static readonly string[] Popups = ["guest_left", "guest_back", "guest_lost", "host_left", "host_lost", "version", "wait_host", "guest_desync", "guest_quiet", "desync_stop"];
 
     static void AddStrings(ModContext ctx)
     {
@@ -114,6 +119,25 @@ public sealed partial class CoopMod : IModPlugin
             ["tutorial_coop_net_wait_host"] = "Waiting for {1}",
             ["tutorial_coop_net_wait_host_page1"] = "The battle is won. When {1} starts the next mission, your game goes there by itself (through the main menu, a few seconds). Until then you can look around the map.",
             ["tutorial_coop_net_version_page1"] = "You and {1} have different versions of NE Co-op. The battle may go differently in the two games: install the same version on both PCs (the loader of the newer one, Apply to game).",
+            ["coop_menu_tpl_title"] = "NE Co-op · network game",
+            ["coop_menu_tpl_host"] = "You host as {1}",
+            ["coop_menu_tpl_guest"] = "You join {1} as {2}",
+            ["coop_menu_tpl_waiting_host"] = "Waiting for a player to join",
+            ["coop_menu_tpl_waiting_guest"] = "Connecting to {1}…",
+            ["coop_menu_tpl_connected_host"] = "{2} is connected",
+            ["coop_menu_tpl_connected_guest"] = "Connected to {1}",
+            ["coop_menu_tpl_lost"] = "Connection lost",
+            ["coop_menu_tpl_slot"] = "Co-op save: slot {3} (loads by itself)",
+            ["coop_menu_tpl_noslot"] = "No shared save slot",
+            ["coop_net_host_loading"] = "Host · {2} is loading the battle, you play their crew",
+            ["coop_net_guest_catchup"] = "Guest · catching up with {1}…",
+            ["coop_net_guest_desync"] = "Guest · out of step, {1} plays your crew",
+            ["tutorial_coop_net_guest_desync"] = "{2} is loading the battle again",
+            ["tutorial_coop_net_guest_desync_page1"] = "{2}'s game went out of step with yours and loads your battle again from a new save. Until {2} is back, their crewmates are yours.",
+            ["tutorial_coop_net_guest_quiet"] = "{2}'s game doesn't answer",
+            ["tutorial_coop_net_guest_quiet_page1"] = "{2} is connected, but their game isn't in the battle (main menu, loading or an error). {2}'s crewmates are yours until {2} is back.",
+            ["tutorial_coop_net_desync_stop"] = "Out of step with {1}",
+            ["tutorial_coop_net_desync_stop_page1"] = "Your game went out of step with {1}'s again and stopped following it. {1} plays your crewmates now. To play again: pause, quit to the main menu and press Continue — your game joins {1}'s battle afresh.",
         };
         var ru = new Dictionary<string, string>
         {
@@ -154,6 +178,25 @@ public sealed partial class CoopMod : IModPlugin
             ["tutorial_coop_net_wait_host"] = "Ждём {1}",
             ["tutorial_coop_net_wait_host_page1"] = "Бой выигран. Когда {1} начнёт следующую миссию, твоя игра перейдёт туда сама (через главное меню, несколько секунд). А пока можно осмотреть карту.",
             ["tutorial_coop_net_version_page1"] = "У тебя и у {1} разные версии NE Co-op. Бой в двух играх может пойти по-разному: поставьте одну версию на оба ПК (загрузчик новой версии, Apply to game).",
+            ["coop_menu_tpl_title"] = "NE Co-op · сетевая игра",
+            ["coop_menu_tpl_host"] = "Ты хост: {1}",
+            ["coop_menu_tpl_guest"] = "Подключение к {1} как {2}",
+            ["coop_menu_tpl_waiting_host"] = "Ждём второго игрока",
+            ["coop_menu_tpl_waiting_guest"] = "Подключаемся к {1}…",
+            ["coop_menu_tpl_connected_host"] = "На связи: {2}",
+            ["coop_menu_tpl_connected_guest"] = "На связи: {1}",
+            ["coop_menu_tpl_lost"] = "Связь потеряна",
+            ["coop_menu_tpl_slot"] = "Сейв кооператива: слот {3} (загрузится сам)",
+            ["coop_menu_tpl_noslot"] = "Общего слота сохранения нет",
+            ["coop_net_host_loading"] = "Хост · {2} загружает бой, его бойцы у тебя",
+            ["coop_net_guest_catchup"] = "Гость · догоняем {1}…",
+            ["coop_net_guest_desync"] = "Гость · рассинхрон, твоими бойцами играет {1}",
+            ["tutorial_coop_net_guest_desync"] = "{2} заново загружает бой",
+            ["tutorial_coop_net_guest_desync_page1"] = "Игра {2} разошлась с твоей и загружает твой бой заново из нового сохранения. Пока {2} не вернётся, его бойцы под твоим управлением.",
+            ["tutorial_coop_net_guest_quiet"] = "Игра {2} не отвечает",
+            ["tutorial_coop_net_guest_quiet_page1"] = "{2} на связи, но его игра не в бою (главное меню, загрузка или ошибка). Бойцы игрока {2} под твоим управлением, пока {2} не вернётся.",
+            ["tutorial_coop_net_desync_stop"] = "Рассинхрон с {1}",
+            ["tutorial_coop_net_desync_stop_page1"] = "Твоя игра снова разошлась с игрой {1} и больше не следует за ней. Твоими бойцами теперь играет {1}. Чтобы играть дальше: пауза, выход в главное меню и Continue — игра заново войдёт в бой {1}.",
         };
         Dictionary<string, string> Full(Dictionary<string, string> t)
         {
@@ -164,6 +207,7 @@ public sealed partial class CoopMod : IModPlugin
                 d[k] = t[k].Replace("{1}", t["coop_net_default_1"]).Replace("{2}", t["coop_net_default_2"]);
             }
             d["coop_net_empty"] = " ";
+            for (int i = 1; i <= MenuLines; i++) d["coop_menu_" + i] = " ";   // filled by the dll in a network game
             return d;
         }
         ctx.Lua.AddStrings(Full(en), new Dictionary<string, IReadOnlyDictionary<string, string>> { ["ru"] = Full(ru) });
@@ -312,6 +356,34 @@ public sealed partial class CoopMod : IModPlugin
             $"<Style Name=\"CoopOwnerLabel{i}\">\r\n\t\t\t<TextSettings>label_generic_small_drop</TextSettings>\r\n" +
             $"\t\t\t<ContentAlignment>c</ContentAlignment>\r\n\t\t\t<ContentColor>{OwnerTextColors[i - 1]}</ContentColor>\r\n\t\t</Style>\r\n\t\t"));
         xml = xml.Insert(close, labels).Insert(open, frames).Insert(styles, style);   // back to front: offsets stay valid
+        ctx.Content.WriteText(file, xml, bom: ctx.Content.ReadOriginal(file) is [0xEF, 0xBB, 0xBF, ..]);
+    }
+
+    const int MenuLines = 4;
+
+    /// <summary>
+    /// Network game info at the bottom left of the main menu (the mod list of the loader is at the bottom right): labels
+    /// coop_menu_1..4, " " in single-player; the dll writes them in a network game (netplay.c MenuInfo).
+    /// </summary>
+    static void AddMenuInfo(ModContext ctx)
+    {
+        const string file = "UI/ui.me";
+        var xml = ctx.Content.ReadText(file);
+        int template = xml.IndexOf("Name=\"main_menu_start\"", StringComparison.Ordinal);
+        int main = template < 0 ? -1 : xml.IndexOf("Name=\"main\"", template, StringComparison.Ordinal);
+        int open = main < 0 ? -1 : xml.IndexOf('>', main) + 1;
+        int styles = xml.IndexOf("<Style Name=\"CombatPartySlotAP\">", StringComparison.Ordinal);
+        if (open <= 0 || styles < 0 || styles > template || xml.IndexOf("</Template>", template, StringComparison.Ordinal) < open)
+            throw new InvalidOperationException($"{file}: main menu layout not found.");
+        var indent = "\r\n\t\t\t\t\t\t";
+        var labels = string.Concat(Enumerable.Range(1, MenuLines).Select(i =>
+            $"{indent}<Label Name=\"coop_menu_{i}\" Text=\"#coop_menu_{i}\" Style=\"{(i == 1 ? "CoopMenuTitle" : "CoopMenuLine")}\" Anchor=\"West\" Width=\"1400\" Height=\"75\" />"));
+        // Margins: left top right bottom (as the loader's mod list at the bottom right: "auto auto 30 30").
+        var panel = "\r\n\t\t\t\t\t<Panel Name=\"coop_menu\" Anchor=\"SouthWest\" Margins=\"30 auto auto 30\" LayoutChildren=\"flow-vertical\">" + labels + "\r\n\t\t\t\t\t</Panel>";
+        string Style(string name, string color) =>
+            $"<Style Name=\"{name}\">\r\n\t\t\t<Font></Font>\r\n\t\t\t<TextSettings>label_generic_drop</TextSettings>\r\n" +
+            $"\t\t\t<ContentAlignment>nw</ContentAlignment>\r\n\t\t\t<ContentColor>{color}</ContentColor>\r\n\t\t</Style>\r\n\t\t";
+        xml = xml.Insert(open, panel).Insert(styles, Style("CoopMenuTitle", OwnerTextColors[0]) + Style("CoopMenuLine", "255, 255, 255, 255"));
         ctx.Content.WriteText(file, xml, bom: ctx.Content.ReadOriginal(file) is [0xEF, 0xBB, 0xBF, ..]);
     }
 
