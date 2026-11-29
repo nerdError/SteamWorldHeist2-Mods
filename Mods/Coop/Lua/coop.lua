@@ -274,7 +274,7 @@ end
 local STATUS, shown, wanted = "swh2_net_status.txt", {}, {}
 -- Manual counters are saved with the mission: a guest that loaded the host's in-battle save got the host's status line
 -- too. The first update in a battle removes every netplay counter (removing a missing one does nothing).
-local NET_COUNTERS = { "host_waiting", "host_connected", "host_closed", "host_failed", "host_joining", "host_loading", "guest_waiting",
+local NET_COUNTERS = { "host_waiting", "host_connected", "host_closed", "host_failed", "host_joining", "host_loading", "host_menu", "host_lost", "guest_waiting",
 	"guest_connected", "guest_closed", "guest_failed", "guest_catchup", "guest_desync", "turn_both", "turn_p1", "turn_p2", "turn_enemy" }
 -- A counter changes only when two reads in a row (half a second apart) want the same one: the HUD flashed as it was
 -- taken down and put up at every passing value — action points arriving over the network a moment apart, the turn

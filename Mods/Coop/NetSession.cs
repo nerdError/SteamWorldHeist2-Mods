@@ -95,8 +95,20 @@ public static class NetSession
         return (text, DefaultPort);
     }
 
-    /// <summary>Writes the session file and (optionally) starts the game. Returns what to tell the player.</summary>
-    public static string Start(GameInstall game, Profile p, bool launch, string? dataDir = null)
+    public static bool ParseAddressSafe(string text, out string host, out int port)
+    {
+        try { (host, port) = ParseAddress(text); return true; }
+        catch (InvalidOperationException) { host = ""; port = 0; return false; }
+    }
+
+    /// <summary>The host's game can't be reached (not started, wrong address, firewall): worth trying again.</summary>
+    public sealed class HostUnreachableException(string message) : InvalidOperationException(message);
+
+    /// <summary>
+    /// Writes the session file and (optionally) starts the game. Returns what to tell the player. step: the join's
+    /// steps as they start ("connect", "check", "save", "launch"), for the join window (JoinForm).
+    /// </summary>
+    public static string Start(GameInstall game, Profile p, bool launch, string? dataDir = null, Action<string>? step = null)
     {
         // Kept whatever happens next (a refused join kept nothing before: the player typed everything again).
         if (dataDir == null) Save(p);
@@ -153,11 +165,15 @@ public static class NetSession
             var (host, port) = ParseAddress(p.Address);
             lines.Add($"join {host}:{port}");
             sb.AppendLine($"Joining {host}:{port} as {name}.");
-            sb.AppendLine(CheckSameGame(game, FetchInfo(host, port)));
+            step?.Invoke("connect");
+            string hostInfo = FetchInfo(host, port);
+            step?.Invoke("check");
+            sb.AppendLine(CheckSameGame(game, hostInfo));
             if (p.GetSave)
             {
                 var saves = SaveBanks.ForGame(game) ?? throw new InvalidOperationException(
                     "Your game has no save folder yet: start it once, make a save, quit, then join (or untick \"Get the host's save\").");
+                step?.Invoke("save");
                 var got = FetchSave(host, port);
                 var (data, hostFile) = (got.Data, got.HostFile);
                 var kept = saves.Put(p.GuestSlot, data);
@@ -180,6 +196,7 @@ public static class NetSession
         sb.AppendLine("The network game is for this one start of the game; start it again from here next time.");
         if (launch)
         {
+            step?.Invoke("launch");
             Process.Start(new ProcessStartInfo(game.ExePath) { WorkingDirectory = game.Root, UseShellExecute = true })?.Dispose();
             sb.AppendLine("Game started.");
         }
@@ -240,7 +257,7 @@ public static class NetSession
         catch (SocketException ex)
         {
             client.Dispose();
-            throw new InvalidOperationException($"Can't reach the host's game at {host}:{port} ({ex.SocketErrorCode}). " +
+            throw new HostUnreachableException($"Can't reach the host's game at {host}:{port} ({ex.SocketErrorCode}). " +
                 "The host starts their game first (from their loader, Host a game); check the address, the port forwarding / VPN and the host's firewall.");
         }
         client.ReceiveTimeout = 30000;
@@ -274,6 +291,43 @@ public static class NetSession
         if (!line.StartsWith("info ", StringComparison.Ordinal)) throw new InvalidOperationException($"Unexpected answer from the host: {line}");
         return line.Substring(5);
     }
+
+    /// <summary>Where the host's game is, from its "getstatus" answer (netplay.c StateWatch).</summary>
+    public sealed record HostStatus(bool Reachable, string Place, string Guest, string Mission, string Name, string Info, string Error)
+    {
+        public static HostStatus Unreachable(string error) => new(false, "", "", "", "", "", error);
+    }
+
+    /// <summary>
+    /// Asks the host's game where it is: "getinfo" first (every version answers it; an older dll would take an unknown
+    /// first line for a guest and drop the real one), "getstatus" only when the Co-op dll is the same as this one's.
+    /// </summary>
+    public static HostStatus FetchStatus(GameInstall? game, string host, int port, int timeoutMs = 2500)
+    {
+        string info;
+        try { info = FetchInfo(host, port, timeoutMs); }
+        catch (InvalidOperationException ex) { return HostStatus.Unreachable(ex.Message); }
+        var dll = System.Text.RegularExpressions.Regex.Match(info, @"^dll=(\S+)");
+        string mine = game == null ? "" : DllId(Path.Combine(game.ModsDir, "Coop", "swh2coop.dll"));
+        if (!dll.Success || dll.Groups[1].Value != mine) return new HostStatus(true, "", "", "", "", info, "");
+        try
+        {
+            using var client = Connect(host, port, timeoutMs);
+            client.ReceiveTimeout = timeoutMs;
+            string line = Ask(client.GetStream(), "getstatus", host, port);
+            if (!line.StartsWith("status ", StringComparison.Ordinal)) return new HostStatus(true, "", "", "", "", info, "");
+            string Field(string key)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(line, $@"\b{key}=(\S+)");
+                return m.Success && m.Groups[1].Value != "-" ? m.Groups[1].Value : "";
+            }
+            return new HostStatus(true, Field("place"), Field("guest"), Field("mission"), Field("name"), info, "");
+        }
+        catch (InvalidOperationException ex) { return HostStatus.Unreachable(ex.Message); }
+    }
+
+    /// <summary>The loader's join steps of this start, for the guest's game: its dll sends them to the host with its log.</summary>
+    public static string JoinLogFile => Path.Combine(NetTest.Dir, "swh2_coop_join.log");
 
     /// <summary>
     /// What both games must share to stay in sync: "dll=&lt;Coop dll&gt; data=&lt;installed paks&gt; mods=&lt;installed mods&gt;".

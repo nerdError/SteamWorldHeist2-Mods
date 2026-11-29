@@ -138,6 +138,9 @@ Co-op (network) — mod Coop, experimental
   - Both need the same mods with the same settings: the guest's loader checks this with the host's game and
     doesn't start if they differ (it says what differs). A broken connection comes back by itself; the guest's game goes on.
   - Name tags in the owner's colour over the crewmates; when your crew is done, the camera follows the other player.
+  - The guest's window shows whether the host's game is reachable and in a battle; joining shows its steps and tries
+    again by itself while the host doesn't answer. Problems: "Collect logs" makes a zip of all logs on the desktop
+    (the host's has the guest's log too) — send it.
     A player who leaves or loses the connection is shown in a game popup; the host then controls the guest's crew.
   - When the other player aims, their crewmate raises the weapon and shows the sight line on your screen too.
   - "Start the game" loads the save by itself for both (the host's shared slot, the guest's slot), without the logo

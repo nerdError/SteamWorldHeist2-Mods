@@ -59,8 +59,22 @@ A network game is for that one start of the game: a normal start (Steam, the loa
 For playing over **Parsec** on one copy of the game (friends without the game) use **NE Remote Play Coop**
 (mod RemoteCoop) instead — the two can't be on together.
 
+While the guest types the host's address, the window shows the host's state in one line: not reachable / in the
+main menu / on the world map / in a battle (join now). **Start the game** on the guest's side opens a small join window
+with the steps (connect, compare mods, get the save, start the game, connected); a host that doesn't answer is tried
+again every 5 seconds until it does (or Cancel).
+
+Something went wrong? **Network game… → Collect logs** puts every log of the network game into a zip on the desktop
+and shows it in Explorer: send that file. The guest's game sends its log to the host while playing, so the host's zip
+has both sides (`swh2_net_guest.log`); the host's screen also says what the guest's game is doing (main menu,
+loading, connection lost).
+
+The guest's game keeps trying to reach the host. If the host's game was started again, the guest's game restarts
+itself and joins anew (Steam guest: join again from the friends list); if the host's game is gone for 3 minutes (the
+host closed it), the guest's game says so and closes.
+
 Logs (`%APPDATA%\Thunderful\SteamWorld Heist II\`): `swh2_net_record.log` (host), `swh2_net_replayed.log` (guest),
-`swh2_coop.log`. Developer tests: **Network game… → Developer tests…** or `swh2 nettest` (see `docs/MULTIPLAYER.md`
+`swh2_net_guest.log` (host: the guest's log), `swh2_coop.log`. Developer tests: **Network game… → Developer tests…** or `swh2 nettest` (see `docs/MULTIPLAYER.md`
 in the source repository).
 
 In the battle: the owner's name hangs over every crewmate in the owner's colour (setting "Name tags"). When your
@@ -134,8 +148,22 @@ Co-op, собранный из других исходников, считает
 Для игры через **Parsec** на одной копии игры (у друзей нет игры) — мод **NE Remote Play Coop** (RemoteCoop);
 вместе их включить нельзя.
 
+Пока гость вписывает адрес хоста, окно одной строкой показывает состояние хоста: недоступен / в главном меню / на
+карте / в бою (можно заходить). **Start the game** у гостя открывает маленькое окно захода с шагами (подключение,
+сверка модов, сейв, запуск игры, на связи); хост, который не отвечает, пробуется снова каждые 5 секунд, пока не
+ответит (или Cancel).
+
+Что-то пошло не так? **Network game… → Collect logs** собирает все логи сетевой игры в zip на рабочем столе и
+показывает его в Проводнике — пришлите этот файл. Игра гостя по ходу игры сама шлёт свой лог хосту, так что в zip
+хоста есть обе стороны (`swh2_net_guest.log`); на экране хоста видно, что делает игра гостя (главное меню, загрузка,
+связь потеряна).
+
+Игра гостя всё время пытается достучаться до хоста. Если игру хоста перезапустили, игра гостя сама перезапускается и
+заходит заново (гость из Steam — зайти снова из списка друзей); если игры хоста нет 3 минуты (хост её закрыл), игра
+гостя пишет об этом и закрывается.
+
 Логи (`%APPDATA%\Thunderful\SteamWorld Heist II\`): `swh2_net_record.log` (хост), `swh2_net_replayed.log` (гость),
-`swh2_coop.log`. Тесты разработчика: **Network game… → Developer tests…** или `swh2 nettest` (см. `docs/MULTIPLAYER.md`
+`swh2_net_guest.log` (у хоста: лог гостя), `swh2_coop.log`. Тесты разработчика: **Network game… → Developer tests…** или `swh2 nettest` (см. `docs/MULTIPLAYER.md`
 в репозитории).
 
 В бою: над каждым бойцом всё время висит имя владельца его цветом (настройка «Name tags»). Когда твоя команда

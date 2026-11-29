@@ -17,7 +17,9 @@
  * host answers "save <size> <file name>" + the file's bytes (or "nosave <reason>") and closes. The file is read on
  * every request, so a guest that fetches again gets the host's latest save. "getinfo" answers "info <text>" (the host
  * loader's fingerprint of its game data and mods, session "info <text>"), so the guest's loader can refuse to start a
- * game that would not stay in sync.
+ * game that would not stay in sync. "getstatus" answers "status <text>" (netplay.c NetTcpSetStatus: where the host's
+ * game is — main menu, world map, battle — and whether a guest is on): the guest's loader shows it while the address
+ * is typed, before anything starts.
  *
  * Reconnect: the guest's replay file only grows and the host's log only gets lines appended, so a guest whose
  * connection broke connects again with "resume <bytes it has>" as its first line and the host goes on from there.
@@ -77,6 +79,14 @@ void NetTcpTestDrop(int ms) { dropTestMs = ms > 0 ? (DWORD)ms : 0; }
 void NetTcpSetFrom(long long offset) { fromOffset = offset > 0 ? offset : 0; }
 long long NetTcpBase(void) { return fromOffset; }
 void NetTcpSetInfo(const char *text) { strncpy(shareInfo, text, sizeof shareInfo - 1); }
+static SRWLOCK statusLock = SRWLOCK_INIT;
+static char statusText[256];                /* host side: what "getstatus" answers (game thread writes, host thread reads) */
+void NetTcpSetStatus(const char *text)
+{
+    AcquireSRWLockExclusive(&statusLock);
+    strncpy(statusText, text, sizeof statusText - 1);
+    ReleaseSRWLockExclusive(&statusLock);
+}
 
 /* No delay for small lines; keep-alive probes after 5 s quiet, every second: a dead link is noticed in ~15 s. */
 static void Tune(SOCKET s)
@@ -128,8 +138,47 @@ static int SendNewLines(SOCKET s, const wchar_t *path, long long *offset)
     return ok;
 }
 
+/* Host: the guest's own log lines ("glog <text>", netplay.c GuestLog) go to a file of their own (the host's log is the
+ * protocol: not in there), its state ("gstate <word>": battle, menu, rejoin...) is kept for the game thread. Both in this
+ * thread, so they arrive while the host's game is on its map or in its menu too. */
+static wchar_t guestLogPath[MAX_PATH];
+static SRWLOCK guestStateLock = SRWLOCK_INIT;
+static char guestState[64];
+static volatile LONG guestStateSeq;
+void NetTcpSetGuestLog(const wchar_t *path) { wcsncpy(guestLogPath, path, MAX_PATH - 1); }
+int NetTcpGuestState(char *out, int max)
+{
+    AcquireSRWLockShared(&guestStateLock);
+    strncpy(out, guestState, max - 1);
+    out[max - 1] = 0;
+    ReleaseSRWLockShared(&guestStateLock);
+    return (int)guestStateSeq;
+}
+
+static void GuestLogLine(const char *text, int n)
+{
+    if (!guestLogPath[0]) return;
+    FILE *f = _wfopen(guestLogPath, L"ab");
+    if (!f) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    fprintf(f, "[host %02d:%02d:%02d] %.*s\n", t.wHour, t.wMinute, t.wSecond, n, text);
+    fclose(f);
+}
+
 static void Queue(const char *text, int n)
 {
+    if (n >= 5 && memcmp(text, "glog ", 5) == 0) { GuestLogLine(text + 5, n - 5); return; }
+    if (n >= 7 && memcmp(text, "gstate ", 7) == 0)
+    {
+        AcquireSRWLockExclusive(&guestStateLock);
+        int k = n - 7 < (int)sizeof guestState - 1 ? n - 7 : (int)sizeof guestState - 1;
+        memcpy(guestState, text + 7, k);
+        guestState[k] = 0;
+        ReleaseSRWLockExclusive(&guestStateLock);
+        InterlockedIncrement(&guestStateSeq);
+        return;
+    }
     Line *l = (Line *)malloc(sizeof(Line) + n);
     if (!l) return;
     memcpy(l->text, text, n);
@@ -319,6 +368,17 @@ static SOCKET AcceptOne(SOCKET ls, int ms, char *buf, int *len, char *first, int
     first[0] = 0;
     *ok = FirstLine(s, buf, len, CHUNK, first, firstMax, 3000);
     if (*ok && strcmp(first, "getsave") == 0) { SendSave(s); closesocket(s); return INVALID_SOCKET; }
+    if (*ok && strcmp(first, "getstatus") == 0)
+    {
+        char line[sizeof statusText + 16];
+        AcquireSRWLockShared(&statusLock);
+        sprintf(line, "status %s\n", statusText[0] ? statusText : "-");
+        ReleaseSRWLockShared(&statusLock);
+        SendAll(s, line, (int)strlen(line));
+        shutdown(s, SD_SEND);
+        closesocket(s);
+        return INVALID_SOCKET;
+    }
     if (*ok && strcmp(first, "getinfo") == 0)
     {
         static char line[sizeof shareInfo + 8];
@@ -389,7 +449,15 @@ static DWORD WINAPI HostThread(LPVOID unused)
                 offset = _atoi64(first + 7);
                 WIN32_FILE_ATTRIBUTE_DATA fa;
                 long long size = GetFileAttributesExW(hostJob.path, GetFileExInfoStandard, &fa) ? ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow : 0;
-                if (offset < 0 || offset > size) { closesocket(s); continue; }
+                if (offset < 0 || offset > size)
+                {
+                    /* Said, not just closed: the guest's game starts again as a new guest (netplay.c), else it
+                     * knocked for ever and stood in its menu. */
+                    SendAll(s, "newlog\n", 7);
+                    shutdown(s, SD_SEND);
+                    closesocket(s);
+                    continue;
+                }
             }
             else if (first[0]) Queue(first, (int)strlen(first));
             SplitLines(in, &inLen, sizeof in);
@@ -454,6 +522,23 @@ static long long CompleteLines(const wchar_t *path)
     return end;
 }
 
+/* Guest: connection attempts that failed in a row (0 = connected / none yet) and the last socket error. */
+static volatile LONG connectFails, connectError;
+int NetTcpConnectFails(int *error) { if (error) *error = (int)connectError; return (int)connectFails; }
+
+/* Guest: when the host's game was last heard of (bytes on the connection, an answer to a save fetch, a connection that
+ * stayed up for 5 s — Steam's local bridge accepts even with the host gone, then drops), 0 = never; and whether the
+ * host turned a resume away because its game started again ("newlog"). */
+static volatile LONGLONG heardAt, connectedAt;
+static volatile LONG hostNewLog;
+unsigned long long NetTcpHostHeard(void)
+{
+    ULONGLONG now = GetTickCount64(), at = (ULONGLONG)heardAt, since = (ULONGLONG)connectedAt;
+    if (tcpState == NET_TCP_CONNECTED && since && now - since > 5000) return now;
+    return at;
+}
+int NetTcpHostRestarted(void) { return (int)hostNewLog; }
+
 static DWORD WINAPI GuestThread(LPVOID unused)
 {
     (void)unused;
@@ -474,7 +559,15 @@ static DWORD WINAPI GuestThread(LPVOID unused)
             if (s != INVALID_SOCKET && connect(s, res->ai_addr, (int)res->ai_addrlen)) { closesocket(s); s = INVALID_SOCKET; }
             freeaddrinfo(res);
         }
-        if (s == INVALID_SOCKET) { Sleep(500); continue; }
+        if (s == INVALID_SOCKET)
+        {
+            InterlockedIncrement(&connectFails);
+            InterlockedExchange(&connectError, WSAGetLastError());
+            Sleep(500);
+            continue;
+        }
+        InterlockedExchange(&connectFails, 0);
+        InterlockedExchange64(&connectedAt, (LONGLONG)GetTickCount64());
         Tune(s);
         FILE *f;
         char resume[48] = "";
@@ -516,6 +609,14 @@ static DWORD WINAPI GuestThread(LPVOID unused)
             }
             int n = recv(s, buf, sizeof buf, 0);
             if (n <= 0) break;
+            InterlockedExchange64(&heardAt, (LONGLONG)GetTickCount64());
+            if (resume[0] && n >= 7 && memcmp(buf, "newlog\n", 7) == 0 && !hostNewLog)
+            {
+                /* The host's game started again since this guest's battle: its log is another one. */
+                InterlockedExchange(&hostNewLog, 1);
+                break;
+            }
+            resume[0] = 0;   /* only the first bytes after a resume can be that answer */
             EnterCriticalSection(&fileLock);
             f = _wfopen(guestJob.path, L"ab");
             if (f) { fwrite(buf, 1, n, f); fclose(f); }
@@ -610,7 +711,7 @@ static DWORD WINAPI FetchThread(LPVOID unused)
         if (SendAll(s, "getsave\n", 8))
             while (n < (int)sizeof head - 1 && recv(s, head + n, 1, 0) == 1 && head[n] != '\n') n++;
         head[n] = 0;
-        if (n) _snprintf(fetchError, sizeof fetchError - 1, "answer: %.150s", head);
+        if (n) { _snprintf(fetchError, sizeof fetchError - 1, "answer: %.150s", head); InterlockedExchange64(&heardAt, (LONGLONG)GetTickCount64()); }
         unsigned long size = 0;
         char name[MAX_PATH], where[16] = "";
         long long from = 0;

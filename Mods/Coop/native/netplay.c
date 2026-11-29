@@ -185,6 +185,7 @@ static int crewIds[64];
 static char crewPersona[64][48];   /* persona of each (the portrait slots know only that) */
 static void RepaintSlots(void);
 static int me;   /* 1 host, 2 guest, 0 = no network game */
+static char guestState[64];   /* host: the guest's last "gstate" word (battle, menu, rejoin, map...; "" = none yet) */
 /* A mission with one crewmate (2026-11-29, laptop test 11: "the host always plays those"): the host's player picks who
  * plays it (the mission Lua asks, coop.lua C.netSolo -> swh2_net_swap.txt); "swap 1" in the host's log turns the deal
  * round in both games (1st crewmate = guest, 2nd = host...). One battle long; sent again to a guest that (re)joins. */
@@ -431,6 +432,10 @@ static void WriteStatus(void *sim)
      * the host's commands that came while it loaded, "desync" when it gave up following (gaveUp). */
     const char *word = st >= 0 && st <= 4 ? states[st] : "waiting";
     if (me == 1 && st == NET_TCP_CONNECTED) word = !guestIn ? "joining" : guestAway ? "loading" : word;
+    /* What the guest's game says it is doing (gstate): its main menu — not "loading" for minutes; a connection gone
+     * after a guest was on: "lost" (it comes back by itself), not "waiting for a player". */
+    if (me == 1 && st == NET_TCP_CONNECTED && (!guestIn || guestAway) && !strcmp(guestState, "menu")) word = "menu";
+    if (me == 1 && st != NET_TCP_CONNECTED && st != NET_TCP_FAILED && guestState[0]) word = "lost";
     if (me == 2 && st == NET_TCP_CONNECTED) word = gaveUp ? "desync" : scriptLen - scriptPos > 6 ? "catchup" : word;
     fprintf(f, "%s %s %d %d %d %s %d %d %d\n", me == 1 ? "host" : "guest", word, left[1], left[2], eventSeq, eventName, eventActor, follow, own);
     fclose(f);
@@ -499,6 +504,33 @@ static void ShowChild(void *button, const char *name, int show)
     __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+/* The owner label's text: the template's "#coop_owner_N" is read when the portrait is built — at the battle start,
+ * often before the guest's hello: the label said "Guest" all battle long (2026-11-29, a friend's game). Set from the
+ * nick each paint (Label::SetText, as the main menu's slot mark). */
+#define RVA_LabelSetText 0x747ff0
+#define RVA_DynCast 0xa08489
+#define RVA_RttiWidget 0xe6cd90
+#define RVA_RttiLabel 0xe6cdb8
+static char myName[64], hostName[64], guestName[64];
+static void SetChildLabel(void *button, const char *name, const char *text)
+{
+    typedef void *(*Cast_t)(void *p, long delta, void *src, void *dst, int ref);
+    typedef void (*Set_t)(void *label, void *text);
+    DWORD cast = ExeRva(RVA_DynCast), set = ExeRva(RVA_LabelSetText), rw = ExeRva(RVA_RttiWidget), rl = ExeRva(RVA_RttiLabel);
+    if (!cast || !set || !rw || !rl || !text[0]) return;
+    __declspec(align(16)) struct { const char *p; size_t n; } sv = { name, strlen(name) };
+    __try
+    {
+        void *w = ((FindChild_t)atFindChild)(button, &sv);
+        char *label = w ? (char *)((Cast_t)(base + cast))(w, 0, base + rw, base + rl, 0) : NULL;
+        if (!label) return;
+        sv.p = text;
+        sv.n = strlen(text);
+        ((Set_t)(base + set))(label, &sv);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 static void PaintSlot(void *slot, const char *persona)
 {
     void *button = NULL;
@@ -513,6 +545,7 @@ static void PaintSlot(void *slot, const char *persona)
         ShowChild(button, name, owner == i);
         sprintf(name, "coop_owner_label_%d", i);
         ShowChild(button, name, owner == i);
+        if (owner == i) SetChildLabel(button, name, i == 1 ? hostName : guestName);
     }
 }
 
@@ -897,6 +930,51 @@ static wchar_t wonPath[MAX_PATH];
 static int ordIds[MAX_ACTORS], ordLen;
 static int ordSeed[MAX_ACTORS], ordSeedLen = -1;   /* guest: the host's actor ordinals ("ords" line), for joinedMid */
 static void *ordSim;
+
+/* Guest: its log's comment lines ("# ...", the mission Lua's too) and scene lines go to the host as well ("glog <time>
+ * <line>", the host's swh2_net_guest.log): the guest's player rarely sends a log (2026-11-29, a friend's game: the
+ * guest dropped twice, nothing to read). Read from this game's log file a few times a second, so what was written
+ * while there was no connection goes out when it is back (glogAt = the bytes sent). */
+static int glogOn;
+static long long glogAt;
+
+static void GuestLogFlush(void)
+{
+    static ULONGLONG last;
+    ULONGLONG now = GetTickCount64();
+    if (!glogOn || now - last < 200 || NetTcpState() != NET_TCP_CONNECTED) return;
+    last = now;
+    HANDLE f = CreateFileW(outPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    static char buf[65536];
+    LARGE_INTEGER size, at;
+    DWORD got = 0;
+    at.QuadPart = glogAt;
+    if (GetFileSizeEx(f, &size) && size.QuadPart > glogAt && SetFilePointerEx(f, at, NULL, FILE_BEGIN))
+        ReadFile(f, buf, (DWORD)(size.QuadPart - glogAt < (long long)sizeof buf - 1 ? size.QuadPart - glogAt : sizeof buf - 1), &got, NULL);
+    CloseHandle(f);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    int start = 0, sent = 0;
+    for (int i = 0; i < (int)got && sent < 200; i++)
+    {
+        if (buf[i] != '\n') continue;
+        int end = i;
+        if (end > start && buf[end - 1] == '\r') end--;
+        if (end > start && (buf[start] == '#' || (end - start > 6 && memcmp(buf + start, "scene ", 6) == 0)))
+        {
+            char line[460];
+            int n = end - start < 400 ? end - start : 400;
+            int k = sprintf(line, "glog %02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
+            memcpy(line + k, buf + start, n);
+            line[k + n] = 0;
+            if (!NetTcpSend(line)) break;
+            sent++;
+        }
+        start = i + 1;
+    }
+    glogAt += start;   /* up to the last complete line sent (or skipped) */
+}
 
 void NetLog(const char *fmt, ...)
 {
@@ -2023,6 +2101,13 @@ static void HookRequestAction(void *sim, void *actor, int index, const void *tar
         NetLog("# player command dropped: waiting for the guest to enter the battle");
         return;
     }
+    /* Host: a command of its player for the guest's crewmate once the guest is back (selected while it was away): the
+     * guest plays it again. The game's automatic ones (fl=1, reload after the last shot) stay. */
+    if (me == 1 && depth == 0 && origin == ORIGIN_PLAYER && !flag && OwnerOf(ActorId(actor)) == 2 && !Mine(ActorId(actor)))
+    {
+        NetLog("# player command for the guest's crewmate %d dropped: the guest is back and plays it", ActorId(actor));
+        return;
+    }
     if (depth == 0 && (origin == ORIGIN_PLAYER || origin == ORIGIN_AI || origin == ORIGIN_REPLAY)) mainSim = sim;
     if (depth == 0 && sim == mainSim) ScanActors(sim);   /* an actor spawned this frame */
 
@@ -2278,8 +2363,8 @@ static void SyncRequest(int wanted)
  *   table = *[0xe9fbe8] (the localisation object; HasKey 0x729970 locks +0x90 and searches +0x100), the map at +0x100
  *   is open addressing: capacity +0x18, control bytes +0x20, entries +0x28 (0x40 bytes: key std::string, value
  *   std::string at +0x20); find 0x166110(map, const std::string *key) -> index (= capacity: not there).
- * A longer value gets a buffer from the game's operator new (0xa05748) — its heap, not ours; the old one is left. */
-static char myName[64], hostName[64], guestName[64];
+ * A longer value gets a buffer from the game's operator new (0xa05748) — its heap, not ours; the old one is left.
+ * The nicks (myName, hostName, guestName) are declared with the portrait labels above. */
 static int namesDirty = 1;
 #define RVA_TextTable 0xe9fbe8
 #define RVA_TextFind 0x166110
@@ -2297,7 +2382,7 @@ static const char *const nameKeys[] = {
     "tutorial_coop_net_host_lost", "tutorial_coop_net_host_lost_page1",
     "coop_net_refused_cell", "coop_net_refused_gone", "coop_net_refused_notyours", "coop_net_refused_bad",
     "tutorial_coop_net_version", "tutorial_coop_net_version_page1", "tutorial_coop_net_wait_host", "tutorial_coop_net_wait_host_page1",
-    "coop_net_host_loading", "coop_net_guest_catchup", "coop_net_guest_desync",
+    "coop_net_host_loading", "coop_net_host_menu", "coop_net_host_lost", "coop_net_guest_catchup", "coop_net_guest_desync",
     "tutorial_coop_net_guest_desync", "tutorial_coop_net_guest_desync_page1", "tutorial_coop_net_guest_quiet", "tutorial_coop_net_guest_quiet_page1",
     "tutorial_coop_net_desync_stop", "tutorial_coop_net_desync_stop_page1",
     "tutorial_coop_net_evac_host", "tutorial_coop_net_evac_host_page1", "tutorial_coop_net_guest_solo", "tutorial_coop_net_guest_solo_page1",
@@ -2397,6 +2482,7 @@ static void ApplyNames(void)
         done += SetText(val, out);
     }
     namesDirty = 0;
+    if (battleTick && GetTickCount64() - battleTick < 1000) RepaintSlots();   /* the portrait labels built before the nick came */
     NetLog("# names: host %s, guest %s (%d texts)", n1, n2, done);
 }
 
@@ -2737,6 +2823,7 @@ static void HostPump(void *sim)
 
 static int sceneAt[16];   /* guest: the script entry each of the host's scene lines came before */
 static long long sceneCheckpoint[16];   /* guest: > 0 = that scene is the host's checkpoint load, host log byte after its line */
+static long long sceneByte[16];         /* guest: the host log byte after each scene line */
 static long long checkpointLine;        /* guest: a "checkpoint" line arrived (host log byte after it), its scene comes next */
 static int saveAfterCheckpoint;         /* host: 1 = a checkpoint was loaded, 2 = its scene made (the old battle's ticks don't count) */
 static ULONGLONG checkpointSceneAt;     /* host: when that scene was made */
@@ -2798,6 +2885,12 @@ static void Pump(void *sim)
                  * menu's quit). Before, the guest stayed in this battle, frozen (2026-11-28, laptop test 6). */
                 NetLog("# the host went on to another scene without winning: this battle is over here too");
                 hostLeftAt = GetTickCount64();
+                /* Lost, then the host restarted the mission: the guest's main menu took the last save of the LOST
+                 * battle (leftMid takes any), replayed it to the host's restart, took that for "the host went on" and
+                 * left again — twice, then stood in the menu (2026-11-29, a friend's game). Only a save the host
+                 * writes after this scene line (HookSceneCreate asks for one) joins. */
+                if (sceneByte[scenePos] > needFrom) needFrom = sceneByte[scenePos];
+                rejoinAskedAt = joinStartedAt = GetTickCount64();
             }
             else NetLog("# the host went on to another scene: this battle's replay stops here");
         }
@@ -3163,6 +3256,16 @@ static void WatchOther(void)
         Notify("host_left", 0);
         quitAt = now + 6000;
     }
+    /* Guest: its battle is lost too (the same battle): whatever its player picks on the failure screen, the old
+     * battle's saves are over — only one the host writes from now on joins (its restart, its next battle). */
+    static int lostFor = -1;
+    if (me == 2 && live && lostFor != scenesMade && frame % 60 == 0 && NetLogHasFrom("# mission over: crew lost", sceneLogAt))
+    {
+        lostFor = scenesMade;
+        long long at = NetTcpBase() + scriptOffset;
+        if (at > needFrom) needFrom = at;
+        NetLog("# the battle is lost: the host's next save joins (its restart or next battle), not an older one (host log byte >= %lld)", needFrom);
+    }
     if (quitAt && now >= quitAt)
     {
         quitAt = 0;
@@ -3172,7 +3275,7 @@ static void WatchOther(void)
      * crewmates are the host's — before, the host stood in front of a crewmate no one could move (laptop test 10). */
     static int overFor = -1;   /* the scene whose battle is over (won): the guest's game is on its victory screen too */
     if (me == 1 && guestIn && !guestAway && combatScene == 1 && lastReadyAt && now - lastReadyAt > 30000 && NetTcpState() == NET_TCP_CONNECTED
-        && overFor != scenesMade && NetLogHasFrom("\nwon\n", sceneLogAt))
+        && overFor != scenesMade && NetLogHasFrom("\nwon\r\n", sceneLogAt))   /* the Lua's line: text mode, CRLF */
     {
         /* Won: the reward screen of either game sends no "ready" (its battle world stands) — this said "the guest's game
          * doesn't answer" over the host's rewards (2026-11-29, laptop test 11). */
@@ -3242,6 +3345,19 @@ static void SelectWatch(void *sim)
     __try { sel = ((PtsSelected_t)(base + selected))(pts); }
     __except (EXCEPTION_EXECUTE_HANDLER) { waited = 0; return; }
     static ULONGLONG emptySince;   /* diagnostics: this player could act, nothing selected since then */
+    /* Host: the guest came back while the host had one of the guest's crewmates selected (it played them meanwhile):
+     * both players could move that crewmate at once (2026-11-29, a friend's game). The host's own one is selected
+     * instead — or none, when it has none with points left (its commands for the guest's are dropped anyway). */
+    if (sel && me == 1 && OwnerOf(ActorId(sel)) == 2 && !Mine(ActorId(sel)))
+    {
+        if (lastTry && frame - lastTry < 60) return;
+        lastTry = frame;
+        __try { ((SelectFirst_t)(base + first))(pts); sel = ((PtsSelected_t)(base + selected))(pts); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: selecting a crewmate failed"); return; }
+        NetLog(sel && Mine(ActorId(sel)) ? "# the guest is back: the host's own crewmate selected instead of the guest's"
+                                         : "# the guest is back: the guest's crewmate is still selected here (no own one to select), its commands are dropped");
+        return;
+    }
     if (sel)
     {
         if (emptySince && GetTickCount64() - emptySince > 1500)
@@ -3911,6 +4027,13 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     combatScript[0] = 0;
     crewCommands = 0;
     if (me == 1) SwapSet(0, "a new scene");   /* the mission Lua's answer for this mission is read again (SwapRead) */
+    /* Host: a new scene after a battle not won (lost, then Restart Mission; retreat): that makes no save of its own,
+     * the guest joins from the first one written once the new battle runs (as after a checkpoint load). */
+    if (hosting && combatScene == 1 && !NetLogHasFrom("\nwon\r\n", sceneLogAt))
+    {
+        saveAfterCheckpoint = 1;
+        NetLog("# host: a new scene after a battle not won: a save once the next battle runs (the guest joins from it)");
+    }
     combatScene = -1;   /* the mission script (if it is a combat mission) writes the file again */
     DeleteFileW(combatPath);
     {
@@ -3918,6 +4041,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         sceneLogAt = outPath[0] && GetFileAttributesExW(outPath, GetFileExInfoStandard, &fa) ? ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow : 0;
     }
     lastPts = NULL;     /* the old scene's PlayerTurnSimulator */
+    memset(slots, 0, sizeof slots);   /* and its portrait slots */
     skipUi = NULL;      /* and its HUD */
     skipPending = 0;
     if (rejoinPending && live)
@@ -4128,7 +4252,7 @@ static void ParseScriptLine(const char *line)
     if (sscanf(line, "scene r=%x:%x", &z, &w) == 2)
     {
         if (me == 2) SwapSet(0, "the host's next scene");
-        if (scenesLen < 16) { sceneZ[scenesLen] = z; sceneW[scenesLen] = w; sceneAt[scenesLen] = scriptLen; sceneCheckpoint[scenesLen] = checkpointLine; scenesLen++; }
+        if (scenesLen < 16) { sceneZ[scenesLen] = z; sceneW[scenesLen] = w; sceneAt[scenesLen] = scriptLen; sceneCheckpoint[scenesLen] = checkpointLine; sceneByte[scenesLen] = NetTcpBase() + scriptOffset; scenesLen++; }
         checkpointLine = 0;
         return;
     }
@@ -4335,6 +4459,8 @@ static MenuUpdate_t realMenuUpdate;
 #define RVA_SlotsLoaded 0xea19c1
 static int quitWanted, quitFired;
 static ULONGLONG menuSince, continueAt;
+static ULONGLONG gameTick;   /* the last GameState update (battle or world map) and its level (+0x110: <= 1 battle, >= 2 map) */
+static int gameLevel;
 
 /* ---- checkpoint loads ----
  * The pause menu's / failure popup's "Load checkpoint" = GameState::LoadRestorePoint 0xc7410(GameState): a new GameState
@@ -4456,6 +4582,8 @@ static ULONG_PTR HookGameUpdate(void *game, void *dt)
     ULONG_PTR r = realGameUpdate(game, dt);
     SkipWatch();
     menuSince = 0;
+    gameTick = GetTickCount64();
+    gameLevel = *(int *)((char *)game + 0x110);
     int battle = *(int *)((char *)game + 0x110) <= 1, ticking = battleTick && GetTickCount64() - battleTick < 1000;
     if (saveAfterCheckpoint == 2 && battle && ticking && battleTick > checkpointSceneAt)
     {
@@ -4701,9 +4829,149 @@ static void SteamVersionCheck(void)
     popupDue = 1;
 }
 
+/* Where this game is: "menu" (main menu), "map" (world map), "battle" (a combat mission runs), "base" (bar, submarine,
+ * shop: no combat), "loading" (between them). */
+static const char *Place(void)
+{
+    ULONGLONG now = GetTickCount64();
+    if (menuSince) return "menu";
+    if (gameTick && now - gameTick < 1000 && gameLevel >= 2) return "map";
+    if (battleTick && now - battleTick < 2000) return combatScene == 1 && !soloScene ? "battle" : "base";
+    return "loading";
+}
+
+/* Twice a second: the host's answer to a loader's "getstatus" (NetPlayForm shows it while the address is typed); the
+ * guest's state for the host ("gstate", the host's HUD and log: before, the host saw nothing of a guest stuck in its
+ * menu — 2026-11-29, a friend's game), sent when it changes and after every reconnect. */
+static void StateWatch(void)
+{
+    static ULONGLONG last;
+    ULONGLONG now = GetTickCount64();
+    if (now - last < 500) return;
+    last = now;
+    if (me == 1)
+    {
+        char text[200];
+        int st = NetTcpState();
+        const char *guestWord = st != NET_TCP_CONNECTED ? "none" : guestIn && !guestAway ? "in" : "on";
+        _snprintf(text, sizeof text - 1, "place=%s guest=%s mission=%s name=%s", Place(), guestWord,
+                  combatScene == 1 && combatScript[0] ? combatScript : "-", hostName[0] ? hostName : "-");
+        text[sizeof text - 1] = 0;
+        for (char *c = text; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
+        NetTcpSetStatus(text);
+        static int seenSeq;
+        char gs[64];
+        int seq = NetTcpGuestState(gs, sizeof gs);
+        if (seq != seenSeq)
+        {
+            seenSeq = seq;
+            if (strcmp(gs, guestState) != 0) NetLog("# the guest's game: %s", gs);
+            strncpy(guestState, gs, sizeof guestState - 1);
+        }
+        return;
+    }
+    if (me != 2) return;
+    /* Connection trouble, told once per spell (the host gets it when the connection is back). */
+    int err = 0, fails = NetTcpConnectFails(&err);
+    static int toldFails;
+    if (fails >= 6 && toldFails < 6) NetLog("# net: can't reach the host at %ls (%d tries, socket error %d): trying again every half second", hostInfo, fails, err);
+    if (fails >= 120 && toldFails < 120) NetLog("# net: still no host at %ls after %d tries (socket error %d)", hostInfo, fails, err);
+    toldFails = fails;
+    const char *place = Place();
+    char word[64];
+    if (!strcmp(place, "battle")) strcpy(word, gaveUp ? "desync" : scriptLen - scriptPos > 6 ? "catchup" : "battle");
+    else if (!strcmp(place, "menu")) strcpy(word, rejoinPending || continueAt || (rejoinAskedAt && now - rejoinAskedAt < 90000) ? "rejoin" : "menu");
+    else strcpy(word, place);
+    static char sent[64];
+    static int sentFor = -1;
+    if (NetTcpState() != NET_TCP_CONNECTED) return;
+    if (strcmp(word, sent) == 0 && sentFor == NetTcpReconnects()) return;
+    char line[96];
+    sprintf(line, "gstate %s", word);
+    if (!NetTcpSend(line)) return;
+    if (strcmp(word, sent) != 0) NetLog("# guest state: %s", word);
+    strcpy(sent, word);
+    sentFor = NetTcpReconnects();
+}
+
+#pragma comment(lib, "user32.lib")
+/* Guest: a message for its player that doesn't wait for ever (a full-screen game may hide it), then the game closes. */
+static DWORD WINAPI ByeBox(LPVOID text)
+{
+    MessageBoxW(NULL, (const wchar_t *)text, L"NE Co-op", MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
+    return 0;
+}
+
+static void GuestBye(const wchar_t *text)
+{
+    HANDLE t = CreateThread(NULL, 0, ByeBox, (LPVOID)text, 0, NULL);
+    if (t) { WaitForSingleObject(t, 12000); CloseHandle(t); }
+    ExitProcess(0);
+}
+
+/* Guest: never left standing in the main menu (2026-11-29, the user: "keep trying to reach the host; if the host
+ * ended the session and closed its game, just close the game"). Connecting is tried again all the time (nettcp.c);
+ * here: the host's game started again (it answered a resume with "newlog": this guest's battle is gone) = this game
+ * starts again as a new guest of the same address (the save comes in the menu, as for a Steam join); no word from the
+ * host's game for 3 minutes (5 without one ever) = it is closed: so is this one. */
+static void GuestHostWatch(void)
+{
+    static ULONGLONG last, startedAt;
+    ULONGLONG now = GetTickCount64();
+    if (!startedAt) startedAt = now;
+    if (now - last < 1000) return;
+    last = now;
+    if (NetTcpHostRestarted())
+    {
+        NetLog("# the host's game started again (its log is a new one): this game starts again and joins it anew");
+        if (steamMode == 2)
+            GuestBye(L"The host's game was started again, so this network game is over.\n\nJoin the host again from the Steam friends list (Join game).");
+        wchar_t dir[MAX_PATH], path[MAX_PATH], exe[MAX_PATH];
+        wcscpy(dir, outPath);
+        wchar_t *slash = wcsrchr(dir, L'\\');
+        if (slash) *slash = 0;
+        _snwprintf(path, MAX_PATH, L"%s\\swh2_net_session.txt", dir);
+        FILE *f = _wfopen(path, L"w");
+        if (f)
+        {
+            char slot[MAX_PATH * 3] = "";
+            WideCharToMultiByte(CP_UTF8, 0, guestSlotPath, -1, slot, sizeof slot, NULL, NULL);
+            fprintf(f, "join %ls\n", hostInfo);
+            if (slot[0]) fprintf(f, "guestslot %s\n", slot);
+            if (myName[0]) fprintf(f, "name %s\n", myName);
+            fclose(f);
+        }
+        STARTUPINFOW si = { sizeof si };
+        PROCESS_INFORMATION pi;
+        GetModuleFileNameW(NULL, exe, MAX_PATH);
+        wcscpy(path, exe);
+        slash = wcsrchr(path, L'\\');
+        if (slash) *slash = 0;
+        if (f && CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, path, &si, &pi))
+        {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            NetLog("# restarting the game");
+            ExitProcess(0);
+        }
+        GuestBye(L"The host's game was started again, so this network game is over.\n\nJoin again from the loader (Network game → Start the game).");
+    }
+    ULONGLONG heard = NetTcpHostHeard(), since = heard ? heard : startedAt, limit = heard ? 180000 : 300000;
+    static int warned;
+    if (now - since > limit / 2 && !warned) { warned = 1; NetLog("# no word from the host's game for %llu s: it closes in %llu s more if the host stays gone", (now - since) / 1000, (limit - (now - since)) / 1000); }
+    if (now - since < limit / 2) warned = 0;
+    if (now - since > limit)
+    {
+        NetLog("# no word from the host's game for %llu s: the host has closed it — this game closes too", (now - since) / 1000);
+        GuestBye(L"The host's game is gone (no answer for 3 minutes): the network game is over, the game closes.\n\nPlay again: the host starts from their loader, then you join (Network game → Start the game).");
+    }
+}
+
 void NetIdle(void)
 {
     MenuInfo();   /* before the main menu is built too: its labels read the texts then */
+    if (me) { StateWatch(); GuestLogFlush(); }
+    if (me == 2 && live) GuestHostWatch();
     if (me != 1 && SteamNetAvailable()) SteamJoinWatch();
     if (me == 2) SteamVersionCheck();
     if (me != 2 || !live || !guestSlotPath[0]) return;
@@ -5078,6 +5346,8 @@ static int ReadSession(const wchar_t *dir, char *word, char *net, char *arg)
         if (strncmp(line, "info ", 5) == 0) { NetTcpSetInfo(line + 5); strncpy(sessionInfo, line + 5, sizeof sessionInfo - 1); continue; }
         if (strncmp(line, "from ", 5) == 0) { SetFrom(line + 5); continue; }
         if (strncmp(line, "slot ", 5) == 0) { MultiByteToWideChar(CP_UTF8, 0, line + 5, -1, guestSlotPath, MAX_PATH); loaderSlot = 1; inputBlockUntil = GetTickCount64() + 40000; continue; }
+        /* guest started again by its dll (GuestRestart): the slot the host's saves go into, nothing loaded at start */
+        if (strncmp(line, "guestslot ", 10) == 0) { MultiByteToWideChar(CP_UTF8, 0, line + 10, -1, guestSlotPath, MAX_PATH); continue; }
         /* host: Continue on its shared slot ("save" line) by itself, as a guest does on its slot */
         if (strcmp(line, "continue") == 0) { loaderSlot = 1; inputBlockUntil = GetTickCount64() + 40000; continue; }
         if (strcmp(line, "steam host") == 0) { steamMode = 1; continue; }
@@ -5199,6 +5469,47 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         strcpy(guestName, myName);
         sprintf(hello, "hello %s", myName);
         NetTcpSetHello(hello);
+    }
+    if (me == 2)
+    {
+        glogOn = 1;
+        NetLog("# guest log of %s: %s exe, Coop dll src %s, game started %04d-%02d-%02d %02d:%02d:%02d", myName[0] ? myName : "(no nick)",
+               ExeBuildName(), SWH2COOP_SRC, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+        /* The loader's join steps (NetSession.cs: swh2_coop_join.log) of this start: what happened before the game. */
+        wchar_t joinLog[MAX_PATH];
+        _snwprintf(joinLog, MAX_PATH, L"%s\\swh2_coop_join.log", dir);
+        WIN32_FILE_ATTRIBUTE_DATA fa;
+        FILETIME now;
+        GetSystemTimeAsFileTime(&now);
+        if (GetFileAttributesExW(joinLog, GetFileExInfoStandard, &fa))
+        {
+            ULONGLONG age = (((ULONGLONG)now.dwHighDateTime << 32 | now.dwLowDateTime) - ((ULONGLONG)fa.ftLastWriteTime.dwHighDateTime << 32 | fa.ftLastWriteTime.dwLowDateTime)) / 10000000;
+            FILE *jf = age < 1800 ? _wfopen(joinLog, L"r") : NULL;
+            char jl[300];
+            int n = 0;
+            while (jf && fgets(jl, sizeof jl, jf) && n++ < 200)
+            {
+                jl[strcspn(jl, "\r\n")] = 0;
+                NetLog("# loader: %s", jl);
+            }
+            if (jf) fclose(jf);
+        }
+    }
+    if (me == 1)
+    {
+        /* The guest's own log, sent as it plays (GuestLogPush): the previous game's is kept once. */
+        wchar_t guestLog[MAX_PATH], prev[MAX_PATH];
+        _snwprintf(guestLog, MAX_PATH, L"%s\\swh2_net_guest.log", dir);
+        _snwprintf(prev, MAX_PATH, L"%s\\swh2_net_guest.prev.log", dir);
+        MoveFileExW(guestLog, prev, MOVEFILE_REPLACE_EXISTING);
+        FILE *gf = _wfopen(guestLog, L"w");
+        if (gf)
+        {
+            fprintf(gf, "SWH2 co-op: the guest's log as it came to the host (host game started %04d-%02d-%02d %02d:%02d:%02d)\n",
+                    t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+            fclose(gf);
+        }
+        NetTcpSetGuestLog(guestLog);
     }
     _snwprintf(crewPath, MAX_PATH, L"%s\\swh2_net_crew.txt", dir);
     DeleteFileW(crewPath);

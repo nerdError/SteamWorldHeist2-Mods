@@ -45,6 +45,18 @@ void NetTcpSetHello(const char *line);
 void NetTcpSetSave(const wchar_t *path);
 /* Host: what "getinfo" answers (the host loader's fingerprint of game data + mods, compared by the guest's loader). */
 void NetTcpSetInfo(const char *text);
+/* Host: what "getstatus" answers ("place=<menu|map|battle|base|loading> guest=<none|on|in> mission=<script> name=<nick>"). */
+void NetTcpSetStatus(const char *text);
+/* Host: the file the guest's log lines go to ("glog"); the guest's last state word ("gstate", returns a count that
+ * grows with every new one). */
+void NetTcpSetGuestLog(const wchar_t *path);
+int NetTcpGuestState(char *out, int max);
+/* Guest: connection attempts that failed in a row (0 = connected), the last socket error. */
+int NetTcpConnectFails(int *error);
+/* Guest: GetTickCount64 when the host's game was last heard of (0 = never); 1 = the host's game started again (its
+ * log is a new one: this guest's battle is gone). */
+unsigned long long NetTcpHostHeard(void);
+int NetTcpHostRestarted(void);
 /* Guest: how often the connection came back after a break; tests: break it once, ms after connecting. */
 int NetTcpReconnects(void);
 /* Guest: its save was made at this byte of the host's log (session "from"): the host's log is taken from there. */
