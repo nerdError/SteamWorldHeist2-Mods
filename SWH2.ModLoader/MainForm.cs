@@ -17,7 +17,7 @@ public sealed class MainForm : Form
     ModProfile _profile = new();
     List<ModManifest> _mods = [];
     readonly Dictionary<string, ModSettings> _settings = new(StringComparer.OrdinalIgnoreCase);
-    bool _loadingList, _busy;
+    bool _loadingList, _busy, _marksQueued;
     readonly bool _autoApply;
 
     // Game folder
@@ -144,6 +144,7 @@ public sealed class MainForm : Form
         _list.Columns.Add("Mod", 200);
         _list.Columns.Add("Version", 64);
         _list.Columns.Add("", 44);
+        _list.Columns.Add("Game", 92);
         var openMods = new Button { Text = "Open folder", AutoSize = true };
         var refresh = new Button { Text = "Refresh", AutoSize = true };
         openMods.Click += (_, _) => { if (Game is { } g) OpenFolder(g.ModsDir); };
@@ -198,6 +199,7 @@ public sealed class MainForm : Form
         int log = _app.LogHeight > 0 ? _app.LogHeight : Math.Max(70, Math.Min(150, _logSplit.Height * 18 / 100));
         SetSplitter(_split, modList, _split.Width);
         SetSplitter(_logSplit, _logSplit.Height - log - _logSplit.SplitterWidth, _logSplit.Height);
+        UpdateApplyMarks();
     }
 
     static void SetSplitter(SplitContainer s, int distance, int total)
@@ -282,7 +284,7 @@ public sealed class MainForm : Form
     }
 
     void FitModColumn() =>
-        _list.Columns[0].Width = Math.Max(100, _list.ClientSize.Width - _list.Columns[1].Width - _list.Columns[2].Width - SystemInformation.VerticalScrollBarWidth);
+        _list.Columns[0].Width = Math.Max(100, _list.ClientSize.Width - _list.Columns[1].Width - _list.Columns[2].Width - _list.Columns[3].Width - SystemInformation.VerticalScrollBarWidth);
 
     void ValidateGamePath()
     {
@@ -302,7 +304,11 @@ public sealed class MainForm : Form
     {
         string text;
         if (Game is not { } g) text = "";
-        else try { text = new GameFiles(g).DescribeStatus(); }
+        else try
+            {
+                var files = new GameFiles(g);
+                text = ApplyCheck.DescribeLastApply(files.State) + Environment.NewLine + files.DescribeStatus();
+            }
             catch (Exception ex) { text = ex.Message; }
         _fileStatus.Text = text.Replace(Environment.NewLine, "   ·   ");
         _tips.SetToolTip(_fileStatus, text);
@@ -324,8 +330,9 @@ public sealed class MainForm : Form
                 var notes = new List<string>();
                 if (m.PatchesExe) notes.Add("exe");
                 if (m.IsLegacy) notes.Add("files");
-                var item = new ListViewItem([m.Name.Length > 0 ? m.Name : m.Id, m.Version, string.Join(", ", notes)])
+                var item = new ListViewItem([m.Name.Length > 0 ? m.Name : m.Id, m.Version, string.Join(", ", notes), ""])
                 {
+                    UseItemStyleForSubItems = false,
                     Tag = m,
                     Checked = _profile.IsEnabled(m.Id),
                     ToolTipText = m.Description,
@@ -343,6 +350,52 @@ public sealed class MainForm : Form
         if (_list.SelectedItems.Count == 0 && _list.Items.Count > 0) _list.Items[0].Selected = true;
         UpdateTools();
         ShowSelected();
+        UpdateApplyMarks();
+    }
+
+    /// <summary>
+    /// "Game" column: what differs from the last apply (mod updated, settings changed, not applied, still in the game
+    /// after disabling); the Apply button is highlighted while anything does.
+    /// </summary>
+    void UpdateApplyMarks()
+    {
+        // Deferred: ItemChecked also fires while the list's native handle is being (re)created.
+        if (_marksQueued || !IsHandleCreated) return;
+        _marksQueued = true;
+        BeginInvoke(() =>
+        {
+            _marksQueued = false;
+            try { RefreshApplyMarks(); }
+            catch (Exception ex) { Log("Can't check what is applied: " + ex); }
+        });
+    }
+
+    void RefreshApplyMarks()
+    {
+        if (_loadingList) return;
+        var pending = new List<string>();
+        if (Game is { } g)
+        {
+            try
+            {
+                var files = new GameFiles(g);
+                foreach (ListViewItem item in _list.Items)
+                {
+                    if (item.Tag is not ModManifest m) continue;
+                    var status = ApplyCheck.StatusOf(files, m, item.Checked, SettingsOf(m));
+                    var cell = item.SubItems[3];
+                    cell.Text = status == ApplyStatus.UpToDate ? (item.Checked ? "✔ applied" : "") : "● " + ApplyCheck.Label(status);
+                    cell.ForeColor = status == ApplyStatus.UpToDate ? Color.FromArgb(0, 140, 0) : Color.FromArgb(200, 100, 0);
+                }
+                pending = ApplyCheck.Pending(files, _mods, m => _profile.IsEnabled(m.Id), SettingsOf);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        _apply.Text = pending.Count > 0 ? "● Apply to game" : "Apply to game";
+        _apply.ForeColor = pending.Count > 0 ? Color.FromArgb(200, 100, 0) : SystemColors.ControlText;
+        _tips.SetToolTip(_apply, pending.Count > 0
+            ? "Not in the game yet:\n" + string.Join("\n", pending)
+            : "The game has the enabled mods with these settings.");
     }
 
     void OnModChecked(ListViewItem item)
@@ -362,6 +415,7 @@ public sealed class MainForm : Form
         }
         _profile.SetEnabled(mod.Id, item.Checked);
         UpdateTools();
+        UpdateApplyMarks();
         if (!item.Selected) item.Selected = true;
         else ShowSelected();
     }
@@ -458,6 +512,7 @@ public sealed class MainForm : Form
         if (_editors.TryGetValue(mod.Id, out var cached) && cached.Key == key) return cached.Editor;
         DropEditor(mod.Id);
         var editor = new SettingsEditor(mod, SettingsOf(mod), Font, _tips, Log, _app.CollapsedFor(mod.Id), _showHelp.Checked) { Visible = false };
+        editor.ValuesChanged += UpdateApplyMarks;
         _settingsHost.Controls.Add(editor);
         _editors[mod.Id] = (editor, key);
         return editor;
@@ -480,6 +535,7 @@ public sealed class MainForm : Form
         var seeds = mod.Settings.Where(d => d.Type == SettingType.Seed).ToDictionary(d => d.Id, d => old.String(d.Id));
         _settings[mod.Id] = new ModSettings(mod, seeds);
         ShowSelected();
+        UpdateApplyMarks();
     }
 
     // ---- install / remove mods --------------------------------------------------------

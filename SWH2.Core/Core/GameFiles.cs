@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using SWH2.Modding;
 
 namespace SWH2.Core;
 
@@ -12,6 +13,11 @@ public sealed class InstallState
     public Dictionary<string, string> BackupHashes { get; set; } = new();
     public string? Description { get; set; }
     public DateTime? InstalledAt { get; set; }
+    /// <summary>The mods the last apply put into the game (id → fingerprint); null = not recorded (older loader).</summary>
+    public Dictionary<string, AppliedMod>? AppliedMods { get; set; }
+    /// <summary><see cref="ApplyCheck.LoaderHash"/> of the last apply.</summary>
+    public string? AppliedLoader { get; set; }
+    public DateTime? AppliedAt { get; set; }
 }
 
 /// <summary>
@@ -225,6 +231,19 @@ public sealed class GameFiles
         fs.SetLength(data.Length);
     }
 
+    /// <summary>Remembers which mods (and in which state) the apply that just finished put into the game.</summary>
+    public void RecordApplied(Dictionary<string, AppliedMod> mods)
+    {
+        _state.AppliedMods = new(mods, StringComparer.OrdinalIgnoreCase);
+        _state.AppliedLoader = ApplyCheck.LoaderHash;
+        _state.AppliedAt = DateTime.Now;
+        SaveState();
+    }
+
+    /// <summary>A file the loader wrote isn't there any more (game update, Steam / GOG verify files, another tool).</summary>
+    public bool ModdedFilesReplaced() =>
+        _state.InstalledHashes.Any(kv => Hash(kv.Key == Exe ? _game.ExePath : _game.PakPath(kv.Key)) != kv.Value);
+
     /// <summary>Puts every original file back.</summary>
     public void RestoreOriginals()
     {
@@ -248,14 +267,26 @@ public sealed class GameFiles
         InstallExe(null);
         _state.Description = null;
         _state.InstalledAt = null;
+        _state.AppliedMods = new();
+        _state.AppliedLoader = null;
+        _state.AppliedAt = null;
         SaveState();
     }
 
+    static readonly Dictionary<string, (long Length, DateTime Stamp, string Hash)> HashCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>SHA-256 of a file ("" when missing); cached while its size and write time stay the same.</summary>
     public static string Hash(string path)
     {
-        if (!File.Exists(path)) return "";
-        using var fs = File.OpenRead(path);
-        return Hex.Sha256(fs);
+        var info = new FileInfo(path);
+        if (!info.Exists) return "";
+        var key = info.FullName;
+        lock (HashCache)
+            if (HashCache.TryGetValue(key, out var c) && c.Length == info.Length && c.Stamp == info.LastWriteTimeUtc) return c.Hash;
+        string hash;
+        using (var fs = File.OpenRead(path)) hash = Hex.Sha256(fs);
+        lock (HashCache) HashCache[key] = (info.Length, info.LastWriteTimeUtc, hash);
+        return hash;
     }
 
     InstallState LoadState()

@@ -53,6 +53,9 @@ How to use
 
 To change mods or settings: close the game, change the ticks, "Apply to game" again.
 Every Apply rebuilds the game from the originals, so changes never stack on top of each other.
+The "Game" column shows what the game doesn't have yet: "● updated" (new version of the mod), "● settings",
+"● not applied", "● still in game" (disabled, but not applied since). Then the Apply button gets a dot too;
+"✔ applied" everywhere = nothing to apply.
 
 To get the original game back: "Restore original files" (or Steam -> Properties -> Verify integrity of game files;
 GOG Galaxy -> Manage installation -> Verify / Repair).

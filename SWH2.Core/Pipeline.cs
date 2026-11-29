@@ -33,12 +33,14 @@ public static class Pipeline
         var options = new GameOptions();
         var reports = new List<(ModManifest Mod, ModContext Ctx)>();
         var summary = new List<string>();
+        var applied = new Dictionary<string, AppliedMod>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in mods)
         {
             log($"--- {mod.Title}");
             var settings = profile.SettingsFor(mod);
             if (settings.FillSeeds()) log($"  New seed: {settings.Describe()}");
             profile.Store(mod, settings);
+            applied[mod.Id] = ApplyCheck.Snapshot(mod, settings);
 
             content.CurrentOwner = mod.Id;
             if (exe != null) exe.CurrentOwner = mod.Id;
@@ -87,6 +89,7 @@ public static class Pipeline
         foreach (var pak in GameInstall.PakNames)
             files.InstallPak(pak, changes[pak], description);
         files.InstallExe(exeBytes, description);
+        files.RecordApplied(applied);
 
         foreach (var (mod, ctx) in reports.Where(r => !r.Ctx.Report.IsEmpty))
         {

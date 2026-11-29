@@ -88,6 +88,8 @@ sealed class SettingsEditor : Panel
     }
 
     public ModManifest Mod => _mod;
+    /// <summary>The user changed a value.</summary>
+    public event Action? ValuesChanged;
     public bool HasSections => _rows.Any(r => r.IsHeader);
 
     /// <summary>Shows another <see cref="ModSettings"/> instance (e.g. reloaded after Apply) without rebuilding.</summary>
@@ -244,6 +246,7 @@ sealed class SettingsEditor : Panel
         if (_syncing) return;
         var before = _s.Values.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
         if (!_s.TrySet(id, value, out var error)) _log(error!);
+        ValuesChanged?.Invoke();
         // A preset changed other settings (or a manual change switched a preset to custom): show the new values.
         bool others = _s.Values.Any(kv => !kv.Key.Equals(id, StringComparison.OrdinalIgnoreCase) && before[kv.Key] != kv.Value);
         if (others) BeginInvoke(new Action(RefreshValues)); // after the event: the combo that raised it is still busy

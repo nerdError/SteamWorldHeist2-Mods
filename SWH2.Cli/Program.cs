@@ -70,8 +70,12 @@ try
         case "status":
             Log($"Game: {game.Root}");
             Log($"Loader: {ModCatalog.LoaderVersion.ToString(3)}");
-            Log(new GameFiles(game).DescribeStatus());
+            var gameFiles = new GameFiles(game);
+            Log(gameFiles.DescribeStatus());
             Log("Enabled: " + (profile.Enabled.Count > 0 ? string.Join(", ", profile.Enabled) : "(none)"));
+            var pending = ApplyCheck.Pending(gameFiles, Mods(), m => profile.IsEnabled(m.Id), profile.SettingsFor);
+            Log(ApplyCheck.DescribeLastApply(gameFiles.State) + (pending.Count == 0 ? " — up to date." : " — not applied yet:"));
+            foreach (var line in pending) Log("  " + line);
             return 0;
 
         case "mods":
