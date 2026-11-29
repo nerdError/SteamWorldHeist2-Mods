@@ -17,6 +17,7 @@ internal static class Program
             if (args[i] == "--apply") apply = true;
             else if (args[i] == "--game" && i + 1 < args.Length) game = args[++i];
         }
+        SWH2.Modding.Updater.CleanupOldFiles(); // files a loader update replaced while they were in use
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new MainForm(game, apply));

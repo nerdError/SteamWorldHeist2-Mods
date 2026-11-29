@@ -7,6 +7,12 @@
 > Unofficial fan project, not affiliated with Thunderful / Image & Form. No game files are included —
 > you need your own copy of the game.
 
+**Download / Скачать** (always the latest build / всегда последняя сборка) — run, click Install; the setup finds the game itself / запустить, нажать «Установить», игру найдёт сам:
+[**Mod loader + Co-op / Лоадер + кооп**](https://github.com/nerdError/SteamWorldHeist2-Mods/releases/download/latest-build/SWH2-Setup-Coop.exe) ·
+[**Mod loader + all mods / Лоадер + все моды**](https://github.com/nerdError/SteamWorldHeist2-Mods/releases/download/latest-build/SWH2-Setup-AllMods.exe) ·
+[Mod loader only / Только лоадер](https://github.com/nerdError/SteamWorldHeist2-Mods/releases/download/latest-build/SWH2-Setup-Loader.exe) ·
+[all files / все файлы](https://github.com/nerdError/SteamWorldHeist2-Mods/releases/tag/latest-build)
+
 ## English
 
 **SteamWorld Heist 2 Randomizer** (SWH2 randomizer) — a seeded randomizer mod that shuffles missions, item rewards,
@@ -110,6 +116,12 @@ Requires the .NET SDK (8+; tested on 10) — it also builds the `net48` projects
 | `dist\SWH2-ModPack-<ver>\` | **ready build**: `SWH2ModLoader\` + `Mods\` (all mods) + `README.txt` (guide: [docs/GUIDE_EN.md](docs/GUIDE_EN.md), then [docs/GUIDE_RU.md](docs/GUIDE_RU.md)). Copy its contents into the game folder |
 | `dist\SWH2-ModPack-<ver>.zip` | the same as one archive |
 | `dist\nexus\*.zip` | archives for Nexus: the pack (main file of the loader page), the loader alone and each mod |
+| `dist\release\` | GitHub release: `SWH2-Setup-Loader/Coop/AllMods.exe` (installers: `SWH2.Setup` + an appended zip payload) and `updates.json` + archives for the loader's updater |
+
+**Releases:** every push to `main` runs `.github/workflows/release.yml`: it builds everything and replaces the files of
+the rolling [`latest-build`](https://github.com/nerdError/SteamWorldHeist2-Mods/releases/tag/latest-build) release (stable links above). The loader checks its `updates.json` at start
+(**⬆ Update** button, `swh2 update`) and installs newer versions of itself and of the installed mods — so bump the
+version (`SWH2.Core.csproj` / `mod.json`) for players to get a change.
 
 Only `SWH2ModLoader\SWH2ModLoader.exe` is meant to be run; `deploy` doesn't touch `Backup\`/`profile.json` or the game
 files (those change only on **Apply**). Exes in the projects' `bin\` folders are intermediate — ignore them.
@@ -263,6 +275,12 @@ swh2 cheat win|heal|...                     # команда мода Cheat Menu
 | `dist\SWH2-ModPack-<ver>\` | **готовая сборка**: `SWH2ModLoader\` + `Mods\` (все моды) + `README.txt` (инструкция: [docs/GUIDE_EN.md](docs/GUIDE_EN.md), затем [docs/GUIDE_RU.md](docs/GUIDE_RU.md)). Содержимое копируется в папку игры |
 | `dist\SWH2-ModPack-<ver>.zip` | то же одним архивом |
 | `dist\nexus\*.zip` | архивы для Nexus: сборка (основной файл страницы загрузчика), загрузчик отдельно и каждый мод |
+| `dist\release\` | релиз на GitHub: `SWH2-Setup-Loader/Coop/AllMods.exe` (установщики: `SWH2.Setup` + дописанный в конец zip) и `updates.json` + архивы для обновлятора загрузчика |
+
+**Релизы:** каждый push в `main` запускает `.github/workflows/release.yml`: он собирает всё и заменяет файлы
+«плавающего» релиза [`latest-build`](https://github.com/nerdError/SteamWorldHeist2-Mods/releases/tag/latest-build) (постоянные ссылки — вверху). Загрузчик при запуске смотрит его
+`updates.json` (кнопка **⬆ Update**, `swh2 update`) и ставит новые версии себя и установленных модов — поэтому, чтобы
+игроки получили изменение, поднимите версию (`SWH2.Core.csproj` / `mod.json`).
 
 Запускать нужно только `SWH2ModLoader\SWH2ModLoader.exe`; `deploy` не трогает `Backup\`/`profile.json` и файлы игры
 (они меняются только по **Apply**). Exe в `bin\` папках проектов — промежуточные, их можно игнорировать.

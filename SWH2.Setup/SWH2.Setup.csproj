@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Installer: one exe that finds the game and installs the loader + mods packed into it. tools/package.ps1 builds
+    it once and appends a different payload (zip + setup.json, see Payload.cs) for each variant (loader only,
+    loader + Co-op, everything). No SWH2.Core reference: the exe must run on its own.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>SWH2-Setup</AssemblyName>
+    <RootNamespace>SWH2.Setup</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\SWH2.ModLoader\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Game detection and running-game check, shared with the loader. -->
+    <Compile Include="..\SWH2.Core\Core\GameInstall.cs" Link="Shared\GameInstall.cs" />
+    <!-- No SWH2.Compat here (it needs System.Memory, which this single exe doesn't ship). -->
+    <Using Remove="SWH2.Compat" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+</Project>

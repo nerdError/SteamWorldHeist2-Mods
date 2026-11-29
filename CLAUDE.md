@@ -34,6 +34,12 @@ RemoteCoop (Parsec co-op on one game; shares Coop's Lua, dll and `Mods/Coop/Coop
   When adding a mod, add it to `$mods` in package.ps1 and to GUIDE_EN.md + GUIDE_RU.md (all READMEs: English first, then Russian). Unchanged loader/mods are reused from
   `obj/package/<name>/` (source hash: project folder + SWH2.Core + Directory.Build.props); `build.cmd rebuild` ignores it.
   If a mod gets inputs outside its folder, add them to its sources list in package.ps1.
+- Releases: every push to main → `.github/workflows/release.yml` → rolling GitHub release `latest-build` with
+  `dist/release/*`: `SWH2-Setup-{Loader,Coop,AllMods}.exe` (`SWH2.Setup`: finds the game, installs, enables the variant's
+  mods, starts the loader with `--apply`; payload = zip + setup.json appended to the exe, variants in package.ps1) and
+  `updates.json` + archives read by `SWH2.Core/Modding/Updates.cs` (loader "⬆ Update" button / `swh2 update`; compares
+  versions only, so players get a change only when the loader/mod version is bumped; loader self-update renames its
+  running files to *.old). Test the updater against a local index with `SWH2_UPDATE_URL=<path to updates.json>`.
 - Everything is `net48` + `LangVersion latest` + PolySharp (root `Directory.Build.props`). Missing BCL APIs: use
   `SWH2.Compat` (`SWH2.Core/Compat.cs`: `Hex`, `PathEx`, dictionary/string helpers) instead of .NET 5+ APIs.
   Plugins load via `Assembly.Load(bytes)` + `AssemblyResolve` (ModCatalog); optional `IModTool` (GUI button) / `IModCommand` (`swh2 <cmd>`).

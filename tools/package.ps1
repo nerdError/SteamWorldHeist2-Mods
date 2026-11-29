@@ -8,6 +8,9 @@
       SWH2-ModPack-<ver>.zip     main file of the loader page: loader + all mods + guide
       SWH2ModLoader-<ver>.zip    loader only (optional file), unpacks to <game>\SWH2ModLoader\
       Randomizer-<ver>.zip       unpacks to <game>\Mods\Randomizer\   (same for Turbo, Challenges, CheatMenu)
+    release\                   GitHub release (.github/workflows/release.yml uploads it):
+      SWH2-Setup-Loader.exe / -Coop.exe / -AllMods.exe   installers (find the game, install, apply)
+      updates.json + the loader/mod archives             read by the loader's updater (SWH2.Core\Modding\Updates.cs)
   Every archive has the game folder as its root, so it works with manual "extract here" and with Vortex.
   Everything targets .NET Framework 4.8 (part of Windows 10 1903+ / 11): players install nothing else.
 
@@ -100,7 +103,7 @@ function New-Zip([string]$zip, [string]$contentRoot) {
             [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal)
         }
     } finally { $archive.Dispose() }
-    Write-Host ("  {0}  ({1:N0} KB)" -f $zip.Substring($dist.Length + 1), ((Get-Item $zip).Length / 1KB))
+    if ($zip.StartsWith($dist)) { Write-Host ("  {0}  ({1:N0} KB)" -f $zip.Substring($dist.Length + 1), ((Get-Item $zip).Length / 1KB)) }
 }
 
 # ---- loader -------------------------------------------------------------------------------
@@ -158,6 +161,67 @@ New-Zip (Join-Path $dist "nexus\SWH2ModLoader-$loaderVersion.zip") $loaderStage 
 Copy-Item (Join-Path $dist "$packName.zip") (Join-Path $dist "nexus\$packName.zip") -Force
 Write-Host "  nexus\$packName.zip  (main file of the loader page)"
 foreach ($a in $modArchives) { New-Zip (Join-Path $dist "nexus\$($a[0])") $a[1] }
+
+# ---- GitHub release: setups (one exe per variant, payload appended) + updates.json for the loader's updater --------
+# The release workflow (.github/workflows/release.yml) uploads dist\release\* to the rolling "latest-build" release.
+$setupStage = Get-Cached 'Setup' ('SWH2.Setup', 'SWH2.Core\Core\GameInstall.cs', 'Directory.Build.props') {
+    param($o)
+    Invoke-Dotnet @('publish', (Join-Path $root 'SWH2.Setup\SWH2.Setup.csproj'), '-c', 'Release', '-o', $o, '-p:DebugType=none')
+}
+$release = Join-Path $dist 'release'
+New-Item -ItemType Directory -Force $release | Out-Null
+$utf8 = New-Object Text.UTF8Encoding $false
+$variants = @(
+    @{ Name = 'Loader';  Title = 'Mod loader';              Mods = @();    Enable = @();       Disable = @() },
+    @{ Name = 'Coop';    Title = 'Mod loader + Co-op';      Mods = @('Coop'); Enable = @('Coop'); Disable = @('RemoteCoop') },
+    @{ Name = 'AllMods'; Title = 'Mod loader + all mods';   Mods = $mods;  Enable = @();       Disable = @() }
+)
+$setupExe = [IO.File]::ReadAllBytes((Join-Path $setupStage 'SWH2-Setup.exe'))
+Write-Host "Setups:"
+foreach ($v in $variants) {
+    $stage = Join-Path $cache "variant-$($v.Name)"
+    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    New-Item -ItemType Directory -Force (Join-Path $stage 'Mods') | Out-Null
+    Copy-Item (Join-Path $loaderStage 'SWH2ModLoader') $stage -Recurse
+    foreach ($mod in $v.Mods) { Copy-Item (Join-Path $modStages[$mod] "Mods\$mod") (Join-Path $stage 'Mods') -Recurse }
+    if ($v.Mods.Count -eq 0) { Copy-Item (Join-Path $loaderStage 'Mods\PUT_MODS_HERE.txt') (Join-Path $stage 'Mods') }
+    if ($v.Name -eq 'AllMods') { Copy-Item (Join-Path $pack 'README.txt') $stage }
+    $info = [ordered]@{ Title = $v.Title; LoaderVersion = $loaderVersion; Enable = @($v.Enable); Disable = @($v.Disable) }
+    [IO.File]::WriteAllText((Join-Path $stage 'setup.json'), (ConvertTo-Json -InputObject $info -Depth 4), $utf8)
+    $zip = Join-Path $cache "variant-$($v.Name).zip"
+    if (Test-Path $zip) { Remove-Item -Force $zip }
+    New-Zip $zip $stage | Out-Null
+    # exe + zip + offset of the zip (8 bytes) + "SWH2PACK" (SWH2.Setup\Payload.cs)
+    $payload = [IO.File]::ReadAllBytes($zip)
+    $out = Join-Path $release "SWH2-Setup-$($v.Name).exe"
+    $fs = [IO.File]::Create($out)
+    try {
+        $fs.Write($setupExe, 0, $setupExe.Length)
+        $fs.Write($payload, 0, $payload.Length)
+        $trailer = [BitConverter]::GetBytes([long]$setupExe.Length) + [Text.Encoding]::ASCII.GetBytes('SWH2PACK')
+        $fs.Write($trailer, 0, $trailer.Length)
+    } finally { $fs.Dispose() }
+    Write-Host ("  release\{0}  ({1:N0} KB)" -f (Split-Path $out -Leaf), ((Get-Item $out).Length / 1KB))
+}
+Copy-Item (Join-Path $dist "$packName.zip") $release
+Copy-Item (Join-Path $dist "nexus\SWH2ModLoader-$loaderVersion.zip") $release
+foreach ($a in $modArchives) { Copy-Item (Join-Path $dist "nexus\$($a[0])") $release }
+function Get-Entry([string]$id, [string]$version, [string]$asset) {
+    $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $release $asset)).Hash
+    [ordered]@{ id = $id; version = $version; asset = $asset; sha256 = $hash }
+}
+$commit = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } else { (& git -C $root rev-parse HEAD 2>$null) }
+$index = [ordered]@{
+    commit = "$commit"
+    built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    loader = Get-Entry 'SWH2ModLoader' $loaderVersion "SWH2ModLoader-$loaderVersion.zip"
+    mods = @(foreach ($a in $modArchives) {
+        $m = Get-Content (Join-Path $a[1] "Mods\$(($a[0] -split '-')[0])\mod.json") -Raw | ConvertFrom-Json
+        Get-Entry $m.id $m.version $a[0]
+    })
+}
+[IO.File]::WriteAllText((Join-Path $release 'updates.json'), (ConvertTo-Json -InputObject $index -Depth 5), $utf8)
+Write-Host "  release\updates.json"
 
 # ---- optional: copy into the game folder ---------------------------------------------------
 # Processes started from a file under $dir (Path is empty for processes we may not query: not ours).

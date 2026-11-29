@@ -18,6 +18,8 @@ Usage:
                --only / --set override the profile for this run without saving it.
                --dry-run writes the changed files (+ patched exe, reports) to OUTDIR instead.
   swh2 restore                     put the original game files back
+  swh2 update [--check]            install newer versions of the loader and of the installed mods (GitHub release);
+                                   --check only lists them. Run 'swh2 install' afterwards.
   swh2 extract OUTDIR [--assets]   unpack the original game data
   swh2 saves                       save slots and save banks (copies of slots kept outside the game)
   swh2 saves store SLOT NAME [--overwrite]   copy slot 1..N into bank NAME
@@ -33,6 +35,7 @@ The profile (enabled mods + settings) is <game>\SWH2ModLoader\profile.json, shar
 """;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+Updater.CleanupOldFiles(); // files a loader update replaced while they were in use
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
@@ -164,6 +167,17 @@ try
             if (dry == null && game.IsRunning) { Console.Error.WriteLine("Close the game first — its files are in use."); return 1; }
             Pipeline.Install(game, profile, Log, dry);
             if (dry == null && !adHoc) profile.Save(game); // keeps generated seeds
+            return 0;
+        }
+
+        case "update":
+        {
+            var updates = Updater.FindUpdates(Updater.FetchIndex(), Mods());
+            if (updates.Count == 0) { Log("Everything is up to date."); return 0; }
+            foreach (var u in updates) Log("  " + u);
+            if (opts.ContainsKey("check")) return 0;
+            if (Updater.Install(game, updates, Log)) Log("The loader was updated (old files are removed at its next start).");
+            Log("Run 'swh2 install' to put the new versions into the game.");
             return 0;
         }
 

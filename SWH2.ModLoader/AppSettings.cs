@@ -19,6 +19,8 @@ public sealed class AppSettings
 
     /// <summary>Show each setting's description under it (off = only as a tooltip).</summary>
     public bool ShowHelp { get; set; } = true;
+    /// <summary>Look for loader / mod updates in the GitHub release at start.</summary>
+    public bool CheckUpdates { get; set; } = true;
     /// <summary>Folded settings sections per mod id (header setting ids).</summary>
     public Dictionary<string, HashSet<string>> Collapsed { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

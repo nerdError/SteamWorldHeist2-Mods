@@ -1,0 +1,75 @@
+name: release
+
+# Every push to main rebuilds everything (tools/package.ps1) and replaces the files of the rolling "latest-build"
+# release: the three setups (stable links, see README) and updates.json + archives for the loader's updater.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Windows PowerShell like build.cmd; also builds the Coop/MapCoop native dlls (VS C++ tools are on the runner).
+      - name: Build
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Rebuild
+
+      - name: Publish the latest-build release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=latest-build
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
+          loader=$(sed -n 's/.*"version":  *"\([^"]*\)".*/\1/p' dist/release/updates.json | head -1)
+          cat > notes.md <<EOF
+          Automatic build of [\`${GITHUB_SHA::7}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) ($(date -u '+%Y-%m-%d %H:%M') UTC), mod loader ${loader}.
+
+          **Installers** — download, run, click Install. The setup finds the game (Steam / GOG), installs and opens the mod loader. Run it again to update.
+          **Установщики** — скачать, запустить, нажать «Установить». Сам находит игру (Steam / GOG), ставит и открывает мод-лоадер. Повторный запуск = обновление.
+
+          | | |
+          |---|---|
+          | [SWH2-Setup-Coop.exe](${base}/SWH2-Setup-Coop.exe) | mod loader + network co-op (turned on and applied) / лоадер + кооп по сети (сразу включён) |
+          | [SWH2-Setup-AllMods.exe](${base}/SWH2-Setup-AllMods.exe) | mod loader + all mods / лоадер + все моды |
+          | [SWH2-Setup-Loader.exe](${base}/SWH2-Setup-Loader.exe) | mod loader only / только лоадер |
+
+          Windows may show "Windows protected your PC" (the exe isn't signed): **More info → Run anyway**.
+          Windows может показать «Система Windows защитила ваш компьютер» (exe не подписан): **Подробнее → Выполнить в любом случае**.
+
+          The mod loader updates itself and the installed mods from this release (⬆ Update button).
+          Мод-лоадер сам обновляет себя и установленные моды из этого релиза (кнопка ⬆ Update).
+
+          EOF
+
+          git tag -f "$tag" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$tag"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "Latest build (loader $loader)" --notes-file notes.md --latest --prerelease=false
+          else
+            gh release create "$tag" --title "Latest build (loader $loader)" --notes-file notes.md --latest
+          fi
+
+          # Archives and setups first, updates.json last: the updater never sees an index whose files aren't there yet.
+          gh release upload "$tag" dist/release/*.exe dist/release/*.zip --clobber
+          gh release upload "$tag" dist/release/updates.json --clobber
+          # Old versions' archives go.
+          keep=$(cd dist/release && ls)
+          gh release view "$tag" --json assets -q '.assets[].name' | while read -r a; do
+            if ! grep -qxF "$a" <<< "$keep"; then gh release delete-asset "$tag" "$a" -y; fi
+          done

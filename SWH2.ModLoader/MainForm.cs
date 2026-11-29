@@ -57,6 +57,10 @@ public sealed class MainForm : Form
     readonly Button _openTool = new() { Text = "Open loader folder", AutoSize = true };
     readonly Button _play = new() { Text = "▶ Play", AutoSize = true, Font = new Font("Segoe UI", 10F, FontStyle.Bold) };
     readonly Button _saveBanks = new() { Text = "Save banks…", AutoSize = true };
+    /// <summary>"Check for updates" / "⬆ Update (N)" once the release has newer versions (Updater).</summary>
+    readonly Button _update = new() { Text = "Check for updates", AutoSize = true };
+    readonly CheckBox _updateAtStart = new() { Text = "at start", AutoSize = true, Margin = new Padding(0, 8, 6, 0) };
+    List<UpdateItem> _updates = [];
     /// <summary>Buttons of enabled mods' tool windows (mod.json "tool", e.g. CheatMenu's "Cheats…").</summary>
     readonly FlowLayoutPanel _tools = new() { AutoSize = true, WrapContents = false, Margin = new Padding(16, 0, 0, 0) };
     readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9.5F) };
@@ -180,7 +184,10 @@ public sealed class MainForm : Form
         _logSplit.Panel2.Controls.Add(logBox);
         root.Controls.Add(_logSplit);
 
-        root.Controls.Add(Row(_apply, _play, _saveBanks, _restore, _extract, _openTool, _tools));
+        root.Controls.Add(Row(_apply, _play, _saveBanks, _restore, _extract, _openTool, _update, _updateAtStart, _tools));
+        _updateAtStart.Checked = _app.CheckUpdates;
+        _tips.SetToolTip(_updateAtStart, "Look for new versions of the loader and of the installed mods when the loader starts.");
+        _tips.SetToolTip(_update, "Look for new versions of the loader and of the installed mods (GitHub release).");
 
         Controls.Add(root);
     }
@@ -259,6 +266,8 @@ public sealed class MainForm : Form
         };
         _openTool.Click += (_, _) => { if (Game is { } g) OpenFolder(g.ToolDir); };
         _play.Click += (_, _) => LaunchGame();
+        _update.Click += (_, _) => { if (_updates.Count > 0) InstallUpdates(); else CheckForUpdates(quiet: false); };
+        _updateAtStart.CheckedChanged += (_, _) => _app.CheckUpdates = _updateAtStart.Checked;
         _saveBanks.Click += (_, _) =>
         {
             if (Game is not { } g) return;
@@ -293,7 +302,7 @@ public sealed class MainForm : Form
         Text = $"NE Mod Loader & Manager {ModCatalog.LoaderVersion.ToString(3)} — SteamWorld Heist 2{(g != null ? $" ({g.Store})" : "")}";
         _pathStatus.Text = g != null ? $"✔ Game found ({g.Store})" : "✘ Not a SteamWorld Heist 2 folder (Bundle\\Core\\Game.pak missing)";
         _pathStatus.ForeColor = g != null ? Color.FromArgb(0, 150, 0) : Color.FromArgb(192, 0, 0);
-        foreach (var b in new[] { _apply, _play, _saveBanks, _restore, _extract, _openTool, _installZip }) b.Enabled = g != null;
+        foreach (var b in new[] { _apply, _play, _saveBanks, _restore, _extract, _openTool, _installZip, _update }) b.Enabled = g != null;
         _profile = g != null ? ModProfile.Load(g) : new();
         _settings.Clear();
         RefreshMods();
@@ -616,6 +625,91 @@ public sealed class MainForm : Form
     {
         base.OnLoad(e);
         if (_autoApply) BeginInvoke(() => { if (Game != null) Apply(auto: true); });
+        else if (_app.CheckUpdates) BeginInvoke(() => CheckForUpdates(quiet: true));
+    }
+
+    // ---- updates (GitHub release) -----------------------------------------------------
+
+    /// <summary>Looks for newer loader / mod versions in the background. <paramref name="quiet"/>: at start, no message boxes.</summary>
+    void CheckForUpdates(bool quiet)
+    {
+        if (Game == null || _busy) return;
+        var installed = _mods.ToList();
+        _update.Enabled = false;
+        _update.Text = "Checking…";
+        Task.Run(() =>
+        {
+            List<UpdateItem>? found = null;
+            string? error = null;
+            try { found = Updater.FindUpdates(Updater.FetchIndex(), installed); }
+            catch (Exception ex) { error = ex.Message; }
+            BeginInvoke(() =>
+            {
+                _update.Enabled = Game != null && !_busy;
+                _updates = found ?? [];
+                ShowUpdates();
+                if (error != null)
+                {
+                    Log("Update check failed: " + error);
+                    if (!quiet) MessageBox.Show(this, "Couldn't check for updates:\n" + error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else if (_updates.Count > 0)
+                {
+                    Log("Updates available: " + string.Join(", ", _updates) + " — click ⬆ Update.");
+                    if (!quiet) InstallUpdates();
+                }
+                else if (!quiet) Log("Everything is up to date.");
+            });
+        });
+    }
+
+    void ShowUpdates()
+    {
+        _update.Text = _updates.Count > 0 ? $"⬆ Update ({_updates.Count})" : "Check for updates";
+        _update.ForeColor = _updates.Count > 0 ? Color.FromArgb(0, 110, 200) : SystemColors.ControlText;
+        _update.Font = _updates.Count > 0 ? new Font(Font, FontStyle.Bold) : Font;
+        _tips.SetToolTip(_update, _updates.Count > 0
+            ? "New versions:\n" + string.Join("\n", _updates)
+            : "Look for new versions of the loader and of the installed mods (GitHub release).");
+    }
+
+    void InstallUpdates()
+    {
+        if (Game is not { } g || _busy || _updates.Count == 0) return;
+        var items = _updates.ToList();
+        bool loader = items.Any(i => i.IsLoader);
+        if (MessageBox.Show(this, "Install these updates?\n\n" + string.Join("\n", items) +
+                "\n\nMod settings are kept." + (loader ? " The loader restarts afterwards." : "") +
+                "\nThe new versions get into the game with Apply to game.",
+                "Updates", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        SaveAll();
+        SetBusy(true);
+        Log("=== Updating…");
+        Task.Run(() =>
+        {
+            bool restart = false;
+            try { restart = Updater.Install(g, items, Log); }
+            catch (Exception ex) { Log("ERROR: update failed: " + ex.Message); }
+            BeginInvoke(() =>
+            {
+                SetBusy(false);
+                _updates = [];
+                ShowUpdates();
+                if (restart)
+                {
+                    Log("Restarting the loader…");
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(Application.ExecutablePath, $"--game \"{g.Root}\"") { WorkingDirectory = Updater.LoaderDir, UseShellExecute = false });
+                        Close();
+                        return;
+                    }
+                    catch (Exception ex) { Log("Couldn't restart the loader, start it again by hand: " + ex.Message); }
+                }
+                RefreshMods();
+                Log("Done. Click Apply to game to put the new versions into the game.");
+            });
+        });
     }
 
     void RunTask(string what, Action<GameInstall, Action<string>> work, bool needsGameClosed = true, bool quiet = false)
@@ -667,7 +761,7 @@ public sealed class MainForm : Form
     {
         _busy = busy;
         UseWaitCursor = busy;
-        foreach (var b in new[] { _apply, _play, _restore, _extract, _installZip, _remove }) b.Enabled = !busy;
+        foreach (var b in new[] { _apply, _play, _restore, _extract, _installZip, _remove, _update }) b.Enabled = !busy;
         _list.Enabled = !busy;
     }
 

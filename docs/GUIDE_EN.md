@@ -22,6 +22,10 @@ The loader finds them and applies them to the game.
 
 Install (once)
 --------------
+Easiest: run a setup from https://github.com/nerdError/SteamWorldHeist2-Mods/releases/tag/latest-build
+(SWH2-Setup-Coop.exe = loader + co-op, SWH2-Setup-AllMods.exe = everything) and click Install: it finds the game,
+copies the files and opens the loader. If Windows says "Windows protected your PC": More info -> Run anyway.
+By hand:
 1. Open the game folder: Steam -> right-click SteamWorld Heist 2 -> Manage -> Browse local files.
    Usually C:\Program Files (x86)\Steam\steamapps\common\SteamWorld Heist 2
    GOG version: usually C:\GOG Games\SteamWorld Heist 2 (GOG Galaxy: Manage installation -> Show folder).
@@ -34,6 +38,11 @@ Install (once)
    Copying alone doesn't change the game.
 
 Nothing else to install: everything runs on .NET Framework 4.8, which is part of Windows 10/11.
+
+Updates
+-------
+The loader looks for new versions of itself and of your mods when it starts. When there are some, the
+"Update" button turns blue: click it, then Apply to game. ("at start" next to it turns the check off.)
 
 How to use
 ----------
