@@ -266,6 +266,13 @@ static int saveForGuest;   /* host: the guest left mid-battle: a save of this ba
 /* Host: the guest left the battle (quit to the menu, or the connection is gone): its crewmates are the host's until it
  * is back ("ready" from its battle again), and a new battle doesn't wait for it. */
 static int guestAway;
+/* Tests (control line "aicrew", Coop setting testAi): the game's AI plays the crew as the ally faction townsfolk
+ * (mission_hook.lua aiCrew). In a network game each game's AI plays only its own crewmates (AiOwnFilter): the host's
+ * are logged as AI commands, the guest's AI commands go to the host like a player's; the guest ends its part with gend. */
+static int aiCrew;
+static int AiHostHold(void);
+static char hostEndedFa[32];   /* guest: the faction whose turn end of the host was applied here (until the next begins) */
+static int aiEndedAt = -1;   /* endsLogged after the allies' turn end that went through */
 static int userLeft;   /* guest: its player quit the battle (HookQuit): no Continue pressed by itself */
 static ULONGLONG inputBlockUntil;   /* guest: the player's keys / mouse / pad go nowhere until then (Continue by itself) */
 int NetBlockInput(void) { return inputBlockUntil && GetTickCount64() < inputBlockUntil; }
@@ -1098,6 +1105,40 @@ static void *FactionDoneObject(void *sim)
     __except (EXCEPTION_EXECUTE_HANDLER) { return NULL; }
 }
 
+/* The faction whose turn it is: turn state [+0x08..] faction names (MSVC std::string, 32 bytes: inline text or pointer,
+ * size +0x10, capacity +0x18), [+0x20] the current one's index. */
+static const char *FactionName(void *sim)   /* "" between two factions */
+{
+    static char name[32];
+    name[0] = 0;
+    __try
+    {
+        char *turn = sim ? (char *)FactionDoneObject(sim) : NULL, *state = turn ? *(char **)(turn + 0x18) : NULL;
+        if (!state) return name;
+        int i = *(int *)(state + 0x20);
+        char **v = (char **)(state + 8);
+        if (i < 0 || i >= (v[1] - v[0]) / 32) return name;
+        char *s = v[0] + i * 32;
+        unsigned long long size = *(unsigned long long *)(s + 0x10), cap = *(unsigned long long *)(s + 0x18);
+        if (size < sizeof name) { memcpy(name, cap >= 16 ? *(char **)s : s, size); name[size] = 0; }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { name[0] = 0; }
+    return name;
+}
+static int FactionIs(void *sim, const char *name) { return strcmp(FactionName(sim), name) == 0; }
+#define AI_TURN(sim) (aiCrew && me && FactionIs(sim, "townsfolk"))   /* the AI crew's turn in a network game */
+
+/* A faction's turn is on (the turn state's index is set: not between two factions / before the first). */
+static int TurnBegun(void *sim)
+{
+    __try
+    {
+        char *turn = sim ? (char *)FactionDoneObject(sim) : NULL, *state = turn ? *(char **)(turn + 0x18) : NULL;
+        return state && *(int *)(state + 0x20) >= 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
 static int Busy(void *sim)
 {
     __try { return ((IsActionsOngoing_t)atIsActionsOngoing)(sim) != 0; }
@@ -1475,9 +1516,10 @@ static EndActor_t realEndActor;
 static void HookEndActor(void *sim, void *actor)
 {
     int origin = replaying && depth == 0 ? ORIGIN_REPLAY : Origin();
-    if (mode != NET_OFF && depth == 0 && !inFactionDone && (origin == ORIGIN_AI || origin == ORIGIN_REPLAY))
+    int skip = me && origin == ORIGIN_AI && AI_TURN(sim) && OwnerOf(ActorId(actor)) && !Mine(ActorId(actor));   /* aicrew: the other game's */
+    if (mode != NET_OFF && depth == 0 && !inFactionDone && !skip && (origin == ORIGIN_AI || origin == ORIGIN_REPLAY))
     {
-        if (guest && origin == ORIGIN_AI) NetLog("# DIFF: the guest's AI ended an actor's turn (it should be off)");
+        if (guest && origin == ORIGIN_AI && !(AI_TURN(sim) && OwnerOf(ActorId(actor)) == 2)) NetLog("# DIFF: the guest's AI ended an actor's turn (it should be off)");
         if (sim == mainSim) ScanActors(sim);
         int id = ActorId(actor);
         unsigned *r = Rng();
@@ -1812,6 +1854,8 @@ static void HookRequestAction(void *sim, void *actor, int index, const void *tar
         mainPreview = 1;
     }
     if (origin == ORIGIN_PREVIEW) { previews++; realRequestAction(sim, actor, index, target, flag); return; }
+    /* Tests (aicrew): the guest's AI command for its own crewmate is its player's command (sent to the host). */
+    if (me == 2 && origin == ORIGIN_AI && depth == 0 && AI_TURN(sim) && OwnerOf(ActorId(actor)) == 2 && Mine(ActorId(actor))) origin = ORIGIN_PLAYER;
     if (HELD() && depth == 0 && origin == ORIGIN_PLAYER)
     {
         NetLog("# player command dropped: waiting for the guest to enter the battle");
@@ -1887,6 +1931,15 @@ static ULONG_PTR HookFactionDone(void *turn)
         if (frame - told > 60) { told = frame; NetLog("# turn end refused: waiting for the guest to enter the battle"); }
         return 0;
     }
+    /* Tests (aicrew): the allies' turn the guest's gend ended is not ended a second time by the turn manager (it goes
+     * on to the next faction anyway): that extra turn end held the guest for a turn it had already left. */
+    if (aiCrew && hosting && origin != ORIGIN_PREVIEW && origin != ORIGIN_REPLAY && aiEndedAt == endsLogged && AI_TURN(mainSim)) return 0;
+    if (origin != ORIGIN_PREVIEW && origin != ORIGIN_REPLAY && AiHostHold())
+    {
+        static int toldFor = -1;
+        if (toldFor != endsLogged) { toldFor = endsLogged; NetLog("# ai crew: the allies' turn waits for the guest's crewmates (its gend)"); }
+        return 0;
+    }
     if (origin != ORIGIN_PREVIEW && guest && finishedAt && frame - finishedAt <= FINISH_FRAMES)
     {
         char bt[160];
@@ -1925,6 +1978,7 @@ static ULONG_PTR HookFactionDone(void *turn)
             }
             if (ours && head && head->kind == 'e')
             {
+                if (aiCrew && guest && mainSim) { strncpy(hostEndedFa, FactionName(mainSim), sizeof hostEndedFa - 1); }
                 Sync(head, mainSim);
                 scriptPos++;
                 idle = 0;
@@ -1936,6 +1990,19 @@ static ULONG_PTR HookFactionDone(void *turn)
                 /* The guest's player ended the turn (or the game did after the last action point): the host decides.
                  * If the host's game ends it by itself first, the request is stale there and ignored. */
                 SendEnd("the guest's game ended the turn");
+                return 0;
+            }
+            else if (live && (origin == ORIGIN_AI || origin == ORIGIN_OTHER) && AI_TURN(mainSim))
+            {
+                SendEnd("the guest's AI is done with its crewmates");   /* the host ends the allies' turn */
+                return 0;
+            }
+            else if (live && aiCrew && origin != ORIGIN_REPLAY)
+            {
+                /* Tests (aicrew): the guest's own turn ends (the mission Lua ending the dummy's turn, the turn manager) ran
+                 * ahead of the host's (2026-11-29): only the host's turn end, when it is next, ends a turn here. */
+                static int toldFor = -1;
+                if (toldFor != endsArrived) { toldFor = endsArrived; NetLog("# turn end (o=%s) before the host's: waits for it", NetOriginName(origin)); }
                 return 0;
             }
             else if (ours && live && !head)
@@ -1951,12 +2018,16 @@ static ULONG_PTR HookFactionDone(void *turn)
         void *expected = mainSim ? FactionDoneObject(mainSim) : NULL;
         unsigned *r = Rng();
         endsLogged++;
-        NetLog("end %u o=%s r=%08x:%08x e=%d f=%u w=%llu%s%s", ++seq, OriginLabel(origin), r ? r[0] : 0, r ? r[1] : 0,
-               EntityCount(mainSim), frame, worldSteps, bySuffix, !expected || expected == turn ? "" : "  # object differs from the simulator slot"); RngMark();
+        char fa[48] = "";
+        if (aiCrew && hosting && mainSim && FactionName(mainSim)[0]) sprintf(fa, " fa=%s", FactionName(mainSim));   /* tests: whose turn */
+        NetLog("end %u o=%s r=%08x:%08x e=%d f=%u w=%llu%s%s%s", ++seq, OriginLabel(origin), r ? r[0] : 0, r ? r[1] : 0,
+               EntityCount(mainSim), frame, worldSteps, fa, bySuffix, !expected || expected == turn ? "" : "  # object differs from the simulator slot"); RngMark();
     }
+    int aiTurnEnd = aiCrew && me && origin != ORIGIN_PREVIEW && AI_TURN(mainSim);
     inFactionDone++;   /* it ends every actor's turn (0x390e20): consequences, not logged as commands */
     ULONG_PTR result = realFactionDone(turn);
     inFactionDone--;
+    if (aiTurnEnd) aiEndedAt = endsLogged;
     return result;
 }
 
@@ -2566,6 +2637,16 @@ static void Pump(void *sim)
         }
         gateWait = 0;
         gatePassed = scriptPos + 1;
+        /* Tests (aicrew): a turn end of the host only once that faction's turn (fa= in the host's end line) is on here
+         * too — applied between two factions (the turn banner) or still in the one before, it ended the wrong one and
+         * the turn order here fell a faction behind the host's (2026-11-29). */
+        if (aiCrew && guest && e->kind == 'e' && (e->name[0] ? !FactionIs(sim, e->name) : !TurnBegun(sim)))
+        {
+            static int waitFor = -1, waited;
+            if (waitFor != scriptPos) { waitFor = scriptPos; waited = 0; }
+            if (++waited < 600) { idle = 0; return; }
+            if (waited == 600) NetLog("# DIFF: replay %d: the turn the host ended never began here, ended anyway", scriptPos + 1);
+        }
         /* The player's turn ends and automatic commands (fl=1: reload after the last shot) and script turn ends are the
          * game's to give; forced late. The host's AI commands and enemy turn ends are only ours (the AI is off). */
         /* A live guest's turn ends are the host's (its own game's are sent there): issued without waiting. */
@@ -2911,9 +2992,6 @@ static void SelectWatch(void *sim)
     NetLog("# turn: no crewmate of this player was selected: the first one with points selected");
 }
 
-/* AI crew (tests, 2026-11-29): the control line "aicrew" -> swh2_net_aicrew.txt; the mission Lua (mission_hook.lua
- * aiCrew, Coop setting testAi) moves the crew to the AI ally faction at the landing, so the game's AI plays it. */
-static int aiCrew;
 /* The turn order (turn state [+0x08..+0x18]: vector of faction names, MSVC std::string = 32 bytes: inline text or pointer,
  * size +0x10, capacity +0x18; [+0x20] = index of the current one) gets the factions of the living actors at each round's
  * begin (0x483c00, new ones appended). The first round begins before the landing, so the AI crew's faction townsfolk
@@ -2964,6 +3042,87 @@ static void AiCrewFactions(void *sim)
     __except (EXCEPTION_EXECUTE_HANDLER) { if (!told) { told = 1; NetLog("# ai crew: the turn order can't be read"); } }
 }
 
+/* Network game, the AI crew's turn: the turn's actor list (turn state [+0x28..+0x30], vector<int>; the enemy turn
+ * simulator plays those with points) keeps only this game's crewmates (and the non-crew allies on the host). The host
+ * then doesn't wait for the guest's crewmates by itself: AiHostHold. */
+static void AiOwnFilter(void *sim)
+{
+    __try
+    {
+        char *turn = (char *)FactionDoneObject(sim), *state = turn ? *(char **)(turn + 0x18) : NULL;
+        if (!state) return;
+        int **v = (int **)(state + 0x28), *w = v[0];
+        for (int *p = v[0]; p < v[1]; p++)
+        {
+            int o = OwnerOf(*p);
+            if (o ? Mine(*p) : me == 1) *w++ = *p;   /* Mine: the host's own / a guest gone; the guest's own */
+        }
+        if (w != v[1]) { NetLog("# ai crew: %d actor(s) of the other game left out of this game's turn list", (int)(v[1] - w)); v[1] = w; }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { }
+}
+
+/* Host, the AI crew's turn: not over while the guest is in and has a crewmate alive (its gend ends it). */
+static int AiHostHold(void)
+{
+    if (me != 1 || !AI_TURN(mainSim) || guestAway || NetTcpState() != NET_TCP_CONNECTED || aiEndedAt == endsLogged) return 0;
+    for (int i = 0; i < crewLen; i++)
+        if (OwnerOf(crewIds[i]) == 2 && FindActor(mainSim, crewIds[i])) return 1;
+    return 0;
+}
+
+/* Guest, the AI crew's turn: once its AI is through with its own crewmates (none in the AI list, none with points) and
+ * the host has played what was sent, the host is asked to end the allies' turn (it waits for that: commands over the
+ * network cost the guest's crewmates no points at the host). */
+static void AiGuestDone(void *sim)
+{
+    static int quiet;
+    if (me != 2 || !AI_TURN(sim) || Busy(sim) || pending || scriptPos < scriptLen || CutsceneNow()) { quiet = 0; return; }
+    int ids[256], n = CurrentFactionActors(sim, ids, 256);
+    for (int i = 0; i < n; i++)
+    {
+        void *a = OwnerOf(ids[i]) == 2 && Mine(ids[i]) ? FindActor(sim, ids[i]) : NULL;
+        if (a && HasPoints(a)) { quiet = 0; return; }
+    }
+    if (++quiet < 30) return;
+    quiet = 0;
+    SendEnd("the guest's AI crew has no points left");
+}
+
+/* The turn manager's "is this faction's turn over?" (0x483b40 -> 0x484c60, bool): it goes on to the next faction
+ * whatever FactionDone does, so turns are held here (tests, aicrew; hooked only then): the host's allies' turn until the
+ * guest's gend (AiHostHold), every turn of the guest until the host's turn end is next in its log. */
+typedef unsigned char (*TurnOver_t)(void *mgr);
+static TurnOver_t realTurnOver;
+#define RVA_TurnOver 0x484c60
+static unsigned char HookTurnOver(void *mgr)
+{
+    unsigned char over = realTurnOver(mgr);
+    if (!over) return 0;
+    if (AiHostHold()) return 0;
+    if (me == 2 && live && !gaveUp && !(scriptPos < scriptLen && script[scriptPos].kind == 'e')
+        && !(hostEndedFa[0] && FactionIs(mainSim, hostEndedFa))) return 0;   /* any turn: the host's end first */
+    return over;
+}
+
+/* Begin of a faction's turn (0x4845d0(turn manager, index): sets the index, makes the faction's actor list, skips an
+ * empty one). Tests (aicrew, hooked only then): logged with the list it made. */
+typedef void (*BeginFaction_t)(void *mgr, int index);
+static BeginFaction_t realBeginFaction;
+#define RVA_BeginFaction 0x4845d0
+static void HookBeginFaction(void *mgr, int index)
+{
+    realBeginFaction(mgr, index);
+    hostEndedFa[0] = 0;
+    __try
+    {
+        char *state = *(char **)((char *)mgr + 0x18);
+        int now = *(int *)(state + 0x20), **v = (int **)(state + 0x28);
+        NetLog("# ai crew: faction %d begun (asked %d), %d actor(s)", now, index, (int)(v[1] - v[0]));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { }
+}
+
 /* Diagnostics: every 5 s the actors of the turn state (whose turn it is) with their action points. */
 static void AiCrewReport(void *sim)
 {
@@ -2979,6 +3138,15 @@ static void AiCrewReport(void *sim)
         if (a) __try { ap = *(int *)((char *)a + 0x90); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         len += sprintf(text + len, " %d:%d", ids[i], ap);
     }
+    len += sprintf(text + len, " | crew");
+    for (int i = 0; i < crewLen && len < 560; i++)
+    {
+        void *a = FindActor(sim, crewIds[i]);
+        int ap = -99, alert = -1;
+        if (a) __try { ap = *(int *)((char *)a + 0x90); alert = *(unsigned char *)((char *)a + 0x320); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        len += sprintf(text + len, " %d:ap%d,al%d", crewIds[i], ap, alert);
+    }
+    len += sprintf(text + len, " | townsfolk turn %d", FactionIs(sim, "townsfolk"));
     NetLog("%s", text);
 }
 
@@ -3107,7 +3275,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         if (hosting) { HostPump(sim); TurnWatch(sim); }
         if (me && sim == mainSim) ApWatch(sim);
         Pump(sim);
-        if (sim == mainSim) AiCrewReport(sim);
+        if (sim == mainSim) { AiGuestDone(sim); AiCrewReport(sim); }
         if (me && sim == mainSim) { AimWatch(); AimDraw(sim); MoveWatch(); MoveDraw(sim); SelectWatch(sim); }
         if (me == 2 && live) StuckWatch();
 
@@ -3316,9 +3484,18 @@ static ULONG_PTR HookAiStep(void *ai, void *a2, void *a3, void *a4)
     int state = 0, actor = -1;
     __try { state = *(int *)((char *)ai + 0x210); actor = *(int *)((char *)ai + 0x214); }
     __except (EXCEPTION_EXECUTE_HANDLER) { state = 0; }
+    /* Tests (aicrew): each game's AI leaves the other game's crewmates to that game — no orders for them (the AI is
+     * done with them at once; that end of theirs is not logged, see HookEndActor). */
+    if (me && state >= 1 && state <= 3 && AI_TURN(mainSim) && OwnerOf(actor) && !Mine(actor))
+    {
+        static int toldFor = -1;
+        if (toldFor != endsLogged + endsArrived) { toldFor = endsLogged + endsArrived; NetLog("# ai crew: no orders for the other game's crewmate %d here", actor); }
+        __try { *(int *)((char *)ai + 0x210) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        return 0;
+    }
     if (mode != NET_OFF && state >= 1 && state <= 3 && Origin() != ORIGIN_PREVIEW)
     {
-        if (guest)
+        if (guest && !(AI_TURN(mainSim) && OwnerOf(actor) == 2 && Mine(actor)))   /* tests: its own AI crew */
         {
             static int told;
             if (!told++) NetLog("# ai step (state %d, actor %d) not run: the guest's AI is off", state, actor);
@@ -3332,7 +3509,13 @@ static ULONG_PTR HookAiStep(void *ai, void *a2, void *a3, void *a4)
 
 static void HookEnemyTurn(void *ets, void *dt)
 {
-    if (guest) return;
+    if (mainSim && AI_TURN(mainSim))
+    {
+        /* tests: each game's AI plays its own crewmates; the guest's waits while its last command is on its way / replayed */
+        if (guest && (pending || scriptPos < scriptLen || Busy(mainSim))) return;
+        AiOwnFilter(mainSim);
+    }
+    else if (guest) return;
     realEnemyTurn(ets, dt);
 }
 
@@ -3493,6 +3676,8 @@ int NetParseLine(const char *line, void *entry)
     {
         const char *r = strstr(line, " r=");
         if (r && sscanf(r + 3, "%x:%x", &e->z, &e->w) != 2) return -1;
+        const char *fa = strstr(line, " fa=");   /* tests (aicrew): the faction whose turn it ended */
+        if (fa) sscanf(fa + 4, "%31s", e->name);
         e->kind = 'e';
     }
     else
@@ -4576,7 +4761,7 @@ void NetInstall(char *exeBase, const wchar_t *dir)
             if (strncmp(line, "drop ", 5) == 0) NetTcpTestDrop(atoi(line + 5) * 1000);   /* test: reconnect */
             /* test stand: Continue on the slot by itself at game start, as a loader's guest (nothing pressed in the menu) */
             if (strcmp(line, "continue") == 0) { loaderSlot = 1; inputBlockUntil = GetTickCount64() + 40000; }
-            if (strcmp(line, "aicrew") == 0) aiCrew = 1;   /* tests: the game's AI plays this player's crewmates */
+            if (strcmp(line, "aicrew") == 0) aiCrew = 1;   /* tests: the game's AI plays the crew */
         }
         fclose(f);
     }
@@ -4648,7 +4833,7 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         /* tests: the mission Lua hands the crew to the game's AI (coop.lua C.netAiCrew) */
         wchar_t ai[MAX_PATH];
         _snwprintf(ai, MAX_PATH, L"%s\\swh2_net_aicrew.txt", dir);
-        if (aiCrew) { FILE *af = _wfopen(ai, L"w"); if (af) { fputs("1\n", af); fclose(af); } }
+        if (aiCrew) { FILE *af = _wfopen(ai, L"w"); if (af) { fputs("faction\n", af); fclose(af); } }
         else DeleteFileW(ai);
     }
 
@@ -4723,6 +4908,14 @@ void NetInstall(char *exeBase, const wchar_t *dir)
     realEnemyTurn = (EnemyTurn_t)InlineHook(RVA_EnemyTurn, enemyTurn, sizeof enemyTurn, (void *)HookEnemyTurn);
     static const unsigned char endActor[] = { 0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xec,0x20 };
     realEndActor = (EndActor_t)InlineHook(RVA_EndActor, endActor, sizeof endActor, (void *)HookEndActor);
+    if (aiCrew)
+    {
+        static const unsigned char turnOver[] = { 0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x57 };
+        realTurnOver = (TurnOver_t)InlineHook(RVA_TurnOver, turnOver, sizeof turnOver, (void *)HookTurnOver);
+        static const unsigned char beginFaction[] = { 0x48,0x8b,0xc4,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0xa8,0x08,0xff,0xff,0xff };
+        realBeginFaction = (BeginFaction_t)InlineHook(RVA_BeginFaction, beginFaction, sizeof beginFaction, (void *)HookBeginFaction);
+        NetLog(realTurnOver ? "# ai crew: turn-over hook on" : "# ERROR: ai crew: turn-over hook not set");
+    }
     static const unsigned char sceneCreate[] = { 0x48,0x89,0x4c,0x24,0x08,0x55,0x53,0x56,0x57,0x41,0x56,0x41,0x57,0x48,0x8b,0xec };
     realSceneCreate = (SceneCreate_t)InlineHook(RVA_SceneCreate, sceneCreate, sizeof sceneCreate, (void *)HookSceneCreate);
     if (!realSceneCreate) NetLog("# ERROR: mission scene hook not installed: reinforcement decks will differ");

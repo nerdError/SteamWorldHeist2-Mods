@@ -101,6 +101,7 @@ public sealed partial class CoopMod : IModTool, IModCommand
                     int port = int.TryParse(Opt("--port"), out int pt) ? pt : 27015;
                     string guestDir = a.Contains("--stand") ? Game().Root : Opt("--guest") ?? GameInstall.DetectAll().FirstOrDefault(d => !string.Equals(d, Game().Root, StringComparison.OrdinalIgnoreCase))
                         ?? throw new InvalidOperationException("No second game copy found: pass --guest DIR.");
+                    NetTest.AiCrew = a.Contains("--ai");
                     NetTest.StartOverride = Opt("--start");
                     ctx.Log(NetTest.RunNet(Game(), new GameInstall(guestDir), Slot(), port, timeout, stall, out bool netDiffers, guestPlays: a.Contains("--guest-plays"), shots: a.Contains("--shots"), names: Opt("--names")?.Split(','), dropSec: int.TryParse(Opt("--drop"), out int drop) ? drop : 0, late: a.Contains("--late"), rejoinSec: int.TryParse(Opt("--rejoin"), out int rejoin) ? rejoin : 0, afterSec: int.TryParse(Opt("--after"), out int after) ? after : 0, next: a.Contains("--next"), mapQuit: a.Contains("--map-quit"), winSec: int.TryParse(Opt("--win"), out int win) ? win : 0, desyncSec: int.TryParse(Opt("--desync"), out int desync) ? desync : 0, checkpointSec: int.TryParse(Opt("--checkpoint"), out int cp) ? cp : 0, menuJoin: a.Contains("--menu-join"), aimSec: int.TryParse(Opt("--aim"), out int aim) ? aim : 0));
                     return netDiffers ? 1 : 0;

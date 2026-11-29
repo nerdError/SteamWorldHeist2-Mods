@@ -105,6 +105,11 @@ do
 				.. (IsActionsOngoing() and ", actions" or "") .. (IsCameraSequenceActive() and ", camera" or "")
 				.. ", player " .. #(GetActorsWithFaction(GetPlayerFaction()) or {}) .. ", townsfolk " .. #(GetActorsWithFaction("townsfolk") or {}))
 		end
+		-- Only alerted actors get a turn (the turn manager 0x4845d0 reads the alert flag): the guest's crewmates lost it
+		-- (2026-11-29, network test: the allies' turn there had no one, its rounds went apart from the host's).
+		if aiDone and aiTick % 30 == 0 then
+			for _, a in ipairs(GetActorsWithFaction("townsfolk") or {}) do SetActorAlert(a, true) end   -- a no-op when already alerted (0x393660)
+		end
 		-- The whole crew down: the dummy goes too, so the game ends the mission as lost (it kept the faction alive).
 		if aiDone and aiDummy and #(GetActorsWithFaction("townsfolk") or {}) == 0 and not IsActionsOngoing() then
 			C.netWrite("# ai crew: the crew is down: the dummy removed (mission lost)")

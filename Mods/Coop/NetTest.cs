@@ -17,8 +17,10 @@ public static class NetTest
 
     public static string Dir => SaveBanks.SavesRoot;
     public static string ControlFile => Path.Combine(HostDir, "swh2_net.txt");
-    /// <summary>Tests: the game's AI plays the crew (control line "aicrew"; needs the install's Coop setting testAi).</summary>
+    /// <summary>Tests (--ai): the game's AI plays the crew, in a network game each game its own crewmates (control line
+    /// "aicrew"; needs the install's Coop setting testAi).</summary>
     public static bool AiCrew;
+    static string AiLine => AiCrew ? "aicrew\n" : "";
     /// <summary>Tests (<c>nettest run --mission ID</c>): 5 s into the start's mission the CheatMenu cheat "mission ID" takes the
     /// game into that mission (from its landing: OnCrewDeployed, the turn order built anew).</summary>
     public static string? MissionCheat;
@@ -123,7 +125,7 @@ public static class NetTest
         var auto = account.Put(slot, File.ReadAllBytes(start));
         lines.Add($"Test start put into slot {slot + 1}" + (auto != null ? $" (what was there is kept as bank \"{auto.Name}\")." : "."));
         Directory.CreateDirectory(HostDir);
-        File.WriteAllText(ControlFile, (autoplay ? "autoplay\n" : replay ? "replay\n" : "record\n") + (AiCrew ? "aicrew\n" : ""));
+        File.WriteAllText(ControlFile, (autoplay ? "autoplay\n" : replay ? "replay\n" : "record\n") + AiLine);
         lines.Add(replay
             ? $"Replay on. In the game: Continue / load slot {slot + 1}, enter the mission and don't touch anything until the replay is done (then quit and compare)."
             : $"Recording on. In the game: Continue / load slot {slot + 1}, play a few turns (let the enemies act), then quit the game.");
@@ -218,7 +220,8 @@ public static class NetTest
         // The record to play: the guest takes it (guest play) before the host starts a new one over it.
         if (guestPlays) { Directory.CreateDirectory(GuestDir); File.Copy(RecordLog, Path.Combine(GuestDir, "swh2_net_guestplay.log"), true); }
         var account0 = Saves(host) ?? throw new InvalidOperationException("No game saves found.");
-        File.WriteAllText(ControlFile, $"autoplay host 127.0.0.1:{port}\n" + (names is [var hostName, ..] ? $"name {hostName}\n" : "") +
+        // --ai: the host records what its AI and the guest do (no old record autoplayed), both hand their crewmates to the AI.
+        File.WriteAllText(ControlFile, $"{(AiCrew ? "record" : "autoplay")} host 127.0.0.1:{port}\n" + AiLine + (names is [var hostName, ..] ? $"name {hostName}\n" : "") +
             $"save {account0.SlotPath(slot)}\n");   // always: a guest's rejoin after a desync needs the host's save (2026-11-29)
         // --next: after the lost mission the host loads the checkpoint (its battle again, a new save there), the guest goes
         // to the world map: its dll is to see the host's new battle, quit to the main menu from the map and Continue into it.
@@ -246,7 +249,7 @@ public static class NetTest
         File.Copy(startFile, guestSlot, true);
         if (File.Exists(guestSlot + ".backup")) File.Delete(guestSlot + ".backup");
         Directory.CreateDirectory(GuestDir);
-        string guestControl = $"replay connect 127.0.0.1:{port}{(guestPlays ? " play" : "")}\n" + (names is [_, var guestName, ..] ? $"name {guestName}\n" : "") +
+        string guestControl = $"replay connect 127.0.0.1:{port}{(guestPlays && !AiCrew ? " play" : "")}\n" + AiLine + (names is [_, var guestName, ..] ? $"name {guestName}\n" : "") +
             $"slot {guestSlot}\n" + (stand ? "continue\n" : "") +
             (dropSec > 0 ? $"drop {dropSec}\n" : "");
         File.WriteAllText(Path.Combine(GuestDir, "swh2_net.txt"), guestControl);
