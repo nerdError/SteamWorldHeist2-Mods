@@ -1,9 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <RootNamespace>SWH2</RootNamespace>
     <!-- Version of the mod loader and of the mod API (mod.json "minLoaderVersion"). -->
-    <Version>1.4.1</Version>
+    <Version>1.4.2</Version>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>

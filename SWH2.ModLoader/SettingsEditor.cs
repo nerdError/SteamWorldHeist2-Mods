@@ -78,11 +78,9 @@ sealed class SettingsEditor : Panel
                 Controls.Add(c);
             }
         }
+        // (Exe patching is shown by the "exe" mark in the mod list.)
         if (mod.Settings.Count == 0)
             Controls.Add(_exeNote = NoteLabel("This mod has no settings."));
-        if (mod.PatchesExe)
-            Controls.Add(_exeNote = NoteLabel((_exeNote != null ? _exeNote.Text + "\n\n" : "") +
-                "Patches SteamWorld Heist 2.exe (current Steam build only). The original is backed up and restored by “Restore original files” or by disabling the mod."));
         RefreshValues();
         ResumeLayout(false);
     }

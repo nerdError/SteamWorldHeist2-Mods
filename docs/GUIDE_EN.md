@@ -41,8 +41,8 @@ Nothing else to install: everything runs on .NET Framework 4.8, which is part of
 
 Updates
 -------
-The loader looks for new versions of itself and of your mods when it starts. When there are some, the
-"Update" button turns blue: click it, then Apply to game. ("at start" next to it turns the check off.)
+The loader looks for new versions of itself and of your mods when it starts. When there are some, an
+"Update" button appears at the bottom right: click it, then Apply to game. (More ▾ -> "Check for updates at start" turns the check off.)
 
 How to use
 ----------
@@ -66,7 +66,7 @@ The "Game" column shows what the game doesn't have yet: "● updated" (new versi
 "● not applied", "● still in game" (disabled, but not applied since). Then the Apply button gets a dot too;
 "✔ applied" everywhere = nothing to apply.
 
-To get the original game back: "Restore original files" (or Steam -> Properties -> Verify integrity of game files;
+To get the original game back: "More ▾ -> Restore original files" (or Steam -> Properties -> Verify integrity of game files;
 GOG Galaxy -> Manage installation -> Verify / Repair).
 
 About the mods
@@ -193,7 +193,7 @@ Folders the loader creates
   SWH2ModLoader\profile.json   which mods are enabled and their settings
   SWH2ModLoader\Reports\       mod logs (randomizer spoilers)
 
-Full uninstall: "Restore original files", then delete the SWH2ModLoader and Mods folders from the game folder.
+Full uninstall: "More ▾ -> Restore original files", then delete the SWH2ModLoader and Mods folders from the game folder.
 
 Command line (optional)
 -----------------------
@@ -210,5 +210,5 @@ From the SWH2ModLoader folder:
 If something goes wrong
 -----------------------
   - "Apply" complains about files in use — close the game.
-  - The game updated / broke — "Restore original files", then "Apply to game" again.
+  - The game updated / broke — "More ▾ -> Restore original files", then "Apply to game" again.
   - Totally broken — Steam -> Verify integrity of game files.

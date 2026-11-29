@@ -82,7 +82,7 @@ form from them, the CLI accepts `swh2 set <mod> key=value`. Enabled mods and the
 #### GUI (`SWH2ModLoader.exe`)
 Mod list (checkbox = enabled, version, author, `exe` marker), the selected mod's settings on the right.
 **Install .zip…** or drag a mod archive onto the list to install/update; **Remove** deletes a mod.
-**Apply to game** builds and installs; **▶ Play** starts the game; **Restore original files** brings back the originals.
+**Apply to game** builds and installs; **▶ Play** starts the game; **More ▾** has Restore original files (brings back the originals), Extract game files, Open loader folder and the update check.
 **Save banks…** stores a save slot as a named copy outside the game and puts any copy back into any slot
 (more runs than the game has slots; banks are in `%APPDATA%\SWH2ModLoader\SaveBanks\<steam id>\`).
 Next to the buttons are the enabled mods' windows (e.g. **Cheats…** for Cheat Menu).
@@ -241,7 +241,7 @@ Versions: loader — `<Version>` in `SWH2.Core.csproj`; mod — `version` in its
 и дальше обновляется на месте. Ширина списка, высота лога, размер окна и свёрнутые разделы запоминаются
 (`%APPDATA%\SWH2ModLoader\settings.json`).
 **Install .zip…** или перетащить архив мода на список — установка/обновление; **Remove** — удалить мод.
-**Apply to game** — собрать и установить; **▶ Play** — запустить игру; **Restore original files** — вернуть оригиналы.
+**Apply to game** — собрать и установить; **▶ Play** — запустить игру; в **More ▾** — Restore original files (вернуть оригиналы), Extract game files, Open loader folder и проверка обновлений.
 **Save banks…** — сохранить слот как именованную копию вне игры и вернуть любую копию в любой слот
 (забегов больше, чем слотов в игре; банки лежат в `%APPDATA%\SWH2ModLoader\SaveBanks\<steam id>\`).
 Справа от кнопок — окна включённых модов (например, **Cheats…** у Cheat Menu).

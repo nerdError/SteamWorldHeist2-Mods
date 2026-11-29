@@ -52,17 +52,21 @@ public sealed class MainForm : Form
 
     // Actions + log
     readonly Button _apply = new() { Text = "Apply to game", AutoSize = true, Font = new Font("Segoe UI", 10F, FontStyle.Bold) };
-    readonly Button _restore = new() { Text = "Restore original files", AutoSize = true };
-    readonly Button _extract = new() { Text = "Extract game files…", AutoSize = true };
-    readonly Button _openTool = new() { Text = "Open loader folder", AutoSize = true };
+    // Rarely used: in the "More ▾" menu, so the bar keeps room for the mods' tool buttons (Network game…, Cheats…).
+    readonly Button _more = new() { Text = "More ▾", AutoSize = true };
+    readonly ContextMenuStrip _moreMenu = new();
+    readonly ToolStripMenuItem _restore = new("Restore original files");
+    readonly ToolStripMenuItem _extract = new("Extract game files…");
+    readonly ToolStripMenuItem _openTool = new("Open loader folder");
+    readonly ToolStripMenuItem _checkUpdates = new("Check for updates now");
+    readonly ToolStripMenuItem _updateAtStart = new("Check for updates at start") { CheckOnClick = true };
     readonly Button _play = new() { Text = "▶ Play", AutoSize = true, Font = new Font("Segoe UI", 10F, FontStyle.Bold) };
     readonly Button _saveBanks = new() { Text = "Save banks…", AutoSize = true };
-    /// <summary>"Check for updates" / "⬆ Update (N)" once the release has newer versions (Updater).</summary>
-    readonly Button _update = new() { Text = "Check for updates", AutoSize = true };
-    readonly CheckBox _updateAtStart = new() { Text = "at start", AutoSize = true, Margin = new Padding(0, 8, 6, 0) };
+    /// <summary>"⬆ Update (N)": only while the release has newer versions (Updater).</summary>
+    readonly Button _update = new() { AutoSize = true, Visible = false, ForeColor = Color.FromArgb(0, 110, 200) };
     List<UpdateItem> _updates = [];
     /// <summary>Buttons of enabled mods' tool windows (mod.json "tool", e.g. CheatMenu's "Cheats…").</summary>
-    readonly FlowLayoutPanel _tools = new() { AutoSize = true, WrapContents = false, Margin = new Padding(16, 0, 0, 0) };
+    readonly FlowLayoutPanel _tools = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
     readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9.5F) };
 
     /// <param name="game">Game folder to open (null: the one the loader sits in, else the last used, else auto-detect).</param>
@@ -185,10 +189,18 @@ public sealed class MainForm : Form
         _logSplit.Panel2.Controls.Add(logBox);
         root.Controls.Add(_logSplit);
 
-        root.Controls.Add(Row(_apply, _play, _saveBanks, _restore, _extract, _openTool, _update, _updateAtStart, _tools));
+        // Main actions + the mods' tools on the left (wrapping onto a 2nd line in a narrow window), updates on the right.
+        _moreMenu.Items.AddRange([_checkUpdates, _updateAtStart, new ToolStripSeparator(), _restore, _extract, _openTool]);
         _updateAtStart.Checked = _app.CheckUpdates;
-        _tips.SetToolTip(_updateAtStart, "Look for new versions of the loader and of the installed mods when the loader starts.");
-        _tips.SetToolTip(_update, "Look for new versions of the loader and of the installed mods (GitHub release).");
+        _update.Font = new Font(Font, FontStyle.Bold);
+        var left = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+        left.Controls.AddRange([_apply, _play, _tools, _saveBanks, _more]);
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 2, 0, 2) };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.Controls.Add(left, 0, 0);
+        bar.Controls.Add(_update, 1, 0);
+        root.Controls.Add(bar);
 
         Controls.Add(root);
     }
@@ -219,13 +231,6 @@ public sealed class MainForm : Form
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 
-    static FlowLayoutPanel Row(params Control[] controls)
-    {
-        var p = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 2) };
-        p.Controls.AddRange(controls);
-        return p;
-    }
-
     // ---- behaviour --------------------------------------------------------------------
 
     void WireEvents()
@@ -251,6 +256,7 @@ public sealed class MainForm : Form
         _remove.Click += (_, _) => RemoveSelected();
 
         _apply.Click += (_, _) => Apply(auto: false);
+        _more.Click += (_, _) => _moreMenu.Show(_more, new Point(0, _more.Height));
         _restore.Click += (_, _) => RunTask("Restoring", Pipeline.Restore);
         _extract.Click += (_, _) =>
         {
@@ -267,7 +273,8 @@ public sealed class MainForm : Form
         };
         _openTool.Click += (_, _) => { if (Game is { } g) OpenFolder(g.ToolDir); };
         _play.Click += (_, _) => LaunchGame();
-        _update.Click += (_, _) => { if (_updates.Count > 0) InstallUpdates(); else CheckForUpdates(quiet: false); };
+        _update.Click += (_, _) => InstallUpdates();
+        _checkUpdates.Click += (_, _) => CheckForUpdates(quiet: false);
         _updateAtStart.CheckedChanged += (_, _) => _app.CheckUpdates = _updateAtStart.Checked;
         _saveBanks.Click += (_, _) =>
         {
@@ -303,7 +310,8 @@ public sealed class MainForm : Form
         Text = $"NE Mod Loader & Manager {ModCatalog.LoaderVersion.ToString(3)} — SteamWorld Heist 2{(g != null ? $" ({g.Store})" : "")}";
         _pathStatus.Text = g != null ? $"✔ Game found ({g.Store})" : "✘ Not a SteamWorld Heist 2 folder (Bundle\\Core\\Game.pak missing)";
         _pathStatus.ForeColor = g != null ? Color.FromArgb(0, 150, 0) : Color.FromArgb(192, 0, 0);
-        foreach (var b in new[] { _apply, _play, _saveBanks, _restore, _extract, _openTool, _installZip, _update }) b.Enabled = g != null;
+        foreach (var b in new[] { _apply, _play, _saveBanks, _installZip, _update }) b.Enabled = g != null;
+        foreach (var i in new[] { _restore, _extract, _openTool, _checkUpdates }) i.Enabled = g != null;
         _profile = g != null ? ModProfile.Load(g) : new();
         _settings.Clear();
         RefreshMods();
@@ -647,8 +655,8 @@ public sealed class MainForm : Form
     {
         if (Game == null || _busy) return;
         var installed = _mods.ToList();
-        _update.Enabled = false;
-        _update.Text = "Checking…";
+        _checkUpdates.Enabled = false;
+        if (!quiet) Log("Checking for updates…");
         Task.Run(() =>
         {
             List<UpdateItem>? found = null;
@@ -657,7 +665,7 @@ public sealed class MainForm : Form
             catch (Exception ex) { error = ex.Message; }
             BeginInvoke(() =>
             {
-                _update.Enabled = Game != null && !_busy;
+                _checkUpdates.Enabled = Game != null && !_busy;
                 _updates = found ?? [];
                 ShowUpdates();
                 if (error != null)
@@ -677,12 +685,9 @@ public sealed class MainForm : Form
 
     void ShowUpdates()
     {
-        _update.Text = _updates.Count > 0 ? $"⬆ Update ({_updates.Count})" : "Check for updates";
-        _update.ForeColor = _updates.Count > 0 ? Color.FromArgb(0, 110, 200) : SystemColors.ControlText;
-        _update.Font = _updates.Count > 0 ? new Font(Font, FontStyle.Bold) : Font;
-        _tips.SetToolTip(_update, _updates.Count > 0
-            ? "New versions:\n" + string.Join("\n", _updates)
-            : "Look for new versions of the loader and of the installed mods (GitHub release).");
+        _update.Visible = _updates.Count > 0;
+        _update.Text = $"⬆ Update ({_updates.Count})";
+        _tips.SetToolTip(_update, "New versions:\n" + string.Join("\n", _updates));
     }
 
     void InstallUpdates()
@@ -773,7 +778,7 @@ public sealed class MainForm : Form
     {
         _busy = busy;
         UseWaitCursor = busy;
-        foreach (var b in new[] { _apply, _play, _restore, _extract, _installZip, _remove, _update }) b.Enabled = !busy;
+        foreach (var b in new[] { _apply, _play, _installZip, _remove, _update, _more }) b.Enabled = !busy;
         _list.Enabled = !busy;
     }
 
