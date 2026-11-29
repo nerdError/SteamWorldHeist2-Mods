@@ -9,6 +9,8 @@
     <!-- Shared with Challenges: combat mission scripts + the generic script for procedural missions. -->
     <Compile Include="..\Challenges\MissionScripts.cs" Link="MissionScripts.cs" />
     <EmbeddedResource Include="Lua\*.lua" LogicalName="%(Filename)%(Extension)" />
+    <!-- A fresh game at the start of the first mission (made in the game, no other mods): Network game → "a new game". -->
+    <EmbeddedResource Include="NewGame\savegame.dat" LogicalName="newgame.dat" />
     <None Include="native\**" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />

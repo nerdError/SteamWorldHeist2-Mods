@@ -19,7 +19,9 @@ with this mod applied). One player hosts, the other joins by IP address.
    - Host: **Host a game** (port 27015 unless you change it) → **Start the game**. The window shows your addresses:
      tell the other player one of them.
    - Guest: **Join a game**, enter the host's address (`192.168.1.20` or `26.1.2.3:27015`) → **Start the game**.
-3. **The save**: the host starts first (and picks which slot to give, default the most recently saved one). The guest's
+3. **The save**: the host starts first (and picks which slot to give, default the most recently saved one; **a new game
+   (first mission)** puts a fresh save shipped with the mod — `NewGame/savegame.dat`, made in the game without other mods —
+   into the slot picked next to it, the old one kept as a save bank, and later starts continue that slot). The guest's
    loader then gets that save from the host's running game and puts it into the guest's slot chosen in the window
    (default 3; what was there is kept as a save bank), then starts the guest's game. Both load that slot and enter the
    same mission. The guest's game waits for the host's. The host saved later? The guest closes the game and joins again.
@@ -114,7 +116,9 @@ Not done yet: more than 2 players, Steam invites (instead of an IP address).
    - Хост: **Host a game** (порт 27015, если не менять) → **Start the game**. В окне — ваши адреса: скажите один
      из них второму игроку.
    - Гость: **Join a game**, адрес хоста (`192.168.1.20` или `26.1.2.3:27015`) → **Start the game**.
-3. **Сейв**: хост запускается первым (и выбирает, какой слот отдать; по умолчанию — последний сохранённый). Загрузчик
+3. **Сейв**: хост запускается первым (и выбирает, какой слот отдать; по умолчанию — последний сохранённый; **a new game
+   (first mission)** кладёт свежий сейв из мода — `NewGame/savegame.dat`, сделан в игре без других модов — в слот, выбранный
+   рядом, старый уходит в банк сохранений, следующие запуски продолжают этот слот). Загрузчик
    гостя забирает этот сейв из запущенной игры хоста, кладёт в выбранный в окне слот гостя (по умолчанию 3; что там
    было — сохраняется в банк) и запускает игру гостя. Оба загружают этот слот и входят в одну миссию. Игра гостя ждёт
    игру хоста. Хост потом сохранился? Гость закрывает игру и подключается заново.

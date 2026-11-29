@@ -18,6 +18,9 @@ public sealed class NetPlayForm : Form
     readonly CheckBox _steam = new() { Text = "Also through Steam (friends: Join game in the friends list)", AutoSize = true, Anchor = AnchorStyles.Left };
     readonly CheckBox _getSave = new() { Text = "Get the host's save first, into my slot", AutoSize = true, Anchor = AnchorStyles.Left };
     readonly NumericUpDown _guestSlot = new() { Minimum = 1, Maximum = SaveBanks.GameSlots, Width = 60 };
+    /// <summary>Host, "a new game": the slot it goes into.</summary>
+    readonly NumericUpDown _newSlot = new() { Minimum = 1, Maximum = SaveBanks.GameSlots, Width = 60 };
+    readonly Label _newSlotCaption = new() { Text = "into my slot", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 0) };
     readonly Label _hostState = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
     readonly System.Windows.Forms.Timer _probe = new() { Interval = 3000 };
     // Host: router port (UPnP) + Windows Firewall, see Connectivity
@@ -59,6 +62,7 @@ public sealed class NetPlayForm : Form
         _port.Value = Math.Max(1, Math.Min(65535, p.Port));
         _address.Text = p.Address;
         List<SaveBanks.Slot> slots = _game == null ? [] : SaveBanks.ForGame(_game)?.Slots() ?? [];
+        _share.Items.Add(new ShareItem(NetSession.NewGameShare, "a new game (first mission)"));
         _share.Items.Add(new ShareItem(-1, "the most recently saved slot"));
         foreach (var s in slots.Where(s => s.Used)) _share.Items.Add(new ShareItem(s.Index, $"slot {s.Index + 1} — saved {s.Modified:yyyy-MM-dd HH:mm}"));
         _share.SelectedItem = _share.Items.Cast<ShareItem>().FirstOrDefault(i => i.Slot == p.ShareSlot) ?? _share.Items[0];
@@ -68,6 +72,9 @@ public sealed class NetPlayForm : Form
         if (_game?.Store == "GOG") { _steam.Checked = false; _steam.Text = "Through Steam: not with the GOG copy"; }
         _guestSlot.Maximum = Math.Max(SaveBanks.GameSlots, Math.Max(slots.Count, p.GuestSlot + 1));
         _guestSlot.Value = p.GuestSlot + 1;
+        _newSlot.Maximum = _guestSlot.Maximum;
+        _newSlot.Value = Math.Min(_newSlot.Maximum, p.NewGameSlot + 1);
+        _share.SelectedIndexChanged += (_, _) => UpdateEnabled();
         // The two sit in different rows (containers), so WinForms doesn't group them: each one unticks the other.
         _host.CheckedChanged += (_, _) => { if (_host.Checked) _join.Checked = false; UpdateEnabled(); };
         _join.CheckedChanged += (_, _) => { if (_join.Checked) _host.Checked = false; UpdateEnabled(); };
@@ -82,7 +89,7 @@ public sealed class NetPlayForm : Form
         }));
         top.Controls.Add(Row(Caption("Your nickname:"), _name));
         top.Controls.Add(Row(_host, Caption("port:"), _port));
-        top.Controls.Add(Row(Indent(), Caption("give the guest my save:"), _share));
+        top.Controls.Add(Row(Indent(), Caption("give the guest my save:"), _share, _newSlotCaption, _newSlot));
         top.Controls.Add(Row(Indent(), _steam));
         top.Controls.Add(Row(Indent(), _upnp));
         top.Controls.Add(Row(Indent(), _portState, _copyAddress));
@@ -103,6 +110,9 @@ public sealed class NetPlayForm : Form
         tips.SetToolTip(logs, "Every log of the network game in one zip on your desktop: send it to the other player / the mod author.\n" +
                               "The host's zip has the guest's log too.");
         tips.SetToolTip(_getSave, "What is in that slot now is kept as a save bank.");
+        tips.SetToolTip(_share, "A new game: a fresh save at the start of the first mission goes into the slot on the right, and both of you start there.\n" +
+                                "What was in that slot is kept as a save bank. Later starts continue that slot.");
+        tips.SetToolTip(_newSlot, "What is in that slot now is kept as a save bank (Save banks… in the loader).");
         tips.SetToolTip(_address, "e.g. 192.168.1.20 or 26.1.2.3:27015");
         tips.SetToolTip(_steam, "Friends right-click you in the Steam friends list → Join game: no IP, no VPN.");
         _wrapping.AddRange([_portState, _fwState, _hostState]);
@@ -224,7 +234,7 @@ public sealed class NetPlayForm : Form
     void StartHost(bool launch)
     {
         var profile = Current();
-        if (!_upnp.Checked || _game == null) { Run(() => NetSession.Start(RequireGame(), profile, launch)); return; }
+        if (!_upnp.Checked || _game == null) { Run(() => NetSession.Start(RequireGame(), profile, launch)); SyncShare(profile); return; }
         UseWaitCursor = true;
         Show("Opening the port on the router…");
         OpenPortAsync(profile.Port).ContinueWith(t => BeginInvoke(new Action(() =>
@@ -233,7 +243,20 @@ public sealed class NetPlayForm : Form
             ShowPort(t.Result, profile.Port);
             try { Show(t.Result.Message + Environment.NewLine + Environment.NewLine + NetSession.Start(RequireGame(), profile, launch)); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { Show("ERROR: " + ex.Message); }
+            SyncShare(profile);
         })));
+    }
+
+    /// <summary>
+    /// After "a new game" was put into a slot, the list shows that slot: closing the window saves the choice, and a
+    /// next start must continue the run, not start it over.
+    /// </summary>
+    void SyncShare(NetSession.Profile profile)
+    {
+        if ((_share.SelectedItem as ShareItem)?.Slot != NetSession.NewGameShare || profile.ShareSlot == NetSession.NewGameShare) return;
+        var item = _share.Items.Cast<ShareItem>().FirstOrDefault(i => i.Slot == profile.ShareSlot);
+        if (item == null) _share.Items.Add(item = new ShareItem(profile.ShareSlot, $"slot {profile.ShareSlot + 1} — the new game"));
+        _share.SelectedItem = item;
     }
 
     /// <summary>One router request at a time (a new one waits for the one running).</summary>
@@ -396,6 +419,9 @@ public sealed class NetPlayForm : Form
         _port.Enabled = _host.Checked;
         _address.Enabled = _join.Checked;
         _share.Enabled = _host.Checked;
+        bool newGame = (_share.SelectedItem as ShareItem)?.Slot == NetSession.NewGameShare;
+        _newSlot.Visible = _newSlotCaption.Visible = newGame;
+        _newSlot.Enabled = _newSlotCaption.Enabled = _host.Checked;
         _steam.Enabled = _host.Checked && _game?.Store != "GOG";
         _upnp.Visible = _portState.Visible = _fwState.Visible = _host.Checked;
         if (_upnp.Parent is FlowLayoutPanel upnpRow) upnpRow.Visible = _host.Checked; // no empty row while joining
@@ -416,7 +442,7 @@ public sealed class NetPlayForm : Form
     {
         Name = _name.Text, Host = _host.Checked, Port = (int)_port.Value, Address = _address.Text.Trim(),
         ShareSlot = (_share.SelectedItem as ShareItem)?.Slot ?? -1, GetSave = _getSave.Checked, GuestSlot = (int)_guestSlot.Value - 1,
-        Steam = _steam.Checked, Upnp = _upnp.Checked,
+        Steam = _steam.Checked, Upnp = _upnp.Checked, NewGameSlot = (int)_newSlot.Value - 1,
         WindowWidth = WindowState == FormWindowState.Normal ? Width : RestoreBounds.Width,
         WindowHeight = WindowState == FormWindowState.Normal ? Height : RestoreBounds.Height,
         LogHeight = _split.Height - _split.SplitterDistance - _split.SplitterWidth,

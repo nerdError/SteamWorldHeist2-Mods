@@ -33,8 +33,10 @@ public static class NetSession
         public bool Host = true;
         public int Port = DefaultPort;
         public string Address = "";
-        /// <summary>Host: the save slot (0-based) the guest's loader gets; -1 = the most recently saved one.</summary>
+        /// <summary>Host: the save slot (0-based) the guest's loader gets; -1 = the most recently saved one; <see cref="NewGameShare"/> = a new game.</summary>
         public int ShareSlot = -1;
+        /// <summary>Host, new game: the slot (0-based) the new game goes into (what is there is kept as a save bank).</summary>
+        public int NewGameSlot = SaveBanks.GameSlots - 1;
         /// <summary>Guest: fetch the host's save before the game starts, into <see cref="GuestSlot"/> (0-based).</summary>
         public bool GetSave = true;
         public int GuestSlot = SaveBanks.GameSlots - 1;
@@ -68,6 +70,7 @@ public static class NetSession
                 case "guestslot": if (int.TryParse(v, out int gs) && gs >= 0) p.GuestSlot = gs; break;
                 case "steam": p.Steam = v != "0"; break;
                 case "upnp": p.Upnp = v != "0"; break;
+                case "newslot": if (int.TryParse(v, out int ns) && ns >= 0) p.NewGameSlot = ns; break;
                 case "window": if (v.Split('x') is [var w, var h, var l] && int.TryParse(w, out p.WindowWidth) && int.TryParse(h, out p.WindowHeight)) int.TryParse(l, out p.LogHeight); break;
             }
         }
@@ -78,8 +81,37 @@ public static class NetSession
     {
         Directory.CreateDirectory(NetTest.Dir);
         File.WriteAllLines(ProfileFile, [$"name={p.Name}", $"mode={(p.Host ? "host" : "join")}", $"port={p.Port}", $"address={p.Address}",
-            $"share={p.ShareSlot}", $"getsave={(p.GetSave ? 1 : 0)}", $"guestslot={p.GuestSlot}", $"steam={(p.Steam ? 1 : 0)}", $"upnp={(p.Upnp ? 1 : 0)}",
+            $"share={p.ShareSlot}", $"getsave={(p.GetSave ? 1 : 0)}", $"guestslot={p.GuestSlot}", $"steam={(p.Steam ? 1 : 0)}", $"upnp={(p.Upnp ? 1 : 0)}", $"newslot={p.NewGameSlot}",
             $"window={p.WindowWidth}x{p.WindowHeight}x{p.LogHeight}"]);
+    }
+
+    /// <summary>Profile.ShareSlot: start a new game (the save shipped with the mod) instead of giving an existing slot.</summary>
+    public const int NewGameShare = -2;
+
+    /// <summary>
+    /// Host, "a new game": the save shipped with the mod (start of the first mission) goes into p.NewGameSlot — what was
+    /// there is kept as an "auto …" save bank — and that slot is shared from now on (the next start continues the run
+    /// instead of starting over).
+    /// </summary>
+    static string PutNewGame(GameInstall game, ref SaveBanks? saves, Profile p, string? dataDir)
+    {
+        // GOG keeps the saves without an account folder; a Steam copy that never saved has no account folder yet.
+        saves ??= SaveBanks.ForGame(game)
+            ?? throw new InvalidOperationException("No save folder of this game yet: start the game once (to the main menu), close it, then start again.");
+        byte[] dat;
+        using (var s = typeof(NetSession).Assembly.GetManifestResourceStream("newgame.dat")
+                       ?? throw new InvalidOperationException("The new-game save is missing from NE Co-op (reinstall the mod)."))
+        using (var ms = new MemoryStream()) { s.CopyTo(ms); dat = ms.ToArray(); }
+        int slot = Math.Max(0, p.NewGameSlot);
+        var kept = saves.Put(slot, dat);
+        p.ShareSlot = slot;
+        if (dataDir == null) Save(p);
+        var text = $"New game: put into your slot {slot + 1} (start of the first mission)." +
+                   (kept != null ? $" What was there is kept as the save bank \"{kept.Name}\" (Save banks… in the loader)." : "");
+        var enabled = ModProfile.Load(game).Enabled.Where(id => id is "Randomizer" or "Challenges").ToList();
+        if (enabled.Count > 0)
+            text += Environment.NewLine + $"Note: the new-game save was made without {string.Join(" / ", enabled)}; their changes may only show from the next mission.";
+        return text + Environment.NewLine + "Next time this slot is shared (your run goes on): pick \"a new game\" again only to start over.";
     }
 
     /// <summary>A nickname the dll and the game's text can carry: printable, no spaces at the ends, at most 20 characters.</summary>
@@ -151,6 +183,7 @@ public static class NetSession
             sb.AppendLine("forward TCP port " + p.Port + " on your router to this PC by hand and give your public IP — or both join the same");
             sb.AppendLine("virtual LAN (Radmin VPN, ZeroTier, Tailscale…) and use its address. Windows asks once whether the game may use the network: allow it.");
             var saves = SaveBanks.ForGame(game);
+            if (p.ShareSlot == NewGameShare) sb.AppendLine(PutNewGame(game, ref saves, p, dataDir));
             var shared = saves == null ? null : SharedSlot(saves, p.ShareSlot);
             if (shared != null)
             {

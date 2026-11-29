@@ -136,6 +136,8 @@ Co-op (network) — mod Coop, experimental
     the other "Join a game" with that address; both click "Start the game".
   - The host starts first. The guest's loader then gets the host's save from the host's running game and puts it
     into the guest's slot picked in the window (default 3; the old one is kept as a save bank).
+  - New run together: the host picks "a new game (first mission)" in "give the guest my save" and a slot for it —
+    no need to start a new game in the game first. Later starts continue that slot.
   - Both load that slot and enter the same mission. The host's game decides,
     the guest's follows it live; the guest's moves go to the host.
   - The crew is split: 1st crewmate host, 2nd guest, 3rd host… Each can select only their own. Nicknames show

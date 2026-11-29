@@ -193,13 +193,19 @@ public sealed class MainForm : Form
         _moreMenu.Items.AddRange([_checkUpdates, _updateAtStart, new ToolStripSeparator(), _restore, _extract, _openTool]);
         _updateAtStart.Checked = _app.CheckUpdates;
         _update.Font = new Font(Font, FontStyle.Bold);
-        var left = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+        // A wrapping panel only gets its real height (one or two lines) with a width limit; without one it sizes itself
+        // as if every button had its own line (empty space under the bar).
+        var left = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty, Anchor = AnchorStyles.Left | AnchorStyles.Top };
         left.Controls.AddRange([_apply, _play, _tools, _saveBanks, _more]);
-        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 2, 0, 2) };
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Margin = new Padding(0, 2, 0, 0) };
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         bar.Controls.Add(left, 0, 0);
         bar.Controls.Add(_update, 1, 0);
+        void FitBar() => left.MaximumSize = new Size(Math.Max(200, root.ClientSize.Width - root.Padding.Horizontal - (_update.Visible ? _update.Width + _update.Margin.Horizontal : 0) - 4), 0);
+        root.Resize += (_, _) => FitBar();
+        _update.VisibleChanged += (_, _) => FitBar();
         root.Controls.Add(bar);
 
         Controls.Add(root);
