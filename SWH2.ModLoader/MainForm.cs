@@ -139,11 +139,11 @@ public sealed class MainForm : Form
         root.Controls.Add(gameBox);
 
         // Mods (narrow, fixed width) | Settings (gets the rest)
-        var modsBox = new GroupBox { Text = "Mods — tick to enable, drop a .zip here", Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 8) };
+        var modsBox = new GroupBox { Text = "Mods", Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 8) };
         var modsGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
         modsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         modsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        modsGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 72)); // description, 3 lines (full text in the tooltip)
+        modsGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52)); // description, 2 lines (full text in the tooltip)
         modsGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _list.Columns.Add("Mod", 200);
         _list.Columns.Add("Version", 64);
@@ -171,6 +171,7 @@ public sealed class MainForm : Form
         settingsGrid.Controls.Add(_settingsHost);
         _settingsBox.Controls.Add(settingsGrid);
         _split.Panel2.Controls.Add(_settingsBox);
+        _tips.SetToolTip(_list, "Tick a mod to enable it. Drop a mod .zip here to install it.");
         _tips.SetToolTip(_filter, "Show only the settings whose name, description or options contain this text.");
         _tips.SetToolTip(_showHelp, "Show each setting's description under it. Off: descriptions only as tooltips.");
         _tips.SetToolTip(_reset, "Put every setting of this mod back to its default (the seed is kept).");
@@ -311,15 +312,23 @@ public sealed class MainForm : Form
 
     void RefreshFileStatus()
     {
-        string text;
-        if (Game is not { } g) text = "";
+        string text, summary;
+        if (Game is not { } g) text = summary = "";
         else try
             {
                 var files = new GameFiles(g);
-                text = ApplyCheck.DescribeLastApply(files.State) + Environment.NewLine + files.DescribeStatus();
+                var status = files.DescribeStatus();
+                text = ApplyCheck.DescribeLastApply(files.State) + Environment.NewLine + status;
+                // One short line; the details (each file, what is installed) are in the tooltip.
+                var problem = status.Split([Environment.NewLine], StringSplitOptions.None)
+                    .FirstOrDefault(l => l.Contains("changed outside") || l.Contains("unknown version") || l.Contains("old exe_patch"));
+                summary = problem != null ? "⚠ " + problem
+                    : files.State.InstalledHashes.Count > 0
+                        ? "Mods applied" + (files.State.AppliedAt is { } t ? $" {t:yyyy-MM-dd HH:mm}" : "")
+                        : "Original game files";
             }
-            catch (Exception ex) { text = ex.Message; }
-        _fileStatus.Text = text.Replace(Environment.NewLine, "   ·   ");
+            catch (Exception ex) { text = summary = ex.Message; }
+        _fileStatus.Text = summary;
         _tips.SetToolTip(_fileStatus, text);
     }
 
@@ -339,7 +348,10 @@ public sealed class MainForm : Form
                 var notes = new List<string>();
                 if (m.PatchesExe) notes.Add("exe");
                 if (m.IsLegacy) notes.Add("files");
-                var item = new ListViewItem([m.Name.Length > 0 ? m.Name : m.Id, m.Version, string.Join(", ", notes), ""])
+                // "NE Co-op (network)" → "Co-op (network)": the list is narrow, the full name is over the settings.
+                var name = m.Name.Length > 0 ? m.Name : m.Id;
+                if (name.StartsWith("NE ", StringComparison.Ordinal)) name = name.Substring(3);
+                var item = new ListViewItem([name, m.Version, string.Join(", ", notes), ""])
                 {
                     UseItemStyleForSubItems = false,
                     Tag = m,
@@ -489,14 +501,14 @@ public sealed class MainForm : Form
         SettingsEditor? editor = null;
         if (mod == null)
         {
-            _modInfo.Text = _mods.Count == 0 ? "No mods installed. Use “Install .zip…” or drop a mod archive on the list." : "";
+            _modInfo.Text = _mods.Count == 0 ? "No mods yet: Install .zip… or drop one on the list." : "";
             _settingsBox.Text = "Settings";
         }
         else
         {
-            _modInfo.Text = (mod.Author != null ? $"by {mod.Author}. " : "") + (mod.Description ?? "") + (mod.Url != null ? "  " + mod.Url : "");
-            _tips.SetToolTip(_modInfo, _modInfo.Text);
-            _settingsBox.Text = $"Settings — {mod.Title}{(_profile.IsEnabled(mod.Id) ? "" : " (disabled — tick it in the list to use it)")}";
+            _modInfo.Text = mod.Description ?? "";
+            _tips.SetToolTip(_modInfo, (mod.Description ?? "") + (mod.Author != null ? $"\nby {mod.Author}" : "") + (mod.Url != null ? "\n" + mod.Url : ""));
+            _settingsBox.Text = $"Settings — {mod.Title}{(_profile.IsEnabled(mod.Id) ? "" : " (off)")}";
             editor = EditorFor(mod);
             editor.Bind(SettingsOf(mod));
             editor.ShowHelp = _showHelp.Checked;

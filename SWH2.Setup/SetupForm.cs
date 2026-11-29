@@ -18,6 +18,7 @@ public sealed class SetupForm : Form
     readonly ComboBox _game = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
     readonly Label _gameStatus = new() { AutoSize = true, Margin = new Padding(3, 2, 3, 8) };
     readonly CheckBox _apply = new() { AutoSize = true, Checked = true };
+    readonly CheckBox _shortcut = new() { AutoSize = true, Checked = true, Text = T("Desktop shortcut to the mod loader", "Ярлык мод-лоадера на рабочем столе") };
     readonly CheckBox _open = new() { AutoSize = true, Checked = true, Text = T("Open the mod loader afterwards", "Открыть мод-лоадер после установки") };
     readonly Button _install = new() { AutoSize = true, Text = T("Install", "Установить"), Font = new Font("Segoe UI", 10F, FontStyle.Bold) };
     readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9F) };
@@ -60,13 +61,15 @@ public sealed class SetupForm : Form
         _apply.Visible = enable.Count > 0;
         grid.Controls.Add(_apply, 0, 4);
         grid.SetColumnSpan(_apply, 2);
-        grid.Controls.Add(_open, 0, 5);
+        grid.Controls.Add(_shortcut, 0, 5);
+        grid.SetColumnSpan(_shortcut, 2);
+        grid.Controls.Add(_open, 0, 6);
         grid.SetColumnSpan(_open, 2);
-        grid.Controls.Add(_install, 0, 6);
-        grid.Controls.Add(_log, 0, 7);
+        grid.Controls.Add(_install, 0, 7);
+        grid.Controls.Add(_log, 0, 8);
         grid.SetColumnSpan(_log, 2);
         grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        for (int i = 1; i < 7; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (int i = 1; i < 8; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(grid);
 
@@ -134,7 +137,7 @@ public sealed class SetupForm : Form
             return;
         }
 
-        bool apply = _apply.Visible && _apply.Checked, open = _open.Checked;
+        bool apply = _apply.Visible && _apply.Checked, open = _open.Checked, shortcut = _shortcut.Checked;
         _busy = true;
         _install.Enabled = _game.Enabled = false;
         UseWaitCursor = true;
@@ -152,6 +155,9 @@ public sealed class SetupForm : Form
                     if (off.Count > 0) Cli(game, "disable", off);
                     Cli(game, "enable", _payload.Info.Enable);
                 }
+                if (shortcut)
+                    try { Log("  " + CreateShortcut(game)); }
+                    catch (Exception ex) { Log(T("  No desktop shortcut: ", "  Ярлык не создан: ") + ex.Message); }
                 ok = true;
                 Log(T("Done.", "Готово."));
             }
@@ -190,6 +196,31 @@ public sealed class SetupForm : Form
         p.WaitForExit();
         foreach (var line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)) Log("  " + line);
         if (p.ExitCode != 0) throw new InvalidOperationException($"swh2 {command} failed ({p.ExitCode}).");
+    }
+
+    /// <summary>Desktop shortcut to the loader of this game copy (Steam and GOG copies get one each).</summary>
+    static string CreateShortcut(GameInstall game)
+    {
+        var exe = Path.Combine(game.Root, "SWH2ModLoader", "SWH2ModLoader.exe");
+        var name = "SWH2 Mod Loader" + (game.Store == "GOG" ? " (GOG)" : "") + ".lnk";
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), name);
+        // WScript.Shell through late binding: no COM interop assembly to ship.
+        var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("WScript.Shell not available");
+        object shell = Activator.CreateInstance(shellType)!;
+        try
+        {
+            object link = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, [path])!;
+            var t = link.GetType();
+            void Set(string prop, object value) => t.InvokeMember(prop, System.Reflection.BindingFlags.SetProperty, null, link, [value]);
+            Set("TargetPath", exe);
+            Set("WorkingDirectory", Path.GetDirectoryName(exe)!);
+            Set("IconLocation", exe + ",0");
+            Set("Description", "NE Mod Loader & Manager — SteamWorld Heist 2");
+            t.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, link, null);
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(link);
+        }
+        finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+        return T("Desktop shortcut: ", "Ярлык на рабочем столе: ") + name;
     }
 
     static bool CanWrite(string dir)

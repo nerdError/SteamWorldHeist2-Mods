@@ -24,7 +24,7 @@ Install (once)
 --------------
 Easiest: run a setup from https://github.com/nerdError/SteamWorldHeist2-Mods/releases/tag/latest-build
 (SWH2-Setup-Coop.exe = loader + co-op, SWH2-Setup-AllMods.exe = everything) and click Install: it finds the game,
-copies the files and opens the loader. If Windows says "Windows protected your PC": More info -> Run anyway.
+copies the files, puts a loader shortcut on the desktop and opens the loader. If Windows says "Windows protected your PC": More info -> Run anyway.
 By hand:
 1. Open the game folder: Steam -> right-click SteamWorld Heist 2 -> Manage -> Browse local files.
    Usually C:\Program Files (x86)\Steam\steamapps\common\SteamWorld Heist 2

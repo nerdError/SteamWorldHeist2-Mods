@@ -3,7 +3,7 @@
   "name": "NE More Save Slots",
   "version": "1.1.0",
   "author": "nerderror",
-  "description": "More save slots in the main menu (the game has 3). Patches the game exe (current Steam and GOG versions). Saves in the extra slots stay on disk when the mod is turned off, but the game won't show them until it's back on.",
+  "description": "4–10 save slots instead of 3. Extra slots stay on disk when the mod is off.",
   "plugin": "SWH2.Mod.MoreSlots.dll",
   "order": 310,
   "minLoaderVersion": "1.2.0",

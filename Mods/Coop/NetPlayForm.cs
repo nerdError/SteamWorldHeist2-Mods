@@ -15,15 +15,15 @@ public sealed class NetPlayForm : Form
     readonly NumericUpDown _port = new() { Minimum = 1, Maximum = 65535, Value = NetSession.DefaultPort, Width = 90 };
     readonly TextBox _address = new() { Width = 260 };
     readonly ComboBox _share = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
-    readonly CheckBox _steam = new() { Text = "Through Steam too: friends click Join game in the Steam friends list (no IP, no VPN)", AutoSize = true, Anchor = AnchorStyles.Left };
+    readonly CheckBox _steam = new() { Text = "Also through Steam (friends: Join game in the friends list)", AutoSize = true, Anchor = AnchorStyles.Left };
     readonly CheckBox _getSave = new() { Text = "Get the host's save first, into my slot", AutoSize = true, Anchor = AnchorStyles.Left };
     readonly NumericUpDown _guestSlot = new() { Minimum = 1, Maximum = SaveBanks.GameSlots, Width = 60 };
-    readonly Label _hostState = new() { AutoSize = true, MaximumSize = new Size(700, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
+    readonly Label _hostState = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
     readonly System.Windows.Forms.Timer _probe = new() { Interval = 3000 };
     // Host: router port (UPnP) + Windows Firewall, see Connectivity
-    readonly CheckBox _upnp = new() { Text = "Open the port on the router automatically (UPnP)", AutoSize = true, Anchor = AnchorStyles.Left };
-    readonly Label _portState = new() { AutoSize = true, MaximumSize = new Size(600, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
-    readonly Label _fwState = new() { AutoSize = true, MaximumSize = new Size(560, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
+    readonly CheckBox _upnp = new() { Text = "Open the port on the router (UPnP)", AutoSize = true, Anchor = AnchorStyles.Left };
+    readonly Label _portState = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
+    readonly Label _fwState = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 0) };
     readonly Button _fwFix = new() { Text = "Allow in firewall…", AutoSize = true, Visible = false };
     readonly Button _copyAddress = new() { Text = "Copy address", AutoSize = true, Visible = false };
     readonly System.Windows.Forms.Timer _portDelay = new() { Interval = 1200 };
@@ -32,17 +32,27 @@ public sealed class NetPlayForm : Form
     string? _publicAddress;
     int _probing;
     readonly TextBox _out = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9F) };
+    // Layout like the loader's main window: settings over the log, draggable splitter, size kept in the profile.
+    readonly SplitContainer _split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, FixedPanel = FixedPanel.Panel2, SplitterWidth = 6 };
+    readonly Panel _scroll = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    readonly FlowLayoutPanel _top = new() { FlowDirection = FlowDirection.TopDown, AutoSize = true, Location = Point.Empty, Padding = new Padding(10, 8, 10, 8), WrapContents = false };
+    readonly List<Label> _wrapping = [];
+    readonly NetSession.Profile _saved;
+    /// <summary>The player resized the window: it no longer grows by itself when a status line gets longer.</summary>
+    bool _userSized, _fitted;
 
     public NetPlayForm(GameInstall? game)
     {
         _game = game;
         Text = "NE Co-op — network game";
         Font = new Font("Segoe UI", 10F);
-        ClientSize = new Size(760, 560);
-        MinimumSize = new Size(620, 460);
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = new Size(780, 600);
+        MinimumSize = new Size(560, 420);
         StartPosition = FormStartPosition.CenterParent;
 
         var p = NetSession.Load();
+        _saved = p;
         _name.Text = p.Name;
         _host.Checked = p.Host;
         _join.Checked = !p.Host;
@@ -55,7 +65,7 @@ public sealed class NetPlayForm : Form
         _getSave.Checked = p.GetSave;
         _steam.Checked = p.Steam;
         _upnp.Checked = p.Upnp;
-        if (_game?.Store == "GOG") { _steam.Checked = false; _steam.Text = "Through Steam: not with the GOG copy (it has no Steam)"; }
+        if (_game?.Store == "GOG") { _steam.Checked = false; _steam.Text = "Through Steam: not with the GOG copy"; }
         _guestSlot.Maximum = Math.Max(SaveBanks.GameSlots, Math.Max(slots.Count, p.GuestSlot + 1));
         _guestSlot.Value = p.GuestSlot + 1;
         // The two sit in different rows (containers), so WinForms doesn't group them: each one unticks the other.
@@ -64,13 +74,12 @@ public sealed class NetPlayForm : Form
         _getSave.CheckedChanged += (_, _) => UpdateEnabled();
         UpdateEnabled();
 
-        var top = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(10), WrapContents = false };
-        top.Controls.Add(new Label
+        var top = _top;
+        top.Controls.Add(Wrap(new Label
         {
-            AutoSize = true, MaximumSize = new Size(730, 0),
-            Text = "Two players, each with their own game (Steam or GOG) and NE Co-op applied. One hosts, the other joins. " +
-                   "The crew is split: 1st crewmate host, 2nd guest, 3rd host… — each controls only their own.",
-        });
+            AutoSize = true, ForeColor = SystemColors.GrayText,
+            Text = "One player hosts, the other joins. The crew is split: 1st crewmate host, 2nd guest, 3rd host…",
+        }));
         top.Controls.Add(Row(Caption("Your nickname:"), _name));
         top.Controls.Add(Row(_host, Caption("port:"), _port));
         top.Controls.Add(Row(Indent(), Caption("give the guest my save:"), _share));
@@ -78,9 +87,9 @@ public sealed class NetPlayForm : Form
         top.Controls.Add(Row(Indent(), _upnp));
         top.Controls.Add(Row(Indent(), _portState, _copyAddress));
         top.Controls.Add(Row(Indent(), _fwState, _fwFix));
-        top.Controls.Add(Row(_join, Caption("host's address:"), _address, Hint("e.g. 192.168.1.20 or 26.1.2.3:27015")));
+        top.Controls.Add(Row(_join, Caption("host's address:"), _address, Hint("IP or IP:port")));
         top.Controls.Add(Row(Indent(), _hostState));
-        top.Controls.Add(Row(Indent(), _getSave, _guestSlot, Hint("(what is there now is kept as a save bank)")));
+        top.Controls.Add(Row(Indent(), _getSave, _guestSlot));
         var start = new Button { Text = "Start the game", AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
         start.Click += (_, _) => StartGame(launch: true);
         var prepare = new Button { Text = "Only prepare (start the game yourself)", AutoSize = true };
@@ -90,14 +99,24 @@ public sealed class NetPlayForm : Form
         var dev = new Button { Text = "Developer tests…", AutoSize = true };
         dev.Click += (_, _) => { var f = new NetTestForm(_game) { Icon = Icon }; f.Show(this); };
         top.Controls.Add(Row(start, prepare, logs, dev));
-        top.Controls.Add(new Label
-        {
-            AutoSize = true, MaximumSize = new Size(730, 0), ForeColor = SystemColors.GrayText,
-            Text = "Something went wrong? Collect logs puts every log of the network game into a zip on your desktop: send it to the other player / the mod author. " +
-                   "The host's zip has the guest's log too (the guest's game sends it while playing).",
-        });
-        Controls.Add(_out);
-        Controls.Add(top);
+        var tips = new ToolTip { AutoPopDelay = 20000 };
+        tips.SetToolTip(logs, "Every log of the network game in one zip on your desktop: send it to the other player / the mod author.\n" +
+                              "The host's zip has the guest's log too.");
+        tips.SetToolTip(_getSave, "What is in that slot now is kept as a save bank.");
+        tips.SetToolTip(_address, "e.g. 192.168.1.20 or 26.1.2.3:27015");
+        tips.SetToolTip(_steam, "Friends right-click you in the Steam friends list → Join game: no IP, no VPN.");
+        _wrapping.AddRange([_portState, _fwState, _hostState]);
+        _scroll.Controls.Add(top);
+        _split.Panel1.Controls.Add(_scroll);
+        _split.Panel2.Controls.Add(_out);
+        Controls.Add(_split);
+        _scroll.Resize += (_, _) => FitLabels();
+        // Status lines change their text (and so their height) all the time: the settings area follows.
+        foreach (var l in _wrapping) l.TextChanged += (_, _) => FitLabels();
+        Shown += (_, _) => FitWindow();
+        var sizeBefore = Size.Empty;
+        ResizeBegin += (_, _) => sizeBefore = Size;
+        ResizeEnd += (_, _) => { if (Size != sizeBefore) _userSized = true; }; // not when only moved
 
         // Join: the host's state while the address is typed (reachable? in a battle?), every few seconds.
         _probe.Tick += (_, _) => Probe();
@@ -126,15 +145,64 @@ public sealed class NetPlayForm : Form
             Show($"Copied {_publicAddress}: send it to the guest (they type it as the host's address).");
         };
 
-        // What was typed is kept for next time even without a start (closing the window).
+        // What was typed (and the window size) is kept for next time even without a start (closing the window).
         FormClosing += (_, _) => { try { NetSession.Save(Current()); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } };
 
         Show(p.Host
             ? "Your addresses (give one to the other player):" + Environment.NewLine + string.Join(Environment.NewLine, NetSession.LocalAddresses().Select(a => "    " + a))
-            : "The host starts their game first. Then enter the host's address and click Start the game: your loader gets the host's save, then starts your game." +
-              Environment.NewLine + Environment.NewLine + "Host through Steam: no address needed — in the Steam friends list right-click the host → Join game " +
-              "(or accept the host's invite). Steam starts your game, it gets the host's save into your slot " + (p.GuestSlot + 1) +
-              " by itself (what was there goes to a save bank) and joins the host's battle.");
+            : "The host starts first. Then enter their address and click Start the game." + Environment.NewLine +
+              "Host on Steam: no address needed — Steam friends list → right-click the host → Join game.");
+    }
+
+    Label Wrap(Label l) { _wrapping.Add(l); return l; }
+
+    /// <summary>
+    /// Wrapping labels get the width that is left in their row; a status row without text is hidden (no gaps); the
+    /// window grows when the settings no longer fit (until the player sizes it by hand).
+    /// </summary>
+    void FitLabels()
+    {
+        int width = _scroll.ClientSize.Width - _top.Padding.Horizontal - 8;
+        if (width <= 0) return;
+        _top.SuspendLayout();
+        foreach (var l in _wrapping)
+        {
+            if (l.Parent is not FlowLayoutPanel row || row == _top) { l.MaximumSize = new Size(width - l.Margin.Horizontal, 0); continue; }
+            bool wanted = l == _hostState ? _join.Checked : _host.Checked;
+            row.Visible = wanted && l.Text.Length > 0; // its buttons only show with a status text
+            int used = 0;
+            foreach (Control c in row.Controls)
+                if (c != l && c.Visible) used += c.Width + c.Margin.Horizontal;
+            l.MaximumSize = new Size(Math.Max(160, width - used - l.Margin.Horizontal), 0);
+        }
+        _top.ResumeLayout();
+        if (_fitted && !_userSized && WindowState == FormWindowState.Normal) BeginInvoke(new Action(GrowToFit));
+    }
+
+    void GrowToFit()
+    {
+        int need = _top.PreferredSize.Height - _scroll.ClientSize.Height;
+        if (need <= 0) return;
+        var area = Screen.FromControl(this).WorkingArea;
+        Height = Math.Min(Height + need, area.Height);
+        Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+    }
+
+    /// <summary>The saved size; the first time the window grows to show everything (within the screen).</summary>
+    void FitWindow()
+    {
+        var area = Screen.FromControl(this).WorkingArea;
+        _split.Panel1MinSize = 120;
+        _split.Panel2MinSize = 80;
+        if (_saved.WindowWidth > 0 && _saved.WindowHeight > 0)
+            Size = new Size(Math.Min(_saved.WindowWidth, area.Width), Math.Min(_saved.WindowHeight, area.Height));
+        FitLabels();
+        int log = _saved.LogHeight > 0 ? _saved.LogHeight : 150;
+        Location = new Point(Math.Max(area.Left, Math.Min(Left, area.Right - Width)), Math.Max(area.Top, Math.Min(Top, area.Bottom - Height)));
+        int distance = _split.Height - log - _split.SplitterWidth;
+        _split.SplitterDistance = Math.Max(_split.Panel1MinSize, Math.Min(_split.Height - _split.Panel2MinSize - _split.SplitterWidth, distance));
+        _fitted = true;
+        if (!_userSized) GrowToFit();
     }
 
     void StartGame(bool launch)
@@ -330,11 +398,13 @@ public sealed class NetPlayForm : Form
         _share.Enabled = _host.Checked;
         _steam.Enabled = _host.Checked && _game?.Store != "GOG";
         _upnp.Visible = _portState.Visible = _fwState.Visible = _host.Checked;
+        if (_upnp.Parent is FlowLayoutPanel upnpRow) upnpRow.Visible = _host.Checked; // no empty row while joining
         if (!_host.Checked) _fwFix.Visible = _copyAddress.Visible = false;
         else if (Visible) CheckConnection();
         _getSave.Enabled = _join.Checked;
         if (!_join.Checked) _hostState.Text = "";
         _guestSlot.Enabled = _join.Checked && _getSave.Checked;
+        FitLabels(); // status rows of the other mode go away
     }
 
     sealed record ShareItem(int Slot, string Text)
@@ -347,6 +417,9 @@ public sealed class NetPlayForm : Form
         Name = _name.Text, Host = _host.Checked, Port = (int)_port.Value, Address = _address.Text.Trim(),
         ShareSlot = (_share.SelectedItem as ShareItem)?.Slot ?? -1, GetSave = _getSave.Checked, GuestSlot = (int)_guestSlot.Value - 1,
         Steam = _steam.Checked, Upnp = _upnp.Checked,
+        WindowWidth = WindowState == FormWindowState.Normal ? Width : RestoreBounds.Width,
+        WindowHeight = WindowState == FormWindowState.Normal ? Height : RestoreBounds.Height,
+        LogHeight = _split.Height - _split.SplitterDistance - _split.SplitterWidth,
     };
 
     GameInstall RequireGame() => _game ?? throw new InvalidOperationException("No game folder set in the loader.");

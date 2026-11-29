@@ -44,6 +44,8 @@ public static class NetSession
         public bool Upnp = true;
         /// <summary>Host: listen only on this address ("127.0.0.1": tests on one PC, no firewall question); not kept.</summary>
         public string Bind = "";
+        /// <summary>Network game window: size and log height (0 = fit the window to its content).</summary>
+        public int WindowWidth, WindowHeight, LogHeight;
     }
 
     public static Profile Load()
@@ -66,6 +68,7 @@ public static class NetSession
                 case "guestslot": if (int.TryParse(v, out int gs) && gs >= 0) p.GuestSlot = gs; break;
                 case "steam": p.Steam = v != "0"; break;
                 case "upnp": p.Upnp = v != "0"; break;
+                case "window": if (v.Split('x') is [var w, var h, var l] && int.TryParse(w, out p.WindowWidth) && int.TryParse(h, out p.WindowHeight)) int.TryParse(l, out p.LogHeight); break;
             }
         }
         return p;
@@ -75,7 +78,8 @@ public static class NetSession
     {
         Directory.CreateDirectory(NetTest.Dir);
         File.WriteAllLines(ProfileFile, [$"name={p.Name}", $"mode={(p.Host ? "host" : "join")}", $"port={p.Port}", $"address={p.Address}",
-            $"share={p.ShareSlot}", $"getsave={(p.GetSave ? 1 : 0)}", $"guestslot={p.GuestSlot}", $"steam={(p.Steam ? 1 : 0)}", $"upnp={(p.Upnp ? 1 : 0)}"]);
+            $"share={p.ShareSlot}", $"getsave={(p.GetSave ? 1 : 0)}", $"guestslot={p.GuestSlot}", $"steam={(p.Steam ? 1 : 0)}", $"upnp={(p.Upnp ? 1 : 0)}",
+            $"window={p.WindowWidth}x{p.WindowHeight}x{p.LogHeight}"]);
     }
 
     /// <summary>A nickname the dll and the game's text can carry: printable, no spaces at the ends, at most 20 characters.</summary>
