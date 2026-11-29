@@ -125,6 +125,11 @@ static int combatScene = -1;
 static ULONGLONG battleTick;
 static wchar_t combatPath[MAX_PATH];
 #define COMBAT_WAIT 180
+/* Guest: a scene of this game alone (the world map, its own bar / submarine / shop, a mission it started itself): the
+ * netplay hooks stand aside there. Before, the host's battle went on in them — the world held at the host's step (up
+ * to 20 s: "in the submarine everything freezes, the second time it works"), the guest's own moves went to the host
+ * (2026-11-29, laptop test 11). */
+static int soloScene;
 #define HELD() (hosting && !guestIn && !guestAway && combatScene != 0)
 static int joinedMid;      /* guest: its save is from inside the host's mission (session "from"): no scene line comes */
 static int readySentFor;   /* guest: the connect (NetTcpReconnects() + 1) "ready" was sent on */
@@ -163,7 +168,7 @@ static ULONGLONG joinStartedAt;   /* guest: a (re)join began (to the menu); clea
 static long long sceneLogAt;   /* this game's log size when the current scene was made */
 static int scriptLen, scriptPos;   /* the replay script (below) */
 static int live;
-static char hostName[64];
+static char hostName[64], guestName[64];
 #ifndef SWH2COOP_SRC
 #define SWH2COOP_SRC "unknown"
 #endif
@@ -176,10 +181,56 @@ static char hostName[64];
  * mission) belong to no one. A player can select only their own (CanSelect hook, also skips the others when cycling
  * with Tab); the guest sends only commands for its own and the host refuses the guest's commands for its own. */
 static wchar_t crewPath[MAX_PATH];
-static int crewIds[64], crewLen;
+static int crewIds[64];
 static char crewPersona[64][48];   /* persona of each (the portrait slots know only that) */
 static void RepaintSlots(void);
 static int me;   /* 1 host, 2 guest, 0 = no network game */
+/* A mission with one crewmate (2026-11-29, laptop test 11: "the host always plays those"): the host's player picks who
+ * plays it (the mission Lua asks, coop.lua C.netSolo -> swh2_net_swap.txt); "swap 1" in the host's log turns the deal
+ * round in both games (1st crewmate = guest, 2nd = host...). One battle long; sent again to a guest that (re)joins. */
+static int ownerSwap;
+#define SLOT_OWNER(i) ((((i) % 2 == 0) != (ownerSwap != 0)) ? 1 : 2)
+static wchar_t swapPath[MAX_PATH];   /* swh2_net_swap.txt "<mission script> <0|1>" (the guest's dll writes "* <0|1>") */
+static char combatScript[128];       /* this battle's mission script (the combat file's 1st line) */
+static int crewLen;
+static void SwapSet(int v, const char *why)
+{
+    if (v == ownerSwap) return;
+    ownerSwap = v;
+    crewLen = -1;   /* the owners are logged and the portraits painted again (ReadCrew) */
+    NetLog("# one-crewmate mission: %s (%s)", v ? "the guest plays it" : "the host plays it", why);
+    if (me == 2 && swapPath[0]) { FILE *f = _wfopen(swapPath, L"w"); if (f) { fprintf(f, "* %d\n", v); fclose(f); } }
+}
+static int crewCommands;   /* host: crew commands in this scene (F7 only before the first) */
+static int soloTold = -1;  /* host: the scene the "one crewmate: F7" note was shown in */
+/* Host: the swap kept in the file for this mission (a resumed one keeps its player's pick). */
+static void SwapRead(void)
+{
+    if (me != 1 || !swapPath[0] || !combatScript[0]) return;
+    FILE *f = _wfopen(swapPath, L"r");
+    if (!f) return;
+    char script[128] = "";
+    int v = 0;
+    int ok = fscanf(f, "%127s %d", script, &v) == 2;
+    fclose(f);
+    if (!ok || strcmp(script, combatScript) != 0 || (v != 0 && v != 1) || v == ownerSwap) return;
+    SwapSet(v, "the host's choice for this mission");
+    if (hosting) NetLog("swap %d", v);
+}
+
+/* F7, host, a mission with one crewmate, before it acted: that crewmate goes to the guest (F7 again: back). */
+static void Notify(const char *name, int actor);
+void NetSoloKey(void)
+{
+    if (me != 1 || combatScene != 1 || crewLen != 1 || !combatScript[0]) return;
+    if (crewCommands > 0) { NetLog("# one-crewmate mission: F7 after the crewmate acted: not handed over"); return; }
+    int v = !ownerSwap;
+    SwapSet(v, "F7");
+    if (hosting) NetLog("swap %d", v);
+    FILE *f = _wfopen(swapPath, L"w");
+    if (f) { fprintf(f, "%s %d\n", combatScript, v); fclose(f); }
+    Notify(v ? "solo_guest" : "solo_host", 0);
+}
 
 static void ReadCrew(void)
 {
@@ -199,10 +250,16 @@ static void ReadCrew(void)
     if (n != crewLen)
     {
         crewLen = n;
+        if (me == 1 && n == 1 && combatScene == 1 && soloTold != scenesMade && guestName[0])
+        {
+            soloTold = scenesMade;
+            NetLog("# one-crewmate mission: the host plays it, F7 hands it to the guest (before it acts)");
+            Notify("solo_pick", 0);
+        }
         RepaintSlots();
         char list[400] = "";
         for (int i = 0; i < n && strlen(list) < sizeof list - 16; i++)
-            sprintf(list + strlen(list), " %d=%s", crewIds[i], i % 2 == 0 ? "host" : "guest");
+            sprintf(list + strlen(list), " %d=%s", crewIds[i], SLOT_OWNER(i) == 1 ? "host" : "guest");
         NetLog("# owners:%s", list);
     }
 }
@@ -356,9 +413,9 @@ static void WriteStatus(void *sim)
         void *a = FindActor(sim, crewIds[i]);
         if (a && HasPoints(a))
         {
-            left[i % 2 == 0 ? 1 : 2]++;
-            if ((i % 2 == 0 ? 1 : 2) != me && (follow < 0 || crewIds[i] == otherActive)) follow = crewIds[i];
-            if ((i % 2 == 0 ? 1 : 2) == me && own < 0) own = crewIds[i];
+            left[SLOT_OWNER(i)]++;
+            if (SLOT_OWNER(i) != me && (follow < 0 || crewIds[i] == otherActive)) follow = crewIds[i];
+            if (SLOT_OWNER(i) == me && own < 0) own = crewIds[i];
         }
     }
     static int reconnectsSeen;
@@ -383,7 +440,7 @@ static void WriteStatus(void *sim)
 static int OwnerOf(int id)
 {
     for (int i = 0; i < crewLen; i++)
-        if (crewIds[i] == id) return i % 2 == 0 ? 1 : 2;
+        if (crewIds[i] == id) return SLOT_OWNER(i);
     return 0;
 }
 
@@ -425,7 +482,7 @@ static struct { void *slot; char persona[48]; } slots[MAX_SLOTS];
 static int OwnerOfPersona(const char *persona)
 {
     for (int i = 0; i < crewLen; i++)
-        if (persona[0] && strcmp(crewPersona[i], persona) == 0) return i % 2 == 0 ? 1 : 2;
+        if (persona[0] && strcmp(crewPersona[i], persona) == 0) return SLOT_OWNER(i);
     return 0;
 }
 
@@ -490,9 +547,11 @@ static CanSelect_t realCanSelect;
 #define RVA_CanSelect 0x45ac50
 
 static void *lastPts;   /* PlayerTurnSimulator, for the selected crewmate (the move target) */
+static int EvacInstead(const char *who);
 static unsigned char HookCanSelect(void *pts, int id)
 {
     lastPts = pts;
+    if (soloScene) return realCanSelect(pts, id);
     if (me && id && !Mine(id)) return 0;
     if (HELD()) return 0;
     return realCanSelect(pts, id);
@@ -521,12 +580,24 @@ typedef void *(*CameraTarget_t)(void *camera, int kind, int id, void *a4, unsign
 static CameraTarget_t realCameraTarget;
 #define RVA_CameraTarget 0x575bc0
 
+/* And while a crewmate of the other player acts (its command was given here: the network's), nothing but this player's
+ * own crewmates: its shots and swings pointed the camera at the target / the bullet (2026-11-29, laptop test 11: "the
+ * camera still moves when the host attacks"). Set by HookRequestAction, cleared once the world is quiet. */
+static int otherActing;
+static unsigned otherActingAt;
+static unsigned pathDirtyAt;   /* a door / switch command of the network ran (PathRefresh) */
 static void *HookCameraTarget(void *camera, int kind, int id, void *a4, unsigned char a5, int camMode, float time)
 {
     if (me && OwnerOf(id) && !Mine(id))
     {
         static int told;
         if (!told) { told = 1; NetLog("# camera: the other player's crewmate %d not followed (first time)", id); }
+        return NULL;
+    }
+    if (me && otherActing && !Mine(id))
+    {
+        static int told;
+        if (!told) { told = 1; NetLog("# camera: an action of the other player's crewmate %d: the camera stays (first time, target %d)", otherActing, id); }
         return NULL;
     }
     return realCameraTarget(camera, kind, id, a4, a5, camMode, time);
@@ -536,12 +607,44 @@ static void *HookCameraTarget(void *camera, int kind, int id, void *a4, unsigned
  * "ui_tactics_skip_actions" — moves and shots jump to their end). Skipped actions end at once in one game only: in a
  * network game modes 2..4 become 0 (no button); a cutscene is each player's own and stays skippable. */
 typedef void (*SkipMode_t)(void *ui);
+static void *skipUi;
 static SkipMode_t realSkipMode;
 #define RVA_SkipMode 0x1cfc20
+
+/* Guest, the host's AI command: the camera to that actor the way the host's AI does it (order executor 0x43c218:
+ * 0x575bc0(camera = 0x134440([pts + 8]), 2, id, &0, 0, 0, -1.0f)) — a camera target, no camera sequence. The Lua pan
+ * used before (CameraPanToEntity) is a sequence: the HUD went away for every enemy action on the guest while the host
+ * kept it (2026-11-29, laptop test 11: "the host sees the interface during the enemy turn, the guest doesn't"). The pan
+ * stays the fallback. */
+#define RVA_CameraOf 0x134440
+typedef void *(*CameraOf_t)(void *ctx);
+static void FocusOn(int id);
+static void CameraToActor(int id)
+{
+    DWORD cam = ExeRva(RVA_CameraOf);
+    static int told;
+    if (realCameraTarget && cam && lastPts)
+    {
+        __try
+        {
+            void *camera = ((CameraOf_t)(base + cam))(*(void **)((char *)lastPts + 8));
+            unsigned char none[16] = { 0 };
+            if (camera)
+            {
+                realCameraTarget(camera, 2, id, none, 0, 0, -1.0f);
+                if (!told) { told = 1; NetLog("# camera: the host's AI actions followed with the game's camera target (first: %d)", id); }
+                return;
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { if (!told) { told = 1; NetLog("# ERROR: camera target for the host's AI faulted: the Lua pan instead"); } }
+    }
+    FocusOn(id);
+}
 
 static void HookSkipMode(void *ui)
 {
     realSkipMode(ui);
+    skipUi = ui;
     __try { int *m = (int *)((char *)ui + 0x28); if (me && *m >= 2) *m = 0; }
     __except (EXCEPTION_EXECUTE_HANDLER) { }
 }
@@ -561,6 +664,12 @@ static SkipUpdate_t realSkipUpdate;
 #define RVA_SeqSystem 0xd4090
 #define SKIP_WINDOW_MS 10000
 static ULONGLONG skipWantedUntil;   /* the other player skipped: skip ours until then */
+/* Guest: the host's "skipcut" goes with the replay (2026-11-29, laptop test 11: "the cutscene sync didn't work" — the
+ * guest's dialogue came more than the 10 s after the host's skip, a rejoin's catch-up even later): it skips the
+ * cutscene running here once the replay has played up to that line (dialogues hold the replay, so it is that one). */
+static int skipPending, skipPendingAt;
+static ULONGLONG skipReachedAt;
+/* skipUi (the tactics HUD the skip button belongs to, HookSkipMode: this scene's) is declared with the skip mode hook. */
 
 static unsigned char *SkipState(void *ui)
 {
@@ -591,21 +700,45 @@ static int SkippableNow(unsigned char *st)
     return 0;
 }
 
+/* The other player's skip, here: 1 = the byte was set now. */
+static int SkipApply(unsigned char *st)
+{
+    int before = 0;
+    __try { before = st ? st[0x18] : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (!st || before) return 0;
+    ULONGLONG now = GetTickCount64();
+    int want = 0;
+    if (skipWantedUntil) { if (now > skipWantedUntil) skipWantedUntil = 0; else want = 1; }
+    if (skipPending && scriptPos >= skipPendingAt)
+    {
+        if (!skipReachedAt) skipReachedAt = now;
+        if (now - skipReachedAt > 15000) { skipPending = 0; skipReachedAt = 0; NetLog("# the host's cutscene skip: no skippable cutscene here within 15 s, dropped"); }
+        else want = 1;
+    }
+    if (!want || !SkippableNow(st)) return 0;
+    skipWantedUntil = 0;
+    skipPending = 0;
+    skipReachedAt = 0;
+    __try { st[0x18] = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    NetLog("# cutscene skipped: the other player skipped it");
+    return 1;
+}
+
+/* Every frame of the game (HookGameUpdate): the skip button's own update runs only while it is shown. */
+static void SkipWatch(void)
+{
+    if (!me || !skipUi || (!skipWantedUntil && !skipPending)) return;
+    unsigned char *st = SkipState(skipUi);
+    if (st) SkipApply(st);
+}
+
 static void HookSkipUpdate(void *ui, void *dt)
 {
+    skipUi = ui;
     unsigned char *st = me ? SkipState(ui) : NULL;
     int before = 0;
     __try { before = st ? st[0x18] : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { st = NULL; }
-    if (st && !before && skipWantedUntil)
-    {
-        if (GetTickCount64() > skipWantedUntil) skipWantedUntil = 0;
-        else if (SkippableNow(st))
-        {
-            skipWantedUntil = 0;
-            __try { st[0x18] = 1; before = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { }
-            NetLog("# cutscene skipped: the other player skipped it");
-        }
-    }
+    if (st && !before && SkipApply(st)) before = 1;
     realSkipUpdate(ui, dt);
     int after = 0;
     __try { after = st ? st[0x18] : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -1238,11 +1371,22 @@ static void AnimAim(void *sim, int id, int on)
     if (anim) ((AnimInput_t)atAnimInput)(NULL, anim, &v, (unsigned char)on);
 }
 
-typedef struct { int id, index, show, valid, active, drawn, traced, redo; float a, b, drawnA, da, db; } RemoteAim;   /* da/db: shown */
+typedef struct { int id, index, show, valid, active, drawn, traced, redo, face, traceBad; float a, b, drawnA, da, db; } RemoteAim;   /* da/db: shown */
 static RemoteAim aims[8];
 /* A part of the remote aim that faulted is off for the rest of the game, the others go on (2026-11-28, laptop: the
  * first try faulted somewhere and took the whole aim down, the host's own aim was then not sent either). */
-static int aimAnimOff, aimTraceOff;
+static int aimAnimOff, aimTraceOff, aimTraceFaults;
+
+/* Facing (2026-11-29, laptop test 11: "turning isn't synced, so the aim shows wrong"): the angles are the actor's own,
+ * its facing — the direction GetEntityDirection reads, (x, y) at + 0x18 of its body component (store 0xd2580) — flips
+ * when its player aims to the other side, and that flip stayed in the aiming game. Sent as d=1 / -1, set on the
+ * shown actor before the angles. */
+static float *FacingOf(void *sim, int id)
+{
+    if (!atBodyStore || !atComponent) return NULL;
+    char *body = (char *)ComponentOf(sim, atBodyStore, id);
+    return body ? (float *)(body + 0x18) : NULL;
+}
 
 /* "ao=<n> i=... a=... b=... s=... v=..." / "ao=<n> off" from the other player. */
 static void AimFromLine(const char *p)
@@ -1260,6 +1404,9 @@ static void AimFromLine(const char *p)
     if (!r) return;
     if (off) { r->active = 0; return; }
     if (r->drawn && index != r->index) r->redo = 1;   /* another action (weapon): a new sight line */
+    if (!r->active) r->traceBad = 0;   /* a new aim: its sight line is tried again */
+    const char *d = strstr(p, " d=");
+    r->face = d ? atoi(d + 3) : 0;
     r->index = index; r->a = a; r->b = b; r->show = show; r->valid = valid; r->active = 1;
 }
 
@@ -1342,9 +1489,15 @@ static void AimDraw(void *sim)
             if (fabsf(r->a - r->da) < 0.0005f) r->da = r->a;
             if (fabsf(r->b - r->db) < 0.0005f) r->db = r->b;
         }
-        if (r->drawn && r->da == r->drawnA) continue;
         char *ac = (char *)actor;
         int stage = 0;
+        __try
+        {
+            float *dir = r->face ? FacingOf(sim, r->id) : NULL;
+            if (dir && dir[0] != 0 && (dir[0] < 0) != (r->face < 0)) { dir[0] = -dir[0]; r->drawnA = r->da + 1.0f; }   /* turned: drawn again */
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { r->face = 0; }
+        if (r->drawn && r->da == r->drawnA) continue;
         __try
         {
             *(float *)(ac + 0xe0) = r->da;
@@ -1360,7 +1513,7 @@ static void AimDraw(void *sim)
         }
         r->drawn = 1;
         r->drawnA = r->da;
-        if (!r->show || aimTraceOff) continue;
+        if (!r->show || aimTraceOff || r->traceBad) continue;
         stage = 0;
         __try
         {
@@ -1386,9 +1539,13 @@ static void AimDraw(void *sim)
         __except (FaultWhere(GetExceptionInformation()))
         {
             static const char *what[] = { "body/action lookup", "weapon lookup", "making the trace", "pointing the trace" };
-            aimTraceOff = 1;
-            NetLog("# ERROR: the other player's sight line (%d) faulted in %s (code %08lx at %06lx, address %llx): sight lines off, the raised weapon stays",
-                   r->id, what[stage], faultCode, faultRva, (unsigned long long)faultAddr);
+            /* Off for this aim only (laptop test 11: one fault took the sight lines away for the rest of the game,
+             * "sometimes the aim line isn't shown though the weapon turns"); off for good after many. */
+            r->traceBad = 1;
+            if (++aimTraceFaults >= 12) aimTraceOff = 1;
+            NetLog("# ERROR: the other player's sight line (%d) faulted in %s (code %08lx at %06lx, address %llx): %s",
+                   r->id, what[stage], faultCode, faultRva, (unsigned long long)faultAddr,
+                   aimTraceOff ? "sight lines off (12 faults), the raised weapon stays" : "no sight line for this aim, the next one tries again");
         }
     }
 }
@@ -1415,9 +1572,9 @@ static void HookAimUpdate(void *ui, float *dt, void *state)
     realAimUpdate(ui, dt, state);
     aimUi = ui;
     if (!me || !mainSim) return;   /* the own aim is sent even when showing the other's failed */
-    static int lastIndex, lastShow, lastValid;
+    static int lastIndex, lastShow, lastValid, lastFace;
     static float lastA;
-    int id, index, show, valid;
+    int id, index, show, valid, face = 0;
     float a, b;
     __try
     {
@@ -1429,6 +1586,8 @@ static void HookAimUpdate(void *ui, float *dt, void *state)
         if (!actor) return;
         a = *(float *)((char *)actor + 0xe0);
         b = *(float *)((char *)actor + 0xe4);
+        float *dir = FacingOf(mainSim, id);
+        face = dir && dir[0] != 0 ? (dir[0] < 0 ? -1 : 1) : 0;
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     int ao = OrdinalOf(id);
@@ -1442,14 +1601,14 @@ static void HookAimUpdate(void *ui, float *dt, void *state)
         aimSentOrd = -1;
     }
     aimSeenAt = now;
-    int changed = aimSentOrd < 0 || index != lastIndex || show != lastShow || valid != lastValid || fabsf(a - lastA) > 0.002f;
+    int changed = aimSentOrd < 0 || index != lastIndex || show != lastShow || valid != lastValid || face != lastFace || fabsf(a - lastA) > 0.002f;
     if (!changed || now - aimSentAt < AIM_SEND_MS) return;
     char text[128];
-    sprintf(text, "ao=%d i=%d a=%.5f b=%.5f s=%d v=%d", ao, index, a, b, show, valid);
+    sprintf(text, "ao=%d i=%d a=%.5f b=%.5f s=%d v=%d d=%d", ao, index, a, b, show, valid, face);
     AimSend(text);
     aimSentOrd = ao;
     aimSentAt = now;
-    lastIndex = index; lastShow = show; lastValid = valid; lastA = a;
+    lastIndex = index; lastShow = show; lastValid = valid; lastA = a; lastFace = face;
 }
 
 /* Tests (autopilot "aim <ordinal> <seconds>", host): aim lines for that crewmate as if its player aimed — the autopilot
@@ -1515,6 +1674,7 @@ static EndActor_t realEndActor;
 
 static void HookEndActor(void *sim, void *actor)
 {
+    if (soloScene) { realEndActor(sim, actor); return; }
     int origin = replaying && depth == 0 ? ORIGIN_REPLAY : Origin();
     int skip = me && origin == ORIGIN_AI && AI_TURN(sim) && OwnerOf(ActorId(actor)) && !Mine(ActorId(actor));   /* aicrew: the other game's */
     if (mode != NET_OFF && depth == 0 && !inFactionDone && !skip && (origin == ORIGIN_AI || origin == ORIGIN_REPLAY))
@@ -1689,6 +1849,7 @@ static int SendCommand(int ao, int index, int type, const unsigned char *data, i
 
 static void HookPtsWait(void *pts)
 {
+    if (soloScene) { realPtsWait(pts); return; }
     void *actor = NULL;
     int index = -1;
     DWORD selected = ExeRva(RVA_PtsSelected);
@@ -1846,6 +2007,7 @@ static void MoveDropFor(int id)
 
 static void HookRequestAction(void *sim, void *actor, int index, const void *target, unsigned char flag)
 {
+    if (soloScene) { realRequestAction(sim, actor, index, target, flag); return; }
     int origin = replaying && depth == 0 ? ORIGIN_REPLAY : Origin(), mainPreview = 0;
     if (origin == ORIGIN_PREVIEW && sim && sim == mainSim)
     {
@@ -1915,8 +2077,12 @@ static void HookRequestAction(void *sim, void *actor, int index, const void *tar
     if (hosting && depth == 0 && sim == mainSim && (origin == ORIGIN_PLAYER || (origin == ORIGIN_REPLAY && replayAs < 0) || replayAs == ORIGIN_PLAYER))
     {
         crewActedFor = endsLogged;
+        crewCommands++;
         if (!bySuffix[0] && len >= 0) NoteDestination(id, MoveDestination(type, data, len));
     }
+    if (me && depth == 0 && sim == mainSim && OwnerOf(id) && !Mine(id)) { otherActing = id; otherActingAt = frame; }
+    if (me && depth == 0 && sim == mainSim && (origin == ORIGIN_REPLAY || replaying) && (strstr(name, "door") || strstr(name, "switch")))
+        pathDirtyAt = frame;   /* PathRefresh once it is over */
     depth++;
     realRequestAction(sim, actor, index, target, flag);
     depth--;
@@ -1924,6 +2090,7 @@ static void HookRequestAction(void *sim, void *actor, int index, const void *tar
 
 static ULONG_PTR HookFactionDone(void *turn)
 {
+    if (soloScene) return realFactionDone(turn);
     int origin = replaying ? ORIGIN_REPLAY : Origin();
     if (HELD() && origin == ORIGIN_PLAYER)
     {
@@ -2053,15 +2220,17 @@ static long long scriptOffset;  /* bytes of the replay file already read */
 static ULONGLONG rejoinAskedAt;   /* guest: when this game last went to the menu to rejoin (0 = it is back) */
 static void Rejoin(const char *why)
 {
-    static ULONGLONG last;
+    static ULONGLONG times[3];   /* the last rejoins */
     ULONGLONG now = GetTickCount64();
     if (gaveUp) return;
-    if (last && now - last < 180000)
+    /* A rejoin loop (2026-11-29, laptop test 10: rejoin after rejoin, then left in the main menu) stops after the 4th
+     * desync within 5 minutes: this game stops following, the host plays the crew. Before, the 2nd within 3 minutes
+     * gave up — the user: "it said desync and left me there; it should rejoin by itself" (laptop test 11; that one came
+     * from the old slot save loaded by hand: the menu now waits for the dll's Continue, HookMenuUpdate). */
+    if (times[2] && now - times[2] < 300000)
     {
-        /* Out of step again within 3 minutes of a rejoin: another one would go the same way (2026-11-29, laptop test
-         * 10: rejoin after rejoin, then left in the main menu). This game stops following, the host plays the crew. */
         gaveUp = 1;
-        NetLog("# ERROR: %s, again within 3 minutes of a rejoin: this game stops following the host (%s plays the whole crew)", why, hostName[0] ? hostName : "the host");
+        NetLog("# ERROR: %s, the 4th time within 5 minutes: this game stops following the host (%s plays the whole crew)", why, hostName[0] ? hostName : "the host");
         NetTcpSend("gaveup");
         Notify("desync_stop", 0);
         return;
@@ -2074,7 +2243,7 @@ static void Rejoin(const char *why)
         Notify("desync_stop", 0);
         return;
     }
-    last = now;
+    times[2] = times[1]; times[1] = times[0]; times[0] = now;
     rejoinAskedAt = now;
     joinStartedAt = now;
     NetLog("# DIFF: %s: rejoining the host's battle from a new save of it", why);
@@ -2131,6 +2300,9 @@ static const char *const nameKeys[] = {
     "coop_net_host_loading", "coop_net_guest_catchup", "coop_net_guest_desync",
     "tutorial_coop_net_guest_desync", "tutorial_coop_net_guest_desync_page1", "tutorial_coop_net_guest_quiet", "tutorial_coop_net_guest_quiet_page1",
     "tutorial_coop_net_desync_stop", "tutorial_coop_net_desync_stop_page1",
+    "tutorial_coop_net_evac_host", "tutorial_coop_net_evac_host_page1", "tutorial_coop_net_guest_solo", "tutorial_coop_net_guest_solo_page1",
+    "tutorial_coop_net_solo_pick", "tutorial_coop_net_solo_pick_page1", "tutorial_coop_net_solo_guest", "tutorial_coop_net_solo_guest_page1",
+    "tutorial_coop_net_solo_host", "tutorial_coop_net_solo_host_page1", "tutorial_coop_net_solo_you", "tutorial_coop_net_solo_you_page1",
 };
 
 /* The value std::string of a text key in the game's table (NULL: no table yet / no such key). */
@@ -2179,6 +2351,7 @@ static int SetText(char *s, const char *text)
     __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
+static void Fill(char *out, size_t max, const char *tpl, const char *n1, const char *n2, const char *n3);
 static void ApplyNames(void)
 {
     char *d1 = TextValue("coop_net_default_1"), *d2 = TextValue("coop_net_default_2");
@@ -2209,6 +2382,18 @@ static void ApplyNames(void)
             else out[o++] = *t;
         }
         out[o] = 0;
+        done += SetText(val, out);
+    }
+    /* Guest only: game texts of its world map get a co-op note (templates coop_gtpl_K, CoopMod; "{}" stays for the
+     * game's own number) — "Day 5 · nerdError picks the missions" (the user, laptop test 11: "show the guest between
+     * the missions that the host hasn't started one yet"; it can't start one itself, SoloTick). */
+    static const char *const guestKeys[] = { "ui_worldmap_gameday", "ui_worldmap_start_encounter" };
+    for (int i = 0; me == 2 && i < (int)(sizeof guestKeys / sizeof *guestKeys); i++)
+    {
+        sprintf(tplKey, "coop_gtpl_%s", guestKeys[i]);
+        char *tpl = TextValue(tplKey), *val = TextValue(guestKeys[i]);
+        if (!tpl || !val) continue;
+        Fill(out, sizeof out, StrText(tpl), n1, n2, "");
         done += SetText(val, out);
     }
     namesDirty = 0;
@@ -2470,6 +2655,7 @@ static void HostPlay(void *sim, const char *line)
     {
         void *turn = FactionDoneObject(sim);
         if (n != endsLogged || !turn) { NetLog("# guest's turn end for turn %d ignored (this is turn %d)", n, endsLogged); return; }
+        if (EvacInstead("the guest's turn end")) return;   /* at an evacuation point the host's player decides */
         replaying = 1;
         replayAs = ORIGIN_PLAYER;
         bySuffix = " by=guest";
@@ -2492,10 +2678,13 @@ static void HostPlay(void *sim, const char *line)
     }
     if (strcmp(line, "joined") == 0 || strcmp(line, "rejoin") == 0)
     {
+        if (ownerSwap && combatScene == 1) NetLog("swap %d", ownerSwap);   /* a one-crewmate mission the guest plays */
         /* A guest connected (nettcp.c). For one that joins inside the mission (it gets the log from there): the host's
          * name and, in a battle, its actor ordinals (the guest numbers the actors of its loaded save the same way). */
         if (hostName[0]) NetLog("name host %s", hostName);
-        if (ordLen > 0 && GetTickCount64() - worldTick < 2000)
+        /* In a battle even when its world stands (a dialogue: the guest that rejoined then got no table, numbered the
+         * actors itself, its corrections "killed" enemies and it gave up — 2026-11-29, laptop test 11). */
+        if (ordLen > 0 && (GetTickCount64() - worldTick < 2000 || combatScene == 1))
         {
             static char ords[MAX_ACTORS * 8 + 16];
             int k = sprintf(ords, "ords");
@@ -2599,6 +2788,7 @@ static void Pump(void *sim)
                 /* The host loaded a checkpoint: its battle starts over from its last save; this guest follows from the
                  * save the host writes once it runs again (not an older one). */
                 needFrom = sceneCheckpoint[scenePos];
+                rejoinAskedAt = joinStartedAt = GetTickCount64();   /* the menu waits for the dll's Continue */
                 NetLog("# the host loaded a checkpoint: to the main menu, joining from its next save (host log byte >= %lld)", needFrom);
                 NetQuitToMenu();
             }
@@ -2721,7 +2911,7 @@ static void Pump(void *sim)
         /* The host's AI: the camera goes there (the guest's enemy turn simulator, which moves the camera at the host,
          * doesn't run). The host's player's crewmate: the one the camera follows once this player's crew is done
          * (status line; 2026-11-28 the user found the jumps to every action of the other player jarring). */
-        if (actor && live && !e->byGuest && e->depth == 0 && e->origin == ORIGIN_AI) FocusOn(ActorId(actor));
+        if (actor && live && !e->byGuest && e->depth == 0 && e->origin == ORIGIN_AI) CameraToActor(ActorId(actor));
         if (actor && live && !e->byGuest && e->depth == 0 && e->origin == ORIGIN_PLAYER && !e->flag) otherActive = ActorId(actor);
         if (!actor) NetLog("# DIFF: replay %d: actor %d (ordinal %d) not found, skipped", scriptPos, e->actor, e->ao);
         else if (e->index == INDEX_DONE)
@@ -2823,7 +3013,7 @@ static void ApWatch(void *sim)
     if (scene != scenesMade) { scene = scenesMade; for (int i = 0; i < 64; i++) { sent[i] = -99; sentRc[i][0] = 0; } apPendLen = 0; }
     for (int i = 0; i < crewLen && i < 64; i++)
     {
-        if ((i % 2 == 0 ? 1 : 2) != me) continue;
+        if (SLOT_OWNER(i) != me) continue;
         void *a = FindActor(sim, crewIds[i]);
         int ap = -99, ao = OrdinalOf(crewIds[i]);
         if (!a || ao < 0) continue;
@@ -2848,6 +3038,80 @@ static void ApWatch(void *sim)
     apPendLen = k;
 }
 
+/* Evacuation (2026-11-29, laptop test 11: "the guest gets the end-the-mission yes/no window too"). The crew's turn over
+ * (PlayerTurnSimulator update 0x456580: [pts+0x34] = 0 and the turn manager's "over" 0x484c60) calls 0x45bee0(pts):
+ * crew at an evacuation point (0x3a2ba0(0x4166e0(pts)), 0x3a2c90 counts: some there, all of them) -> the window
+ * ui_tactics_evacnow (Yes = evacuate = victory, No = the turn ends), else FactionDone. Only the host decides: the
+ * guest's game shows nothing but a note (its Yes would win in one game, its No ended the turn ahead of the host's
+ * choice) and goes on with the host's "won" (FollowVictory) or turn end. The host's turn ends made by the network code
+ * (the guest's gend, TurnWatch) went past the window: they ask the game's own turn-over instead. */
+#define RVA_PlayerTurnOver 0x45bee0
+#define RVA_EvacSystem 0x4166e0
+#define RVA_EvacZones 0x3a2ba0
+#define RVA_EvacCount 0x3a2c90
+typedef void (*PlayerTurnOver_t)(void *pts);
+typedef void *(*EvacSystem_t)(void *pts);
+typedef unsigned char (*EvacZones_t)(void *sys);
+typedef void (*EvacCount_t)(void *sys, int *there, int *all);
+static PlayerTurnOver_t realPlayerTurnOver;
+static int evacAskedFor = -1;   /* host: the turn (endsLogged) the window came up in: its answer ends that turn */
+
+static int EvacReady(void *pts)
+{
+    DWORD sysRva = ExeRva(RVA_EvacSystem), zonesRva = ExeRva(RVA_EvacZones), countRva = ExeRva(RVA_EvacCount);
+    if (!pts || !sysRva || !zonesRva || !countRva) return 0;
+    __try
+    {
+        void *sys = ((EvacSystem_t)(base + sysRva))(pts);
+        if (!sys || !((EvacZones_t)(base + zonesRva))(sys)) return 0;
+        int there = 0, all = 0;
+        ((EvacCount_t)(base + countRva))(sys, &there, &all);
+        return there > 0 && all >= there;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+static void HookPlayerTurnOver(void *pts)
+{
+    lastPts = pts;
+    if (me == 2 && live && EvacReady(pts))
+    {
+        static int toldFor = -1;
+        if (toldFor != endsArrived)
+        {
+            toldFor = endsArrived;
+            NetLog("# evacuation: the host decides (no Evacuate Now? window in this game)");
+            Notify("evac_host", 0);
+        }
+        return;   /* asked again every frame until the host's win or turn end is played here */
+    }
+    if (me == 1 && EvacReady(pts))
+    {
+        evacAskedFor = endsLogged;
+        NetLog("# evacuation: Evacuate Now? window (the host's answer goes for both games)");
+    }
+    realPlayerTurnOver(pts);
+}
+
+/* Host: a turn end of the network code (gend, TurnWatch) at an evacuation point: the game's window instead.
+ * 1 = handled (the window is up or was asked for), 0 = end the turn as usual. */
+static int EvacInstead(const char *who)
+{
+    if (!realPlayerTurnOver || !lastPts || !EvacReady(lastPts)) return 0;
+    if (evacAskedFor == endsLogged) return 1;   /* already up: the host's answer ends the turn */
+    int ids[256], n = mainSim ? CurrentFactionActors(mainSim, ids, 256) : 0;
+    for (int i = 0; i < n; i++)
+    {
+        void *a = FindActor(mainSim, ids[i]);
+        if (a && HasPoints(a)) return 1;   /* the host still plays: the game asks itself when the turn is over */
+    }
+    NetLog("# evacuation: %s would end the turn: the game's Evacuate Now? window instead", who);
+    unsigned char *asked = (unsigned char *)lastPts + 0x34;
+    __try { *asked = 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    HookPlayerTurnOver(lastPts);
+    return 1;
+}
+
 static void TurnWatch(void *sim)
 {
     static int quiet, endedFor = -1;
@@ -2867,6 +3131,7 @@ static void TurnWatch(void *sim)
     }
     if (!crew || ++quiet < STUCK_FRAMES) return;
     quiet = 0;
+    if (EvacInstead("the host's turn watch")) return;   /* the window (once): its answer ends the turn */
     endedFor = endsLogged;
     void *turn = FactionDoneObject(sim);
     if (!turn) return;
@@ -2905,7 +3170,17 @@ static void WatchOther(void)
     }
     /* Host: connected, but no "ready" from the guest's battle for 30 s (its main menu after an error, a hang): its
      * crewmates are the host's — before, the host stood in front of a crewmate no one could move (laptop test 10). */
-    if (me == 1 && guestIn && !guestAway && combatScene == 1 && lastReadyAt && now - lastReadyAt > 30000 && NetTcpState() == NET_TCP_CONNECTED)
+    static int overFor = -1;   /* the scene whose battle is over (won): the guest's game is on its victory screen too */
+    if (me == 1 && guestIn && !guestAway && combatScene == 1 && lastReadyAt && now - lastReadyAt > 30000 && NetTcpState() == NET_TCP_CONNECTED
+        && overFor != scenesMade && NetLogHasFrom("\nwon\n", sceneLogAt))
+    {
+        /* Won: the reward screen of either game sends no "ready" (its battle world stands) — this said "the guest's game
+         * doesn't answer" over the host's rewards (2026-11-29, laptop test 11). */
+        overFor = scenesMade;
+        NetLog("# the battle is won: the guest's silence on its victory screen is no trouble");
+    }
+    if (me == 1 && guestIn && !guestAway && combatScene == 1 && lastReadyAt && now - lastReadyAt > 30000 && NetTcpState() == NET_TCP_CONNECTED
+        && overFor != scenesMade)
     {
         guestAway = 1;
         saveForGuest = 1;   /* the one it comes back from */
@@ -3210,6 +3485,50 @@ static void Diagnostics(ULONGLONG now, ULONGLONG gap)
     since = now;
 }
 
+/* Doors (2026-11-29, laptop test 11: "a door opened — by either player — and my crewmate still can't walk through it
+ * until someone moves; and clicking the door seemed to do nothing"). The tiles a selected crewmate can reach are the
+ * PlayerTurnSimulator's, made when it selects or acts itself; a door / switch command of the network goes straight to
+ * RequestAction, so they stayed as they were. Once such a command is over, the selected crewmate of this player (in
+ * move mode, no action picked: [pts + 0x30] < 0) gets the reset the game's own selection does: 0x458e20(pts, -1, 0).
+ * Not seen in a game yet: logged once. */
+#define RVA_PtsPickAction 0x458e20
+typedef void (*PtsPickAction_t)(void *pts, int index, unsigned char keep);
+static void PathRefresh(void *sim)
+{
+    if (!pathDirtyAt || frame - pathDirtyAt < 10 || Busy(sim) || CutsceneNow()) return;
+    pathDirtyAt = 0;
+    DWORD pick = ExeRva(RVA_PtsPickAction), selected = ExeRva(RVA_PtsSelected);
+    if (!lastPts || !pick || !selected) return;
+    static int told;
+    __try
+    {
+        void *actor = ((PtsSelected_t)(base + selected))(lastPts);
+        if (!actor || !Mine(ActorId(actor)) || *(int *)((char *)lastPts + 0x30) >= 0) return;
+        ((PtsPickAction_t)(base + pick))(lastPts, -1, 0);
+        if (!told) { told = 1; NetLog("# doors: the selected crewmate's reachable tiles made again after a door / switch of the network (first time)"); }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: doors: the reachable tiles could not be made again"); pathDirtyAt = 0; }
+}
+
+/* Guest, a scene of its own (soloScene): the HUD status and the connection watch only. A mission it started itself
+ * (Start Mission on its own world map) is left at once: the missions are the host's (the user, laptop test 11: "the
+ * guest must not be able to start missions"); its bar / submarine / shops are its own to walk around in. */
+static void SoloTick(void *sim)
+{
+    static int seen = -1, toldFor = -1;
+    static unsigned frames;
+    if (seen != scenesMade) { seen = scenesMade; frames = 0; }
+    frames++;
+    if (me && frame % 30 == 0) WriteStatus(sim);
+    if (me) WatchOther();
+    if (me != 2 || !live || toldFor == scenesMade || frames % 15) return;
+    if (GetFileAttributesW(combatPath) == INVALID_FILE_ATTRIBUTES) return;   /* the mission Lua's C.Enter: a combat mission */
+    toldFor = scenesMade;
+    NetLog("# a mission this game started by itself: only the host starts missions — to the main menu (the host's next battle joins by itself)");
+    Notify("guest_solo", 0);
+    quitAt = GetTickCount64() + 6000;
+}
+
 static ULONG_PTR HookSimUpdate(void *sim, void *arg)
 {
     {
@@ -3222,6 +3541,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
     {
         frame++;
         mainSim = sim;   /* the one tactics world (previews run on copies) */
+        if (soloScene) { SoloTick(sim); return realSimUpdate(sim, arg); }
         ScanActors(sim);
         static unsigned sceneFrames;
         static int sceneSeen = -1;
@@ -3237,6 +3557,8 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
                 if (!fgets(script, sizeof script, cf) || !fgets(src, sizeof src, cf)) src[0] = 0;
                 fclose(cf);
                 src[strcspn(src, "\r\n")] = 0;
+                script[strcspn(script, "\r\n")] = 0;
+                strncpy(combatScript, script, sizeof combatScript - 1);
                 combatScene = 1;
                 NetLog("# a combat mission");
                 if (strcmp(SWH2COOP_SRC, "unknown") != 0 && (strncmp(src, "src:", 4) != 0 || strcmp(src + 4, SWH2COOP_SRC) != 0))
@@ -3269,12 +3591,14 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
             readySentFor = NetTcpReconnects() + 1;
             readyAt = frame;
         }
-        if (me && frame % 30 == 0) { ReadCrew(); WriteStatus(sim); }
+        if (me && frame % 30 == 0) { SwapRead(); ReadCrew(); WriteStatus(sim); }
         if (me && namesDirty && frame % 10 == 0) ApplyNames();
         if (me) WatchOther();
         if (hosting) { HostPump(sim); TurnWatch(sim); }
         if (me && sim == mainSim) ApWatch(sim);
         Pump(sim);
+        if (otherActing && frame - otherActingAt > 10 && !Busy(sim)) otherActing = 0;   /* its action is over */
+        if (me && sim == mainSim) PathRefresh(sim);
         if (sim == mainSim) { AiGuestDone(sim); AiCrewReport(sim); }
         if (me && sim == mainSim) { AimWatch(); AimDraw(sim); MoveWatch(); MoveDraw(sim); SelectWatch(sim); }
         if (me == 2 && live) StuckWatch();
@@ -3388,7 +3712,7 @@ static long long StepCap(int stopped)
 
 static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
 {
-    if (mode == NET_OFF || !dt || Origin() == ORIGIN_PREVIEW) return realWorldUpdate(world, game, dt);
+    if (mode == NET_OFF || soloScene || !dt || Origin() == ORIGIN_PREVIEW) return realWorldUpdate(world, game, dt);
     float d = dt->dt;
     if (!(d > 0)) d = 0;
     if (d > 0.1f) d = 0.1f;
@@ -3421,6 +3745,10 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
     if (lag >= 0) { stats.lagSum += lag; stats.lagN++; if (lag > stats.lagMax) stats.lagMax = lag; }
     if (behind && lag >= 0 && lag < CATCH_UP_STEPS * 3) behind = 0;
     if (lag >= CATCH_UP_STEPS * 6) behind = 1;
+    /* This player's own command came back from the host: the steps up to it at full catch-up speed — it waited for the
+     * world here to reach the host's step at ~10 steps behind, part of the "I click, half a second later it walks"
+     * (2026-11-29, laptop test 11). The same steps are run, only sooner: the battle stays the same. */
+    if (live && guest && !stopped && cap >= 0 && scriptPos < scriptLen && script[scriptPos].byGuest && cap > (long long)worldSteps) behind = 1;
     if (behind) d *= CATCH_UP;
     else if (lag >= 0)
     {
@@ -3481,6 +3809,7 @@ int NetActive(void) { return mode != NET_OFF; }
  * The guest's AI is off: its steps are not run (nothing should start one with the enemy turn simulator off). */
 static ULONG_PTR HookAiStep(void *ai, void *a2, void *a3, void *a4)
 {
+    if (soloScene) return realAiStep(ai, a2, a3, a4);
     int state = 0, actor = -1;
     __try { state = *(int *)((char *)ai + 0x210); actor = *(int *)((char *)ai + 0x214); }
     __except (EXCEPTION_EXECUTE_HANDLER) { state = 0; }
@@ -3509,6 +3838,7 @@ static ULONG_PTR HookAiStep(void *ai, void *a2, void *a3, void *a4)
 
 static void HookEnemyTurn(void *ets, void *dt)
 {
+    if (soloScene) { realEnemyTurn(ets, dt); return; }
     if (mainSim && AI_TURN(mainSim))
     {
         /* tests: each game's AI plays its own crewmates; the guest's waits while its last command is on its way / replayed */
@@ -3576,6 +3906,11 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
 {
     unsigned *r = Rng();
     int inside = 0;   /* guest: joined inside the host's battle */
+    int joining = 0;  /* guest: this scene is the join of the host's battle from its save */
+    soloScene = 0;
+    combatScript[0] = 0;
+    crewCommands = 0;
+    if (me == 1) SwapSet(0, "a new scene");   /* the mission Lua's answer for this mission is read again (SwapRead) */
     combatScene = -1;   /* the mission script (if it is a combat mission) writes the file again */
     DeleteFileW(combatPath);
     {
@@ -3583,6 +3918,8 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         sceneLogAt = outPath[0] && GetFileAttributesExW(outPath, GetFileExInfoStandard, &fa) ? ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow : 0;
     }
     lastPts = NULL;     /* the old scene's PlayerTurnSimulator */
+    skipUi = NULL;      /* and its HUD */
+    skipPending = 0;
     if (rejoinPending && live)
     {
         /* The battle of the host's save written at the main menu: the replay starts over at that point of the log. */
@@ -3591,6 +3928,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         if (NetTcpRebase(rejoinFrom))
         {
             ResetForJoin(rejoinEnds);
+            joining = 1;
             NetTcpSend("rejoin");
             NetLog("# joining the host's battle from its save (host log byte %lld)", rejoinFrom);
         }
@@ -3599,18 +3937,34 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     if (mode == NET_REPLAY && !autoplay && r)
     {
         /* Loaded from the host's save inside its mission: the host doesn't load a scene, so no line is coming. */
-        if (joinedMid && scenePos == 0)
+        /* Only the join itself (a later scene of a guest that joined inside: the world map, its bar — they were taken
+         * for joins again: "joined inside the host's mission" on the map). */
+        if (joinedMid && scenePos == 0 && (joining || !scenesMade))
         {
             ULONGLONG until = GetTickCount64() + 2000;   /* a short look (not a DIFF when nothing comes) */
             while (scenesLen == 0 && GetTickCount64() < until) { ReadMore(); if (scenesLen == 0) Sleep(20); }
-            if (scenesLen == 0) scenePos = -1;
+            /* Only the scene lines right at the save's byte (nothing played before them) are this battle's — the host
+             * makes two in a row entering a mission from the map: the last one is the mission's. A scene line after
+             * entries is a later scene of the host: it restarted the mission while this game loaded the older save
+             * (2026-11-29, laptop test 11: the guest took the restart's scene for its own and stood in the old battle;
+             * joined at the restart, it took the 2nd of the pair for "the host went on" and quit at once). */
+            int atStart = 0;
+            while (atStart < scenesLen && sceneAt[atStart] == 0) atStart++;
+            if (atStart == 0) scenePos = -1;
+            else
+            {
+                if (atStart > 1) NetLog("# joined at the host's mission start: %d scene lines there, the last one is this battle's", atStart);
+                scenePos = atStart - 1;
+            }
+            if (scenesLen > atStart) NetLog("# the host made %d scene(s) after this save: it went on (restart / next scene) while this game loaded", scenesLen - atStart);
         }
         /* Only the first scene of the game waits for the host's: later ones are the world map (it is a scene too: a
          * guest back on the map hung on a black screen until the host made one) or battles joined from the host's
          * save (joinedMid, above). */
         else if (scenesMade)
         {
-            NetLog("# a scene of this game alone (the world map): not the host's, nothing waited for");
+            NetLog("# a scene of this game alone (the world map, a bar, the submarine): not the host's, the netplay stands aside");
+            soloScene = 1;
             scenesMade++;
             return realSceneCreate(scene, a2, a3, a4);
         }
@@ -3765,8 +4119,15 @@ static void ParseScriptLine(const char *line)
         if (spawnsLen < 256) { spawnZ[spawnsLen] = z; spawnW[spawnsLen] = w; spawnsLen++; }
         return;
     }
+    int sw;
+    if (sscanf(line, "swap %d", &sw) == 1)
+    {
+        if (me == 2 && (sw != 0) != (ownerSwap != 0)) { SwapSet(sw != 0, "the host's choice"); if (sw) Notify("solo_you", 0); }
+        return;
+    }
     if (sscanf(line, "scene r=%x:%x", &z, &w) == 2)
     {
+        if (me == 2) SwapSet(0, "the host's next scene");
         if (scenesLen < 16) { sceneZ[scenesLen] = z; sceneW[scenesLen] = w; sceneAt[scenesLen] = scriptLen; sceneCheckpoint[scenesLen] = checkpointLine; scenesLen++; }
         checkpointLine = 0;
         return;
@@ -3816,8 +4177,8 @@ static void ParseScriptLine(const char *line)
     }
     if (strcmp(line, "skipcut") == 0)
     {
-        /* The host skipped its cutscene: ours too — not one of the lines a rejoin reads again from the past. */
-        if (live && scriptLen - scriptPos <= 8) skipWantedUntil = GetTickCount64() + SKIP_WINDOW_MS;
+        /* The host skipped its cutscene: ours too, once the replay is there (SkipApply). */
+        if (live) { skipPending = 1; skipPendingAt = scriptLen; skipReachedAt = 0; }
         return;
     }
     if (strncmp(line, "hostleft", 8) == 0)
@@ -4093,6 +4454,7 @@ void NetQuitToMenu(void)
 static ULONG_PTR HookGameUpdate(void *game, void *dt)
 {
     ULONG_PTR r = realGameUpdate(game, dt);
+    SkipWatch();
     menuSince = 0;
     int battle = *(int *)((char *)game + 0x110) <= 1, ticking = battleTick && GetTickCount64() - battleTick < 1000;
     if (saveAfterCheckpoint == 2 && battle && ticking && battleTick > checkpointSceneAt)
@@ -4260,6 +4622,11 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
                        : "# main menu: game start with the host's save in slot %d: Continue by itself", ContinueSlot() + 1);
     }
     if (continueAt && inputBlockUntil < continueAt + 500) inputBlockUntil = continueAt + 500;
+    /* A rejoin of the dll's own (desync, stuck, the host's checkpoint): the player's Continue before the host's new save
+     * is in the slot loaded the slot's old one — the guest then replayed the host's log onto an old battle, its
+     * corrections "killed" enemies and it gave up (2026-11-29, laptop test 11). Input waits for the dll's Continue
+     * (90 s at most: then the slot's save, as the ERROR line in NetIdle says). */
+    if (me == 2 && live && leftMid && !userLeft && rejoinAskedAt && now - rejoinAskedAt < 90000) inputBlockUntil = now + 500;
     if (continueAt && now >= continueAt)
     {
         continueAt = 0;
@@ -4347,6 +4714,22 @@ void NetIdle(void)
     last = now;
     static int idleLogged;
     if (battleTick && now - battleTick < 3000) { wasInBattle = 1; idleLogged = 0; return; }
+    /* Out of a battle (the world map has no tactics world: WatchOther doesn't run there): the host's game gone (it quit)
+     * = the main menu, which says the connection is lost; the host's next battle is joined from there when it is back.
+     * Before, the guest went on alone on its map, told nothing (2026-11-29, laptop test 11). */
+    static ULONGLONG lostAt;
+    static int lostTold;
+    if (NetTcpState() == NET_TCP_CONNECTED) { lostAt = 0; lostTold = 0; }
+    else if (wasInBattle && !lostTold)
+    {
+        if (!lostAt) lostAt = now;
+        if (now - lostAt > 15000)
+        {
+            lostTold = 1;
+            NetLog("# no connection to the host for 15 s out of a battle: to the main menu (it shows the connection; the host's next battle joins by itself)");
+            if (!menuSince) NetQuitToMenu();   /* not in the menu already */
+        }
+    }
     /* Before the first battle the loader put the save there already — unless the game came from Steam's "Join game". */
     if ((!wasInBattle && loaderSave) || rejoinPending) return;
     if (!idleLogged) { idleLogged = 1; NetLog("# guest: out of the battle: asking the host for its save every 3 s"); }
@@ -4829,6 +5212,8 @@ void NetInstall(char *exeBase, const wchar_t *dir)
     DeleteFileW(movePath);
     _snwprintf(combatPath, MAX_PATH, L"%s\\swh2_net_combat.txt", dir);
     DeleteFileW(combatPath);
+    _snwprintf(swapPath, MAX_PATH, L"%s\\swh2_net_swap.txt", dir);
+    if (me == 2) DeleteFileW(swapPath);   /* the host's keeps its player's last answer (a resumed mission) */
     {
         /* tests: the mission Lua hands the crew to the game's AI (coop.lua C.netAiCrew) */
         wchar_t ai[MAX_PATH];
@@ -4877,6 +5262,9 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         NetLog(realGameUpdate && realCheckpoint ? "# %s: checkpoint loads followed" : "# ERROR: %s: checkpoint hooks not installed", me == 1 ? "host" : "guest");
         static const unsigned char ptsWait[] = { 0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xec,0x20 };
         realPtsWait = (PtsWait_t)InlineHook(RVA_PtsWait, ptsWait, sizeof ptsWait, (void *)HookPtsWait);
+        static const unsigned char turnOverPts[] = { 0x48,0x8b,0xc4,0x55,0x41,0x54,0x41,0x57,0x48,0x8d,0x68,0x88,0x48,0x81,0xec,0x60,0x01,0x00,0x00 };
+        realPlayerTurnOver = (PlayerTurnOver_t)InlineHook(RVA_PlayerTurnOver, turnOverPts, sizeof turnOverPts, (void *)HookPlayerTurnOver);
+        NetLog(realPlayerTurnOver ? "# evacuation: only the host gets the Evacuate Now? window" : "# ERROR: evacuation hook not installed: both games ask Evacuate Now?");
         if (!realPtsWait) NetLog("# ERROR: %s: wait hook not installed: a guest's wait is not sent to the host", me == 1 ? "host" : "guest");
         static const unsigned char aimUpdate[] = { 0x48,0x8b,0xc4,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57 };
         AimResolve();

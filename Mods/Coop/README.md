@@ -49,6 +49,11 @@ The connection broke (Wi-Fi, VPN)? Nothing to do: the guest's game connects agai
 "waiting" meanwhile) and goes on where it stopped. Commands the guest gave while it was away are lost — just give
 them again.
 
+In the battle only the host decides about the evacuation (Evacuate Now?); the guest's game follows that choice.
+A mission with only one crewmate: the host plays it — the host presses **F7** before it acts to hand it to the guest
+(F7 again takes it back). Between the missions the guest may walk around its own bars and the submarine; only the host
+starts missions (the guest's world map says so), the guest's game joins the host's next battle by itself.
+
 A network game is for that one start of the game: a normal start (Steam, the loader's Play) plays single-player.
 
 For playing over **Parsec** on one copy of the game (friends without the game) use **NE Remote Play Coop**
@@ -118,6 +123,11 @@ Co-op, собранный из других исходников, считает
 
 Связь оборвалась (Wi-Fi, VPN)? Ничего делать не нужно: игра гостя сама подключится снова (пока что на экране —
 «ожидание») и продолжит с того места. Команды, которые гость дал без связи, теряются — просто дайте их ещё раз.
+
+В бою решение об эвакуации («Эвакуироваться сейчас?») принимает только хост; игра гостя следует ему.
+Задание с одним бойцом: им играет хост — хост жмёт **F7**, пока боец ещё не ходил, чтобы отдать его гостю (F7 ещё раз
+— вернуть). Между заданиями гость может ходить по своим барам и подлодке; задания начинает только хост (это написано
+на карте гостя), игра гостя сама входит в следующий бой хоста.
 
 Сетевая игра — на один запуск игры: обычный запуск (Steam, Play в загрузчике) — одиночная игра.
 

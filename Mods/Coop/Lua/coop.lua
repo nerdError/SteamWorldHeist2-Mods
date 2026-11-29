@@ -81,6 +81,7 @@ function C.Enter(script)
 	C.netCleared = false   -- netplay status counters of this battle not removed yet
 	C.netCrewList, C.netPersona, C.netRole = {}, {}, nil
 	C.netEventSeq, C.focus, C.tags, C.netCam, C.moveSeq = nil, {}, {}, nil, nil   -- notifications / camera / name tags of this battle
+	C.netSwapped = false
 	netOwners = {}
 	if os and os.remove then os.remove(file("swh2_net_crew.txt")) end
 	f = C.netTest and io.open(file(NETMODE), "r")
@@ -231,18 +232,34 @@ end
 -- for the dll's owner split (1st = host, 2nd = guest, 3rd = host...; netplay.c "Owners"). Written when it grows.
 local CREW = "swh2_net_crew.txt"
 C.netCrewList, C.netPersona = {}, {}
+-- A mission with one crewmate the host's player handed to the guest (F7, netplay.c NetSoloKey): the deal turned round
+-- (1st crewmate = guest). swh2_net_swap.txt: "<mission script> <0|1>" at the host, "* <0|1>" at the guest (its dll
+-- writes it from the host's "swap" line).
+local function netSwap()
+	local f = io.open(file("swh2_net_swap.txt"), "r")
+	if not f then return false end
+	local script, v = (f:read("*l") or ""):match("^(%S+) (%d)")
+	f:close()
+	return v == "1" and (script == "*" or script == C.script)
+end
 function C.netCrew(list)
 	local ids = {}
 	for _, c in ipairs(list) do ids[#ids + 1] = c.id; C.netPersona[c.id] = c.persona end
 	local known, fresh = {}, {}
 	for _, id in ipairs(C.netCrewList) do known[id] = true end
 	for _, id in ipairs(ids) do if not known[id] then fresh[#fresh + 1] = id; known[id] = true end end
-	if #fresh == 0 then return end
+	local swap = netSwap()
+	if #fresh == 0 and swap == (C.netSwapped or false) then return end
+	if swap ~= (C.netSwapped or false) then
+		C.netSwapped = swap
+		netOwners = {}
+		C.netWrite("# one-crewmate mission: " .. (swap and "the guest plays it" or "the host plays it"))
+	end
 	table.sort(fresh)
 	for _, id in ipairs(fresh) do C.netCrewList[#C.netCrewList + 1] = id end
 	for i, id in ipairs(C.netCrewList) do
 		local p = C.netPersona[id]
-		if p and not netOwners[p] then netOwners[p] = (i % 2 == 1) and 1 or 2 end
+		if p and not netOwners[p] then netOwners[p] = ((i % 2 == 1) ~= swap) and 1 or 2 end
 	end
 	C.netWrite("# crew " .. table.concat(C.netCrewList, " "))
 	local f = io.open(file(CREW), "w")
@@ -262,9 +279,9 @@ local NET_COUNTERS = { "host_waiting", "host_connected", "host_closed", "host_fa
 -- A counter changes only when two reads in a row (half a second apart) want the same one: the HUD flashed as it was
 -- taken down and put up at every passing value — action points arriving over the network a moment apart, the turn
 -- change (2026-11-28, laptop test 9: "the interface blinks between the turns").
-local function showCounter(slot, name, E)
+local function showCounter(slot, name, E, now)
 	if shown[slot] == name then wanted[slot] = nil; return end
-	if wanted[slot] ~= name then wanted[slot] = name; return end
+	if wanted[slot] ~= name and not now then wanted[slot] = name; return end
 	wanted[slot] = nil
 	if shown[slot] then E.RemoveCounter(shown[slot]) end
 	shown[slot] = name
@@ -319,13 +336,25 @@ function C.netStatus(E)
 	end
 	showCounter("status", "coop_net_" .. role .. "_" .. conn, E)
 	hostLeft, guestLeft = tonumber(hostLeft), tonumber(guestLeft)
+	-- Whose turn: changed only when the faction changes, at once (2026-11-29, laptop test 11: the tile / door highlights
+	-- blinked half a second into the crew's turn and whenever a crewmate of the host ended its turn — that was this
+	-- counter going enemy -> both after its two reads, both -> one player as action points ran out). During the crew's
+	-- turn it says whose crew it is: both players, or the one who has crewmates (a one-crewmate mission).
 	local turn
 	if not E.player then turn = "coop_net_turn_enemy"
-	elseif hostLeft > 0 and guestLeft > 0 then turn = "coop_net_turn_both"
-	elseif hostLeft > 0 then turn = "coop_net_turn_p1"
-	elseif guestLeft > 0 then turn = "coop_net_turn_p2"
-	else turn = shown.turn end
-	showCounter("turn", turn, E)
+	elseif shown.turn and shown.turn ~= "coop_net_turn_enemy" then turn = shown.turn
+	else
+		local has = {}
+		for _, id in ipairs(C.netCrewList) do
+			local o = C.netPersona[id] and netOwners[C.netPersona[id]]
+			if o then has[o] = true end
+		end
+		if has[1] and has[2] then turn = "coop_net_turn_both"
+		elseif has[2] then turn = "coop_net_turn_p2"
+		elseif has[1] then turn = "coop_net_turn_p1"
+		else turn = "coop_net_turn_both" end
+	end
+	showCounter("turn", turn, E, true)
 end
 
 -- Camera (2026-11-28, laptop test 5, the user's call): the game's own camera (the turn-start pan to this player's

@@ -74,10 +74,13 @@ public sealed partial class CoopMod : IModPlugin
         "coop_net_host_loading", "coop_net_guest_catchup", "coop_net_guest_desync",
         "tutorial_coop_net_guest_desync", "tutorial_coop_net_guest_desync_page1", "tutorial_coop_net_guest_quiet", "tutorial_coop_net_guest_quiet_page1",
         "tutorial_coop_net_desync_stop", "tutorial_coop_net_desync_stop_page1",
+        "tutorial_coop_net_evac_host", "tutorial_coop_net_evac_host_page1", "tutorial_coop_net_guest_solo", "tutorial_coop_net_guest_solo_page1",
+        "tutorial_coop_net_solo_pick", "tutorial_coop_net_solo_pick_page1", "tutorial_coop_net_solo_guest", "tutorial_coop_net_solo_guest_page1",
+        "tutorial_coop_net_solo_host", "tutorial_coop_net_solo_host_page1", "tutorial_coop_net_solo_you", "tutorial_coop_net_solo_you_page1",
     ];
 
     /// <summary>Notifications in the game's popup window (the dll's events, coop.lua netEvent): tutorials_popup.xml.</summary>
-    static readonly string[] Popups = ["guest_left", "guest_back", "guest_lost", "host_left", "host_lost", "version", "wait_host", "guest_desync", "guest_quiet", "desync_stop"];
+    static readonly string[] Popups = ["guest_left", "guest_back", "guest_lost", "host_left", "host_lost", "version", "wait_host", "guest_desync", "guest_quiet", "desync_stop", "evac_host", "guest_solo", "solo_pick", "solo_guest", "solo_host", "solo_you"];
 
     static void AddStrings(ModContext ctx)
     {
@@ -139,6 +142,21 @@ public sealed partial class CoopMod : IModPlugin
             ["tutorial_coop_net_guest_quiet_page1"] = "{2} is connected, but their game isn't in the battle (main menu, loading or an error). {2}'s crewmates are yours until {2} is back.",
             ["tutorial_coop_net_desync_stop"] = "Out of step with {1}",
             ["tutorial_coop_net_desync_stop_page1"] = "Your game went out of step with {1}'s again and stopped following it. {1} plays your crewmates now. To play again: pause, quit to the main menu and press Continue — your game joins {1}'s battle afresh.",
+            ["tutorial_coop_net_evac_host"] = "{1} decides on the evacuation",
+            ["tutorial_coop_net_evac_host_page1"] = "The crew is at the evacuation point. {1} chooses whether to leave the mission now; your game follows that choice by itself.",
+            ["tutorial_coop_net_guest_solo"] = "Only {1} starts missions",
+            ["tutorial_coop_net_guest_solo_page1"] = "In a network game the missions are the host's. Your game goes to the main menu; when {1} enters a battle, you join it by yourself. Between the missions you may walk around your bars and the submarine.",
+            ["tutorial_coop_net_solo_pick"] = "One crewmate in this mission",
+            ["tutorial_coop_net_solo_pick_page1"] = "You play it. To let {2} play it instead, press F7 before it acts (F7 again takes it back).",
+            ["tutorial_coop_net_solo_guest"] = "{2} plays this mission",
+            ["tutorial_coop_net_solo_guest_page1"] = "The crewmate is {2}'s now. F7 takes it back (before it acts).",
+            ["tutorial_coop_net_solo_host"] = "You play this mission",
+            ["tutorial_coop_net_solo_host_page1"] = "The crewmate is yours again.",
+            ["tutorial_coop_net_solo_you"] = "{1} gave you this mission",
+            ["tutorial_coop_net_solo_you_page1"] = "There is one crewmate in this mission, and you play it.",
+            // guest only (the dll writes them into the game's texts of the world map; "{}" = the game's number)
+            ["coop_gtpl_ui_worldmap_gameday"] = "Day {} · {1} picks the missions",
+            ["coop_gtpl_ui_worldmap_start_encounter"] = "Start Mission ({1} only)",
         };
         var ru = new Dictionary<string, string>
         {
@@ -198,6 +216,20 @@ public sealed partial class CoopMod : IModPlugin
             ["tutorial_coop_net_guest_quiet_page1"] = "{2} на связи, но его игра не в бою (главное меню, загрузка или ошибка). Бойцы игрока {2} под твоим управлением, пока {2} не вернётся.",
             ["tutorial_coop_net_desync_stop"] = "Рассинхрон с {1}",
             ["tutorial_coop_net_desync_stop_page1"] = "Твоя игра снова разошлась с игрой {1} и больше не следует за ней. Твоими бойцами теперь играет {1}. Чтобы играть дальше: пауза, выход в главное меню и Continue — игра заново войдёт в бой {1}.",
+            ["tutorial_coop_net_evac_host"] = "{1} решает насчёт эвакуации",
+            ["tutorial_coop_net_evac_host_page1"] = "Экипаж в точке эвакуации. {1} выбирает, покинуть ли миссию сейчас; твоя игра сама последует этому выбору.",
+            ["tutorial_coop_net_guest_solo"] = "Задания начинает только {1}",
+            ["tutorial_coop_net_guest_solo_page1"] = "В сетевой игре задания выбирает хост. Твоя игра выйдет в главное меню; когда {1} войдёт в бой, ты присоединишься сам(а). Между заданиями можно свободно ходить по своим барам и подлодке.",
+            ["tutorial_coop_net_solo_pick"] = "В этом задании один боец",
+            ["tutorial_coop_net_solo_pick_page1"] = "Им играешь ты. Чтобы им играл(а) {2}, нажми F7, пока он ещё не ходил (F7 ещё раз — вернуть себе).",
+            ["tutorial_coop_net_solo_guest"] = "Это задание играет {2}",
+            ["tutorial_coop_net_solo_guest_page1"] = "Боец теперь у игрока {2}. F7 — вернуть себе (пока он не ходил).",
+            ["tutorial_coop_net_solo_host"] = "Это задание играешь ты",
+            ["tutorial_coop_net_solo_host_page1"] = "Боец снова твой.",
+            ["tutorial_coop_net_solo_you"] = "{1} отдал(а) тебе это задание",
+            ["tutorial_coop_net_solo_you_page1"] = "В этом задании один боец, и им играешь ты.",
+            ["coop_gtpl_ui_worldmap_gameday"] = "День {} · задания выбирает {1}",
+            ["coop_gtpl_ui_worldmap_start_encounter"] = "Начать задание (только {1})",
         };
         Dictionary<string, string> Full(Dictionary<string, string> t)
         {

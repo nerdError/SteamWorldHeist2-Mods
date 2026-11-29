@@ -469,6 +469,7 @@ static int __cdecl HookPollEvent(void *ev)
             if (sc == 41) MenuKey(1);
             if (sc == 40 || sc == 44 || sc == 41) PopupKey();
             if (sc == 65) SteamNetInviteDialog();   /* F8, host: the Steam overlay's invite dialog for the co-op lobby */
+            if (sc == 64) NetSoloKey();             /* F7, host: a one-crewmate mission goes to the guest (and back) */
         }
         if (type == 0x401 && *((unsigned char *)ev + 16) == 1) PopupKey();   /* SDL_MouseButtonEvent.button 1 = left */
         if (allowed == DEV_ALL || menu) return r;

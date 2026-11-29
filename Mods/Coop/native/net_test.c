@@ -310,7 +310,7 @@ int main(void)
         if (g) { fread(got, 1, sizeof got - 1, g); fclose(g); }
         CHECK(strstr(got, "cmd 1 o=player") == got && strstr(got, "spawn r=0000000c:0000000d f=9\n") != NULL);
 
-        /* The connection breaks: the guest connects again with "resume <its size>" and gets only what is new —
+        /* The connection breaks: the guest connects again with "resume <its size>" and gets only what is new â€”
          * its file ends up the same as the host's log, nothing twice. */
         EnterCriticalSection(&lock);
         if (guestSock != INVALID_SOCKET) shutdown(guestSock, SD_BOTH);
@@ -473,7 +473,7 @@ int main(void)
         *(float *)(actor41 + 0xe0) = 1.25f; *(float *)(actor41 + 0xe4) = 1.0f;
         HookAimUpdate(ui, NULL, state);
         char aimLine[256];
-        CHECK(LastLine(aimLine, sizeof aimLine) && strcmp(aimLine, "aim ao=0 i=1 a=1.25000 b=1.00000 s=1 v=1\n") == 0);
+        CHECK(LastLine(aimLine, sizeof aimLine) && strcmp(aimLine, "aim ao=0 i=1 a=1.25000 b=1.00000 s=1 v=1 d=0\n") == 0);
         aimSeenAt = GetTickCount64() - AIM_OFF_MS - 1;
         AimWatch();
         CHECK(LastLine(aimLine, sizeof aimLine) && strcmp(aimLine, "aim ao=0 off\n") == 0 && aimSentOrd == -1);
