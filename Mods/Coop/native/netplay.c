@@ -619,8 +619,41 @@ static CameraTarget_t realCameraTarget;
 static int otherActing;
 static unsigned otherActingAt;
 static unsigned pathDirtyAt;   /* a door / switch command of the network ran (PathRefresh) */
+/* Guest: its player's command goes to the host and runs here only when it comes back in the host's log (a moment
+ * later), but the player turn code points the camera at the crewmate at the click: the camera jumped to the standing
+ * crewmate, jumped again when it set off, then followed (2026-11-29, the user). That camera target waits for the
+ * command (CamDeferDue at its replay; after 3 s anyway: refused, lost). */
+static struct { int want, due, id, kind, mode, noA4; void *camera; unsigned char a4[16], a5; float time; ULONGLONG at; } camDefer;
+static int OriginOf(int real);
+
+static void CamDeferRun(void)
+{
+    if (!camDefer.want || !(camDefer.due || GetTickCount64() - camDefer.at > 3000)) return;
+    camDefer.want = camDefer.due = 0;
+    __try { realCameraTarget(camDefer.camera, camDefer.kind, camDefer.id, camDefer.noA4 ? NULL : camDefer.a4, camDefer.a5, camDefer.mode, camDefer.time); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { }
+}
+
 static void *HookCameraTarget(void *camera, int kind, int id, void *a4, unsigned char a5, int camMode, float time)
 {
+    if (me == 2 && live && pending && OwnerOf(id) == 2 && Mine(id) && OriginOf(0) == ORIGIN_PLAYER)
+    {
+        static int told;
+        if (!told) { told = 1; NetLog("# camera: the player's crewmate %d: the camera goes there once the command is back from the host (first time)", id); }
+        camDefer.want = 1;
+        camDefer.due = 0;
+        camDefer.camera = camera;
+        camDefer.kind = kind;
+        camDefer.id = id;
+        camDefer.mode = camMode;
+        camDefer.time = time;
+        camDefer.a5 = a5;
+        camDefer.at = GetTickCount64();
+        memset(camDefer.a4, 0, sizeof camDefer.a4);
+        camDefer.noA4 = !a4;
+        __try { if (a4) memcpy(camDefer.a4, a4, sizeof camDefer.a4); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        return NULL;
+    }
     if (me && OwnerOf(id) && !Mine(id))
     {
         static int told;
@@ -779,6 +812,100 @@ static void HookSkipUpdate(void *ui, void *dt)
     {
         NetLog(me == 1 ? "skipcut" : "# cutscene skipped here: told the host");
         if (me == 2 && live) NetTcpSend("gskipcut");
+    }
+}
+
+/* ---- conversation lines, both games (2026-11-29) ----
+ * The players click through a dialogue line by line — not the skip button (no "skipcut" in a whole session with
+ * dialogues: "the cutscene skip sync still doesn't work"), so each game's dialogue went at its own player's pace.
+ * The SequenceSimulator's first not-done sequence (as SkipState) named "SequenceConversation" (vtable[1] GetName,
+ * the game's own test 0x12ca50) is run by ConversationSimulator 0x12d000: [+0x88] = line (node) index, [+0x68] state
+ * (2 = the line is shown and waits), [+0x90] = "go on" (the click; 0x12bab0 sets it for a skip request too),
+ * [+0x80] = the conversation (its nodes: vector [+0xa0, +0xa8)). A line this game went past is told to the other
+ * ("conv <n> <lines> <line>": host's log / guest's "gconv"; n = the scene's n-th conversation, line 9999 = it ended
+ * here); the other sets [+0x90] at its waiting line until it is as far. Whoever clicks, both dialogues go on. */
+#define CONV_SLOTS 16
+static struct { int n, lines, line; } convWant[CONV_SLOTS];
+static int convCount, convLine = -1, convLines;
+static char *convSeq;
+
+static void ConvFromLine(const char *text)
+{
+    int n, lines, line;
+    if (sscanf(text, "%d %d %d", &n, &lines, &line) != 3 || n <= 0) return;
+    int k = n % CONV_SLOTS;
+    if (convWant[k].n != n) { convWant[k].n = n; convWant[k].lines = lines; convWant[k].line = line; }
+    else if (line > convWant[k].line) convWant[k].line = line;
+}
+
+static void ConvTell(int n, int lines, int line)
+{
+    char text[64];
+    sprintf(text, "%d %d %d", n, lines, line);
+    if (me == 1) NetLog("conv %s", text);
+    else if (me == 2 && live) { char g[80]; sprintf(g, "gconv %s", text); NetTcpSend(g); }
+}
+
+static void ConvReset(void)
+{
+    memset(convWant, 0, sizeof convWant);
+    convCount = convLines = 0;
+    convLine = -1;
+    convSeq = NULL;
+}
+
+/* Every frame of the game (HookGameUpdate), in a battle. */
+static void ConvWatch(void)
+{
+    if (!me || !skipUi || soloScene) return;
+    if (me == 1)
+    {
+        static int seen;
+        char g[64];
+        int seq = NetTcpGuestConv(g, sizeof g);
+        if (seq != seen) { seen = seq; ConvFromLine(g); }
+    }
+    unsigned char *st = SkipState(skipUi);
+    if (!st) return;
+    typedef const char *(*Name_t)(void *seq);
+    __try
+    {
+        char *cur = NULL;
+        for (char **p = *(char ***)st, **end = *(char ***)(st + 8); p < end; p++)
+            if (!(*(unsigned *)(*p + 0xc) & 0x40000)) { cur = *p; break; }
+        const char *name = cur ? (*(Name_t **)cur)[1](cur) : NULL;
+        if (!name || strcmp(name, "SequenceConversation") != 0)
+        {
+            /* Another sequence in front (a camera pan of the dialogue) is not its end: only once it is done or gone
+             * (the host counted one dialogue as three and told the guest "ended" at its first line, stand 2026-11-29). */
+            int alive = 0;
+            for (char **p = *(char ***)st, **end = *(char ***)(st + 8); p < end && convSeq; p++)
+                if (*p == convSeq) alive = !(*(unsigned *)(convSeq + 0xc) & 0x40000);
+            if (convSeq && !alive) { ConvTell(convCount, convLines, 9999); convSeq = NULL; }   /* ended here */
+            return;
+        }
+        if (cur != convSeq) { convSeq = cur; convCount++; convLine = -1; }
+        char *conv = *(char **)(cur + 0x80);
+        int line = *(int *)(cur + 0x88), state = *(int *)(cur + 0x68);
+        convLines = conv ? (int)((*(char **)(conv + 0xa8) - *(char **)(conv + 0xa0)) / 8) : 0;
+        if (line > convLine)
+        {
+            if (convLine >= 0) ConvTell(convCount, convLines, line);
+            convLine = line;
+        }
+        int k = convCount % CONV_SLOTS;
+        if (convWant[k].n == convCount && convWant[k].lines == convLines && convWant[k].line > line && state == 2 && !cur[0x90])
+        {
+            static int toldFor = -1;
+            cur[0x90] = 1;
+            if (toldFor != convCount) { toldFor = convCount; NetLog("# conversation %d: the other player went on, this one too (line %d of %d)", convCount, line + 1, convLines); }
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int told;
+        if (!told) { told = 1; NetLog("# ERROR: conversation sync faulted: off for this scene"); }
+        skipUi = NULL;
     }
 }
 
@@ -3006,6 +3133,7 @@ static void Pump(void *sim)
          * (status line; 2026-11-28 the user found the jumps to every action of the other player jarring). */
         if (actor && live && !e->byGuest && e->depth == 0 && e->origin == ORIGIN_AI) CameraToActor(ActorId(actor));
         if (actor && live && !e->byGuest && e->depth == 0 && e->origin == ORIGIN_PLAYER && !e->flag) otherActive = ActorId(actor);
+        if (actor && live && e->byGuest && camDefer.want && camDefer.id == ActorId(actor)) camDefer.due = 1;   /* its camera after it (HookSimUpdate) */
         if (!actor) NetLog("# DIFF: replay %d: actor %d (ordinal %d) not found, skipped", scriptPos, e->actor, e->ao);
         else if (e->index == INDEX_DONE)
         {
@@ -3713,6 +3841,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         if (hosting) { HostPump(sim); TurnWatch(sim); }
         if (me && sim == mainSim) ApWatch(sim);
         Pump(sim);
+        if (me == 2) CamDeferRun();
         if (otherActing && frame - otherActingAt > 10 && !Busy(sim)) otherActing = 0;   /* its action is over */
         if (me && sim == mainSim) PathRefresh(sim);
         if (sim == mainSim) { AiGuestDone(sim); AiCrewReport(sim); }
@@ -4043,6 +4172,8 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     lastPts = NULL;     /* the old scene's PlayerTurnSimulator */
     memset(slots, 0, sizeof slots);   /* and its portrait slots */
     skipUi = NULL;      /* and its HUD */
+    ConvReset();
+    camDefer.want = camDefer.due = 0;
     skipPending = 0;
     if (rejoinPending && live)
     {
@@ -4299,6 +4430,7 @@ static void ParseScriptLine(const char *line)
         }
         return;
     }
+    if (strncmp(line, "conv ", 5) == 0) { if (live) ConvFromLine(line + 5); return; }   /* the host's dialogue line (ConvWatch) */
     if (strcmp(line, "skipcut") == 0)
     {
         /* The host skipped its cutscene: ours too, once the replay is there (SkipApply). */
@@ -4581,6 +4713,7 @@ static ULONG_PTR HookGameUpdate(void *game, void *dt)
 {
     ULONG_PTR r = realGameUpdate(game, dt);
     SkipWatch();
+    ConvWatch();
     menuSince = 0;
     gameTick = GetTickCount64();
     gameLevel = *(int *)((char *)game + 0x110);

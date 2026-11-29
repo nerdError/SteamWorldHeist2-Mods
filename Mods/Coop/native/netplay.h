@@ -51,6 +51,8 @@ void NetTcpSetStatus(const char *text);
  * grows with every new one). */
 void NetTcpSetGuestLog(const wchar_t *path);
 int NetTcpGuestState(char *out, int max);
+/* Host: the guest's last conversation line ("gconv <conv> <lines> <line>"), a count that grows with every new one. */
+int NetTcpGuestConv(char *out, int max);
 /* Guest: connection attempts that failed in a row (0 = connected), the last socket error. */
 int NetTcpConnectFails(int *error);
 /* Guest: GetTickCount64 when the host's game was last heard of (0 = never); 1 = the host's game started again (its

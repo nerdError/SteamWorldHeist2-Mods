@@ -145,6 +145,16 @@ static wchar_t guestLogPath[MAX_PATH];
 static SRWLOCK guestStateLock = SRWLOCK_INIT;
 static char guestState[64];
 static volatile LONG guestStateSeq;
+static char guestConv[64];
+static volatile LONG guestConvSeq;
+int NetTcpGuestConv(char *out, int max)
+{
+    AcquireSRWLockShared(&guestStateLock);
+    strncpy(out, guestConv, max - 1);
+    out[max - 1] = 0;
+    ReleaseSRWLockShared(&guestStateLock);
+    return (int)guestConvSeq;
+}
 void NetTcpSetGuestLog(const wchar_t *path) { wcsncpy(guestLogPath, path, MAX_PATH - 1); }
 int NetTcpGuestState(char *out, int max)
 {
@@ -169,6 +179,17 @@ static void GuestLogLine(const char *text, int n)
 static void Queue(const char *text, int n)
 {
     if (n >= 5 && memcmp(text, "glog ", 5) == 0) { GuestLogLine(text + 5, n - 5); return; }
+    if (n >= 6 && memcmp(text, "gconv ", 6) == 0)
+    {
+        /* the guest's conversation line (netplay.c ConvWatch): the latest one, for the game thread */
+        AcquireSRWLockExclusive(&guestStateLock);
+        int k = n - 6 < (int)sizeof guestConv - 1 ? n - 6 : (int)sizeof guestConv - 1;
+        memcpy(guestConv, text + 6, k);
+        guestConv[k] = 0;
+        ReleaseSRWLockExclusive(&guestStateLock);
+        InterlockedIncrement(&guestConvSeq);
+        return;
+    }
     if (n >= 7 && memcmp(text, "gstate ", 7) == 0)
     {
         AcquireSRWLockExclusive(&guestStateLock);
