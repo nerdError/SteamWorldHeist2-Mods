@@ -63,6 +63,7 @@
 #define IDLE_FRAMES 45
 #define END_WAIT 150
 #define GATE_TIMEOUT 900   /* frames idle waiting for recorded enemy / script events before going on anyway */
+#define LIVE_GATE_TIMEOUT 300
 
 typedef void (*RequestAction_t)(void *sim, void *actor, int index, const void *target, unsigned char flag);
 typedef ULONG_PTR (*SimUpdate_t)(void *sim, void *arg);
@@ -766,17 +767,26 @@ static int skipPending, skipPendingAt;
 static ULONGLONG skipReachedAt;
 /* skipUi (the tactics HUD the skip button belongs to, HookSkipMode: this scene's) is declared with the skip mode hook. */
 
+/* The sequence simulator's state of this scene. The HUD's world ([ui + 8]) is the simulators' container the turn code
+ * uses too ([sim + 8]: 0xd4090 and FactionDoneObject index the same table): without the HUD (2026-11-30, laptop test
+ * 12: a guest joined straight into the mission's opening dialogue — no "skipped" line at all, its conversation sync
+ * silent too: both wait for skipUi, set only once the HUD's skip button has been updated) the battle's own is used. */
+static int mainSimScene = -1;   /* scenesMade when mainSim was last set: it is this scene's */
 static unsigned char *SkipState(void *ui)
 {
     DWORD sys = ExeRva(RVA_SeqSystem);
-    if (!sys) return NULL;
+    if (!sys || (!ui && (!mainSim || mainSimScene != scenesMade))) return NULL;
     __try
     {
-        char *seqSim = (char *)((SeqSystem_t)(base + sys))(*(void **)((char *)ui + 8));
+        void *world = ui ? *(void **)((char *)ui + 8) : *(void **)((char *)mainSim + 8);
+        static int told;
+        if (!told && ui && mainSim) { told = 1; NetLog("# cutscenes: the HUD's world %s the battle's", world == *(void **)((char *)mainSim + 8) ? "is" : "is NOT"); }
+        char *seqSim = world ? (char *)((SeqSystem_t)(base + sys))(world) : NULL;
         return seqSim ? *(unsigned char **)(seqSim + 0x10) : NULL;
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return NULL; }
 }
+static int SkipGateOpen(void);   /* below the replay script */
 
 /* The first sequence not done is skippable (the game's own test before it sets the byte). */
 static int SkippableNow(unsigned char *st)
@@ -804,11 +814,27 @@ static int SkipApply(unsigned char *st)
     ULONGLONG now = GetTickCount64();
     int want = 0;
     if (skipWantedUntil) { if (now > skipWantedUntil) skipWantedUntil = 0; else want = 1; }
-    if (skipPending && scriptPos >= skipPendingAt)
+    if (skipPending && SkipGateOpen())
     {
         if (!skipReachedAt) skipReachedAt = now;
         if (now - skipReachedAt > 15000) { skipPending = 0; skipReachedAt = 0; NetLog("# the host's cutscene skip: no skippable cutscene here within 15 s, dropped"); }
         else want = 1;
+    }
+    if (skipPending)
+    {
+        /* Why it isn't skipped yet, once per skip (2026-11-30: a whole session of skips without a word on the guest). */
+        static int toldFor = -1;
+        static ULONGLONG since;
+        if (toldFor != skipPendingAt) { toldFor = skipPendingAt; since = now; }
+        else if (since && now - since > 2500)
+        {
+            since = 0;
+            unsigned flags = 0;
+            __try { for (char **p = *(char ***)st, **end = *(char ***)(st + 8); p < end; p++) { flags = *(unsigned *)(*p + 0xc); if (!(flags & 0x40000)) break; } }
+            __except (EXCEPTION_EXECUTE_HANDLER) { }
+            NetLog("# the host's cutscene skip waits: replay %d/%d (skip after %d, gate %s), skippable %d, unskippable %d, sequence flags %x, HUD %s",
+                   scriptPos, scriptLen, skipPendingAt, SkipGateOpen() ? "open" : "shut", SkippableNow(st), st[0x19], flags, skipUi ? "yes" : "no");
+        }
     }
     if (!want || !SkippableNow(st)) return 0;
     skipWantedUntil = 0;
@@ -822,7 +848,7 @@ static int SkipApply(unsigned char *st)
 /* Every frame of the game (HookGameUpdate): the skip button's own update runs only while it is shown. */
 static void SkipWatch(void)
 {
-    if (!me || !skipUi || (!skipWantedUntil && !skipPending)) return;
+    if (!me || soloScene || (!skipWantedUntil && !skipPending)) return;
     unsigned char *st = SkipState(skipUi);
     if (st) SkipApply(st);
 }
@@ -855,7 +881,7 @@ static void HookSkipUpdate(void *ui, void *dt)
  * here); the other sets [+0x90] at its waiting line until it is as far. Whoever clicks, both dialogues go on. */
 #define CONV_SLOTS 16
 static struct { int n, lines, line; } convWant[CONV_SLOTS];
-static int convCount, convLine = -1, convLines;
+static int convCount, convLine = -1, convLines, convOff;
 static char *convSeq;
 
 static void ConvFromLine(const char *text)
@@ -881,12 +907,13 @@ static void ConvReset(void)
     convCount = convLines = 0;
     convLine = -1;
     convSeq = NULL;
+    convOff = 0;
 }
 
 /* Every frame of the game (HookGameUpdate), in a battle. */
 static void ConvWatch(void)
 {
-    if (!me || !skipUi || soloScene) return;
+    if (!me || convOff || soloScene) return;
     if (me == 1)
     {
         static int seen;
@@ -934,7 +961,7 @@ static void ConvWatch(void)
     {
         static int told;
         if (!told) { told = 1; NetLog("# ERROR: conversation sync faulted: off for this scene"); }
-        skipUi = NULL;
+        convOff = 1;
     }
 }
 
@@ -957,6 +984,20 @@ typedef struct
 } Entry;
 static Entry *script;
 static int scriptLen, scriptPos;
+
+/* The host's skip is for the cutscene running here once the replay has played what came before it — or once all that
+ * is left before it is the games' own (the mission Lua's commands, the turn manager's: each game gives them itself,
+ * and the cutscene holds the replay meanwhile) and a cutscene runs here. Until 2.12.0 only the first: the opening
+ * dialogue of a mission the guest had joined from the host's save never got the host's skip. */
+static int CutsceneNow(void);
+static int SkipGateOpen(void)
+{
+    if (scriptPos >= skipPendingAt) return 1;
+    if (!CutsceneNow()) return 0;
+    for (int k = scriptPos; k < skipPendingAt && k < scriptLen; k++)
+        if (script[k].origin == ORIGIN_PLAYER || script[k].origin == ORIGIN_AI) return 0;
+    return 1;
+}
 static int endsSeen, luaSeen, idle, gateWait;
 static int luaRecordedLen, endsRecordedLen;
 static ULONGLONG worldTick;
@@ -1117,7 +1158,13 @@ static void GuestLogFlush(void)
         if (buf[i] != '\n') continue;
         int end = i;
         if (end > start && buf[end - 1] == '\r') end--;
-        if (end > start && (buf[start] == '#' || (end - start > 6 && memcmp(buf + start, "scene ", 6) == 0)))
+        /* + the guest's commands, turn ends, turns (Lua) and spawns: its freeze in laptop test 12 (reinforcements the
+         * host's game spawned and the guest's didn't) couldn't be followed without them */
+        static const char *kinds[] = { "scene ", "cmd ", "end ", "turn ", "spawn ", "actor " };
+        int send = end > start && buf[start] == '#';
+        for (int k = 0; k < 6 && !send && end > start; k++)
+            send = end - start > (int)strlen(kinds[k]) && memcmp(buf + start, kinds[k], strlen(kinds[k])) == 0;
+        if (send)
         {
             char line[460];
             int n = end - start < 400 ? end - start : 400;
@@ -1435,6 +1482,8 @@ static void LocalTargetData(const Entry *e, unsigned char *data)
     }
 }
 
+static void OwnAimHold(int id);
+
 /* Guest: one command to the host (see "Guest commands"); 0 = not connected. */
 static int SendCommand(int ao, int index, int type, const unsigned char *data, int len, int to, int flag, const char *name)
 {
@@ -1446,6 +1495,7 @@ static int SendCommand(int ao, int index, int type, const unsigned char *data, i
     if (!pending) { pendingFrame = frame; pendingAt = frame; pendingSentAt = GetTickCount64(); }
     pending++;
     NetLog("# to host: %s %s", name, line);
+    if (type == 3 && (strstr(name, "shoot") || strstr(name, "shot"))) OwnAimHold(IdOfOrdinal(ao, -1));   /* the weapon's own shots: a grenade's aim is another weapon */
     return 1;
 }
 
@@ -1789,6 +1839,48 @@ static void AimDropFor(void *sim, int id)
 {
     for (int k = 0; k < 8; k++)
         if (aims[k].id == id && (aims[k].active || aims[k].drawn)) { aims[k].active = 0; AimUndraw(sim, &aims[k]); }
+}
+
+/* Guest: the own crewmate keeps its aim while its shot is on the way to the host (2026-11-30, laptop test 12: "after
+ * pressing attack the crewmate puts the weapon away for a moment, then shoots"). The PlayerTurnSimulator leaves the
+ * aim mode right after the click (0x458e20(pts, -1, 0) behind RequestAction) — on a single PC the action starts in
+ * the same frame; here it starts once the host's log has it. Meanwhile the aim pose ("aim" animation input, as the
+ * other player's aim is shown) and its angles ([actor + 0xe0 / + 0xe4]) are held; let go after the command, as the
+ * game does it. */
+static struct { int id, raised; float a, b; unsigned at; } ownAim;
+static void OwnAimHold(int id)
+{
+    void *actor = me == 2 && mainSim && id >= 0 && atAnimInput && !aimAnimOff ? FindActor(mainSim, id) : NULL;
+    if (!actor) return;
+    __try { ownAim.a = *(float *)((char *)actor + 0xe0); ownAim.b = *(float *)((char *)actor + 0xe4); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    ownAim.id = id; ownAim.raised = 0; ownAim.at = frame;
+}
+
+static void OwnAimRelease(void *sim)
+{
+    if (!ownAim.id) return;
+    int id = ownAim.id, raised = ownAim.raised;
+    ownAim.id = ownAim.raised = 0;
+    if (!raised || !FindActor(sim, id)) return;
+    __try { AnimAim(sim, id, 0); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { aimAnimOff = 1; }
+}
+
+/* Every frame of the guest's battle. */
+static void OwnAimWatch(void *sim)
+{
+    if (!ownAim.id) return;
+    if (!pending || frame - ownAim.at > 600) { OwnAimRelease(sim); return; }
+    char *actor = frame > ownAim.at ? (char *)FindActor(sim, ownAim.id) : NULL;
+    if (!actor) return;
+    __try
+    {
+        *(float *)(actor + 0xe0) = ownAim.a;
+        *(float *)(actor + 0xe4) = ownAim.b;
+        if (!ownAim.raised) { AnimAim(sim, ownAim.id, 1); ownAim.raised = 1; }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { aimAnimOff = 1; ownAim.id = 0; NetLog("# ERROR: the own aim pose could not be held: off"); }
 }
 
 /* The own aim, sent to the other player. */
@@ -3070,7 +3162,9 @@ static void Pump(void *sim)
         int behind = autoplay ? endsSeen < e->endsBefore : luaSeen < e->luaBefore;
         if (gatePassed != scriptPos + 1 && behind)
         {
-            if (++gateWait < GATE_TIMEOUT) return;
+            /* A live guest whose game didn't bring the mission's reinforcements stood frozen 15 s before the rejoin that
+             * set it right (2026-11-30, laptop test 12: "the guest just froze, then a desync"): 5 s. */
+            if (++gateWait < (live && guest ? LIVE_GATE_TIMEOUT : GATE_TIMEOUT)) return;
             NetLog("# DIFF: replay %d: waited %d frames for turn ends %d/%d, script %d/%d — going on", scriptPos + 1,
                    gateWait, endsSeen, e->endsBefore, luaSeen, e->luaBefore);
         }
@@ -3188,6 +3282,7 @@ static void Pump(void *sim)
             Sync(e, sim);
             HookRequestAction(sim, actor, e->index, t, (unsigned char)e->flag);   /* logs it as o=replay */
             NetFreeTarget(t);
+            if (e->byGuest && ownAim.id == ActorId(actor)) OwnAimRelease(sim);   /* the aim mode ends now, as on one PC */
         }
         if (scriptPos == scriptLen && !live) NetLog("# replay finished: %d entries", scriptLen);
     }
@@ -3790,6 +3885,55 @@ static void PathRefresh(void *sim)
     __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: doors: the reachable tiles could not be made again"); pathDirtyAt = 0; }
 }
 
+/* The Reaper's second shot (2026-11-30, laptop test 12, put off since test 9: "after a kill with the first attack it
+ * may walk instead of shooting again or cancelling; once attack is pressed it is right"). The PlayerTurnSimulator's
+ * update 0x456580 picks a recast by itself: selected crewmate idle ([actor + 0x1b4] < 0, [+ 0x1d8] = 0), no action
+ * picked ([pts + 0x30] < 0) and RecastIndex >= 0 -> usable (0x459ec0) and not to be skipped (0x38ee50 on the actor
+ * simulator 0xd50d0([pts + 8])) -> 0x45ad80(pts, index, 0): the recast's aim with its Cancel. With RecastIndex < 0 it
+ * shows the move cursor (0x458680). In a network game the kill comes later than the game expects (the guest's
+ * gap lines: points 0 first, the recast "rc=4:1" after it) and the move cursor stayed. Now, when this player's own
+ * selected crewmate sits idle with a recast and no points for RECAST_FRAMES while another mode is up, the same call
+ * is made here (the game's own checks first). */
+#define RVA_PtsUsable 0x459ec0
+#define RVA_ActorSim 0xd50d0
+#define RVA_RecastSkip 0x38ee50
+#define RVA_PtsRecast 0x45ad80
+#define RECAST_FRAMES 12
+typedef unsigned char (*PtsUsable_t)(void *pts, void *actor, int index);
+typedef void *(*ActorSim_t)(void *ctx);
+typedef unsigned char (*RecastSkip_t)(void *sim, void *actor, int index, unsigned char flag);
+typedef void (*PtsRecast_t)(void *pts, int index, unsigned char flag);
+static void RecastWatch(void *sim)
+{
+    static int frames, lastId = -1, fixes;
+    static unsigned fixedAt;
+    DWORD selected = ExeRva(RVA_PtsSelected), usable = ExeRva(RVA_PtsUsable), actorSim = ExeRva(RVA_ActorSim),
+          skip = ExeRva(RVA_RecastSkip), pick = ExeRva(RVA_PtsRecast), recast = ExeRva(RVA_RecastIndex);
+    if (!lastPts || !selected || !usable || !actorSim || !skip || !pick || !recast) return;
+    if (Busy(sim) || CutsceneNow() || (me == 2 && pending)) { frames = 0; return; }
+    __try
+    {
+        char *pts = (char *)lastPts, *actor = (char *)((PtsSelected_t)(base + selected))(pts);
+        if (!actor || !Mine(ActorId(actor)) || *(char *)(*(char **)(pts + 0x18) + 0x24)) { frames = 0; return; }
+        int id = ActorId(actor), r = ((RecastIndex_t)(base + recast))(actor), modeNow = *(int *)(pts + 0x30);
+        if (r < 0 || modeNow == r || *(int *)(actor + 0x90) > 0 || *(int *)(actor + 0x1b4) >= 0 || *(void **)(actor + 0x1d8)
+            || ActionUses(actor, r) <= 0) { frames = 0; return; }
+        if (id != lastId) { lastId = id; frames = 0; }
+        if (++frames < RECAST_FRAMES || (fixedAt && frame - fixedAt < 120)) return;
+        frames = 0;
+        fixedAt = frame;
+        int ok = ((PtsUsable_t)(base + usable))(pts, actor, r);
+        void *as = ok ? ((ActorSim_t)(base + actorSim))(*(void **)(pts + 8)) : NULL;
+        int skipIt = as ? ((RecastSkip_t)(base + skip))(as, actor, r, 1) : -1;
+        if (fixes++ < 30)
+            NetLog("# recast: crewmate %d idle with recast %d (uses %d) but mode %d (ui %d, flags %d/%d/%d): %s", id, r, ActionUses(actor, r), modeNow,
+                   *(unsigned char *)(*(char **)(*(char **)(pts + 0x28) + 0x960) + 0xf0), pts[0x34], pts[0x35], pts[0x36],
+                   !ok ? "not usable, left" : skipIt ? "the game would skip it, left" : "picked as the game does");
+        if (ok && !skipIt) ((PtsRecast_t)(base + pick))(pts, r, 0);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { static int told; if (!told++) NetLog("# ERROR: recast watch faulted"); frames = 0; }
+}
+
 /* Guest, a scene of its own (soloScene): the HUD status and the connection watch only. A mission it started itself
  * (Start Mission on its own world map) is left at once: the missions are the host's (the user, laptop test 11: "the
  * guest must not be able to start missions"); its bar / submarine / shops are its own to walk around in. */
@@ -3821,6 +3965,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
     {
         frame++;
         mainSim = sim;   /* the one tactics world (previews run on copies) */
+        mainSimScene = scenesMade;
         if (soloScene) { SoloTick(sim); return realSimUpdate(sim, arg); }
         ScanActors(sim);
         static unsigned sceneFrames;
@@ -3877,9 +4022,9 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         if (hosting) { HostPump(sim); TurnWatch(sim); }
         if (me && sim == mainSim) ApWatch(sim);
         Pump(sim);
-        if (me == 2) CamDeferRun();
+        if (me == 2) { CamDeferRun(); if (sim == mainSim) OwnAimWatch(sim); }
         if (otherActing && frame - otherActingAt > 10 && !Busy(sim)) otherActing = 0;   /* its action is over */
-        if (me && sim == mainSim) PathRefresh(sim);
+        if (me && sim == mainSim) { PathRefresh(sim); RecastWatch(sim); }
         if (sim == mainSim) { AiGuestDone(sim); AiCrewReport(sim); }
         if (me && sim == mainSim) { AimWatch(); AimDraw(sim); MoveWatch(); MoveDraw(sim); SelectWatch(sim); }
         if (me == 2 && live) StuckWatch();
@@ -3988,6 +4133,26 @@ static long long releasedCap = -1;   /* held HOLD_MAX frames at this step: not h
  * 3 s: "# world steps: ... counted from here"). */
 static unsigned long long worldClock;
 static unsigned long long WorldStepsNow(void) { return worldSteps; }
+
+/* The camera once per frame (2026-11-30, laptop test 12: "the camera still jerks at the start and the end of a move").
+ * The camera simulator (camerasimulator.cpp, update 0x5731b0(camera = [world + 0x330], WorldDt *) — targets at
+ * camera + 0xa4, its scripted pans) is stepped inside the world update with the step's unscaled dt, so it moved as
+ * many times in a frame as the world stepped there: the guest's world runs 0, 2 or 3 steps in a frame to keep up with
+ * the host (x3 before its own returned command, x1.5 once an action is over — "# jerk ... 2:3,0 1:8,0 2:4,0"), and the
+ * camera's motion jumped with it. Now in a battle of a network game the netplay's world steps leave the camera out
+ * and it is updated once per frame with the frame's time, after the steps: it eases on as on a single PC whatever the
+ * steps do. The actors it follows still move by steps; the camera's own smoothing takes those up. */
+typedef void (*CamUpdate_t)(void *camera, WorldDt *dt);
+static CamUpdate_t realCamUpdate;
+static void *camObj;
+static int camInSteps, camFrameOn;
+#define RVA_CamUpdate 0x5731b0
+
+static void HookCamUpdate(void *camera, WorldDt *dt)
+{
+    if (camInSteps) { camObj = camera; return; }   /* run once after the frame's steps (HookWorldUpdate) */
+    realCamUpdate(camera, dt);
+}
 
 /* The live guest's cushion behind the host's latest step (steps): the network's jitter. Raised by 2 (up to 18) each
  * time the world had to stand at the host's step, lowered by 1 (down to 6) after a minute without that. */
@@ -4253,6 +4418,8 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
     stepAcc += d;
     ULONG_PTR r = 0;
     int n = 0, held = 0;
+    int camOnce = realCamUpdate && camFrameOn && me && combatScene == 1;
+    if (camOnce) { camObj = NULL; camInSteps = 1; }
     for (; stepAcc >= FIXED_STEP && n < (behind ? 4 * CATCH_UP : 4); n++)
     {
         if (cap >= 0 && (long long)worldSteps >= cap && cap != releasedCap)
@@ -4289,6 +4456,18 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
         none.dt = 0;
         none.time = (double)worldClock * FIXED_STEP;
         r = realWorldUpdate(world, game, &none);
+    }
+    if (camOnce)
+    {
+        camInSteps = 0;
+        if (camObj)
+        {
+            WorldDt cam = *dt;
+            cam.dt = raw;
+            cam.time = (double)worldClock * FIXED_STEP;
+            __try { realCamUpdate(camObj, &cam); }
+            __except (EXCEPTION_EXECUTE_HANDLER) { camFrameOn = 0; NetLog("# ERROR: the camera's own update faulted: back with the world steps"); }
+        }
     }
     if (stepAcc > FIXED_STEP) stepAcc = 0;   /* too slow to keep up: the game slows down instead */
     if (held) LagWantHeld();
@@ -4423,6 +4602,13 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     lastPts = NULL;     /* the old scene's PlayerTurnSimulator */
     memset(slots, 0, sizeof slots);   /* and its portrait slots */
     skipUi = NULL;      /* and its HUD */
+    /* and its trace system: found once per game until 2.12.0, so after a rejoin / the next mission the other player's
+     * sight line was made with the old world's (faults at 0x124add / 0x28f8cd, then off after 12: laptop test 12, "the
+     * aim line sometimes doesn't show") */
+    traceSystem = aimUi = NULL;
+    memset(aims, 0, sizeof aims);
+    aimTraceFaults = aimTraceOff = 0;
+    ownAim.id = ownAim.raised = 0;
     ConvReset();
     camDefer.want = camDefer.due = 0;
     skipPending = 0;
@@ -6022,6 +6208,13 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         realSkinned = (PoseSim_t)InlineHook(RVA_Skinned, skinned, sizeof skinned, (void *)HookSkinned);
     }
     poseSteps = realActorPose && realSkinned;   /* one without the other: both stay per frame */
+    if (me && realWorldUpdate)
+    {
+        static const unsigned char camUpdate[] = { 0x48,0x8b,0xc4,0x55,0x53,0x56,0x48,0x8b,0xec,0x48,0x83,0xec,0x60,0x48,0x89,0x78,0x10 };
+        realCamUpdate = (CamUpdate_t)InlineHook(RVA_CamUpdate, camUpdate, sizeof camUpdate, (void *)HookCamUpdate);
+        camFrameOn = realCamUpdate != NULL;
+        NetLog(realCamUpdate ? "# camera: updated once per frame, not with each world step" : "# ERROR: camera update hook not installed: the camera goes with the world steps");
+    }
     if (me)
     {
         static const unsigned char animComp[] = { 0x48,0x8b,0xc4,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57 };
