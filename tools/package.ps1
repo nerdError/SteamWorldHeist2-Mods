@@ -41,6 +41,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 $cache = Join-Path $root 'obj\package'
+
+# Keep the per-folder INDEX.md code maps (for AI assistants) current; optional, needs Python.
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    & python (Join-Path $PSScriptRoot 'gen_code_index.py') | Out-Null
+}
 $mods = 'Randomizer', 'Turbo', 'Challenges', 'CheatMenu', 'MoreSlots', 'Coop', 'RemoteCoop', 'QuickStart', 'MapCoop'
 # Inputs of a mod outside its own folder (they go into its source hash).
 $modSources = @{
@@ -56,13 +61,14 @@ function Invoke-Dotnet([string[]]$dotnetArgs) {
     if ($LASTEXITCODE -ne 0) { throw "dotnet $($dotnetArgs -join ' ') failed" }
 }
 
-# Hash of every source file (path + content) under the given folders/files, bin\ and obj\ excluded.
+# Hash of every source file (path + content) under the given folders/files, bin\ and obj\ excluded (and the
+# generated INDEX.md files, which are never built in).
 function Get-SourceHash([string[]]$paths) {
     $sha = [Security.Cryptography.SHA256]::Create()
     $lines = foreach ($p in $paths) {
         $full = Join-Path $root $p
         $files = if (Test-Path $full -PathType Leaf) { Get-Item $full } else { Get-ChildItem $full -Recurse -File }
-        foreach ($f in $files | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }) {
+        foreach ($f in $files | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Name -ne 'INDEX.md' }) {
             $h = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($f.FullName)))
             "$($f.FullName.Substring($root.Length)) $h"
         }

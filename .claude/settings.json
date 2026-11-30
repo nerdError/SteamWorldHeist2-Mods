@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./dist/**)",
+      "Read(./obj/**)",
+      "Read(./.vs/**)",
+      "Read(**/bin/**)",
+      "Read(**/*.dll)",
+      "Read(**/*.rar)",
+      "Read(**/*.dat)",
+      "Read(**/*.ico)",
+      "Read(**/*.pak)"
+    ]
+  }
+}
