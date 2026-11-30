@@ -316,6 +316,9 @@ Slots 1 and 2 belong to the player — don't touch. Autoplay record — `instanc
 `swh2_net_record_user_run6.log`). First `--guest-plays` run: 57/57 commands, battle to the end; compare stopped at facing
 (known) and e=.
 
+Real input: `--no-talk-keys` (autopilot doesn't press in dialogue, "mouse on" lets OS mouse events through) +
+`powershell -File tools/nettest_keys.ps1 -Who host|guest -Do space|click|hold` (PostMessage into the SDL window);
+dialogue sync shows in `# conv state` lines of both logs.
 ## AI plays the crew in tests (2026-11-29, stand)
 So tests play a mission like people (not replaying an old odd record), the crew is handed to the game's AI. Enabled only
 by test setting Coop `testAi` (`--set Coop.testAi=true`) + line `aicrew` in `swh2_net.txt` (`nettest run --ai`); no effect

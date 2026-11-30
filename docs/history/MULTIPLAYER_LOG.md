@@ -597,3 +597,18 @@ Host log `swh2_net_record_user_laptop13_20261130.log`, guest log `swh2_net_guest
   swallows that call in the frame an own type-3 command was sent, and runs it right after the returned command's
   RequestAction (as on one PC); dropped command / 600 frames → run anyway. Aim lines to the host paused meanwhile. World
   untouched. Stand `--guest-plays`: guest 0 DIFF (the AI guest doesn't use the PTS, so the hold itself is untested).
+
+## Fourteenth human game (2026-11-30, laptop guest) → Coop 2.13.4: dialogue sync rebuilt
+Host log 13:01 (opening dialogue of wc_23 stuck ~5 min on both, then 1/4/5/6/end within seconds).
+- **Cause**: `ConvWatch` "followed" the other player by setting `seq+0x90` — that is the conversation SKIP flag (`0x12bab0`
+  sets it from the skip button; any state ends the whole conversation), and only at state 2. Lines wait for input in
+  state 3, so the follower never moved (or skipped everything). Conversation state machine (`0x12d000`): 1 next node,
+  2 shown (`0x12de70` → 3 once typed / `+0x90`), 3 waiting: `0x12da30` ends a Say once `+0x98` is set and the UI is idle
+  (`0x15a100`), 4 → `+0x88`++. A press in the dialogue box (Space/Return/A = `menu_accept`, left click = `mouse_primary`,
+  ConversationUI `0x15a424`) calls `0x134d20(cb, &choice)`: -1 → `+0x94` = -1, `+0x98` = 1; -2 → `+0x90` (skip all).
+- **Now**: each game counts presses that ended a waiting line (state 3 left with `+0x98`), tells when ahead
+  (`conv <n> <presses>`, `gconv`; 9999 = ended); the other sets `+0x94=-1, +0x98=1` on its waiting line until even.
+  `# conv state` diagnostic line per change. Stand with real PostMessage input (`--no-talk-keys`, `tools/nettest_keys.ps1`):
+  host Space/click → guest follows line by line; guest Space → host follows; hold C on either → both skip (skipcut /
+  `cutscene skipped: the other player skipped it`, or presses through on 9999).
+- Stand findings: the autopilot drops all OS mouse events in test runs (so earlier stand clicks proved nothing).

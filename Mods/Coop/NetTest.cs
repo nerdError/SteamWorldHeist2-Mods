@@ -204,7 +204,7 @@ public static class NetTest
     /// the pause menu's Load checkpoint): its dll asks for a save, the guest's is to quit and join from it.</param>
     /// <param name="rejoinSec">The guest quits to the main menu this long into its battle (autopilot "quit"); its dll is to
     /// take the host's latest save of the battle, Continue by itself and replay on from there (compared from that save).</param>
-    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0)
+    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0, bool talkKeys = true)
     {
         differs = true;
         stand = string.Equals(Path.GetFullPath(host.Root), Path.GetFullPath(guest.Root), StringComparison.OrdinalIgnoreCase);
@@ -237,6 +237,7 @@ public static class NetTest
         // (its game saves there, held until the guest comes); the guest's dll is to quit to the main menu and Continue into it.
         // --next: the host goes straight into its next battle (CheatMenu "mission", the game's ChangeMission) while the
         // guest wins and goes to the world map: its dll is to see the host's new battle, quit to the main menu and Continue.
+        if (!talkKeys) { hostScript.Remove("cutscenes on"); hostScript.Insert(0, "mouse on"); }   // --no-talk-keys: dialogue waits for real input (sent from outside)
         File.WriteAllLines(AutoScriptFile, hostScript);
 
         // The guest: same start save in its own slot, live replay from the host, same autopilot.
@@ -260,6 +261,7 @@ public static class NetTest
         if (rejoinSec > 0) guestScript.AddRange(new[] { $"wait {rejoinSec * 1000}", "quit" });
         if (next) guestScript.AddRange(toMap);
         if (mapQuit) guestScript.AddRange(toMap.Concat(new[] { "wait 30000", "quit" }));
+        if (!talkKeys) { guestScript.Remove("cutscenes on"); guestScript.Insert(0, "mouse on"); }
         File.WriteAllLines(Path.Combine(GuestDir, "swh2_net_autorun.txt"), guestScript);
         if (stand) sb.AppendLine($"Test stand: {host.Root}, host = game instance {StandHostInstance} ({HostDir}), guest = instance {StandHostInstance + 1} ({GuestDir}).");
         sb.AppendLine($"Guest: test start in its slot {gslot + 1} ({guestSlot}, what was there kept as .nettest-kept), replays live from 127.0.0.1:{port}.");

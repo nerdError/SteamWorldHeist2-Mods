@@ -293,6 +293,7 @@ static int autoCutscenes, autoEnterMs, autoOver;   /* autoOver: "over" waits for
 static ULONGLONG autoEnterPressed, autoEnterSince;   /* "enter": a battle that runs after the command (not the last one) */
 static ULONGLONG autoCutPolled, autoCutPressed;
 static int autoOn, autoDone, autoPopups, autoKeySc, autoKeySym, autoPhase, windowId = 1;
+static int autoMouse;   /* "mouse on": the OS's mouse events reach the game in a test run (input sent from outside) */
 static ULONGLONG autoNext, autoPolled, autoPopupSeen, autoKeyUntil;
 /* After "quit": no keys (popups / cutscenes) until a battle runs again, the dll's Continue brings it back. */
 static ULONGLONG autoQuitAt;
@@ -380,6 +381,7 @@ static void AutoStep(void)
         }
         if (strcmp(cmd, "checkpoint") == 0) { NetLoadCheckpoint(); continue; }
         if (strcmp(cmd, "aim") == 0) { int o = 1, sec = 20; sscanf(line, "%*s %d %d", &o, &sec); NetTestAim(o, sec); continue; }
+        if (strcmp(cmd, "mouse") == 0) { autoMouse = strcmp(arg, "on") == 0; continue; }
         if (strcmp(cmd, "cutscenes") == 0) { autoCutscenes = strcmp(arg, "on") == 0; continue; }
         if (strcmp(cmd, "popups") == 0) { autoPopups = strcmp(arg, "on") == 0; autoPopupSeen = NetPopupTick(); continue; }
         if (strcmp(cmd, "pad") == 0)
@@ -459,7 +461,7 @@ static int __cdecl HookPollEvent(void *ev)
         /* Test runs need no mouse, and the player's real one must not steer them: hovering the window put the title
          * menu cursor on Options, and the autopilot's Return opened the settings (the run hung there). The game takes
          * the pointer position only from these events (SDL_GetMouseState is read for the buttons alone). */
-        if (autoOn && type >= 0x400 && type <= 0x403) continue;
+        if (autoOn && !autoMouse && type >= 0x400 && type <= 0x403) continue;
         int menu = MenuMode();
         /* Key down (not a repeat: SDL_KeyboardEvent.repeat at 13): Esc toggles the menu mode; Enter / Space / Esc and
          * a left click close a tutorial popup. */

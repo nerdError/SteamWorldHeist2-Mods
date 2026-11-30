@@ -317,33 +317,36 @@ static void HookSkipUpdate(void *ui, void *dt)
     }
 }
 
-/* ---- conversation lines, both games (2026-11-29) ----
- * The players click through a dialogue line by line — not the skip button (no "skipcut" in a whole session with
- * dialogues: "the cutscene skip sync still doesn't work"), so each game's dialogue went at its own player's pace.
- * The SequenceSimulator's first not-done sequence (as SkipState) named "SequenceConversation" (vtable[1] GetName,
- * the game's own test 0x12ca50) is run by ConversationSimulator 0x12d000: [+0x88] = line (node) index, [+0x68] state
- * (2 = the line is shown and waits), [+0x90] = "go on" (the click; 0x12bab0 sets it for a skip request too),
- * [+0x80] = the conversation (its nodes: vector [+0xa0, +0xa8)). A line this game went past is told to the other
- * ("conv <n> <lines> <line>": host's log / guest's "gconv"; n = the scene's n-th conversation, line 9999 = it ended
- * here); the other sets [+0x90] at its waiting line until it is as far. Whoever clicks, both dialogues go on. */
+/* ---- conversation lines, both games ----
+ * The players click through a dialogue line by line, each game at its own player's pace unless told. The
+ * SequenceSimulator's first not-done sequence named "SequenceConversation" (vtable[1] GetName, the game's own test
+ * 0x12ca50) is run by ConversationSimulator 0x12d000: [+0x80] = the conversation (nodes: vector [+0xa0, +0xa8); a Jump
+ * node switches it), [+0x88] = node index, [+0x68] state (1 next node, 2 the line is being shown, 3 shown and waiting:
+ * 0x12da30 ends it once [+0x98] is set and the UI is idle, 4 done, 5 conversation over). A press in the dialogue box is
+ * the UI's "continue" 0x134d20(cb, &choice): choice -1 -> [+0x94] = -1, [+0x98] = 1 (0x12de70 clears it when the
+ * next line waits). [+0x90] is NOT a press: it skips the whole conversation (0x12bab0 sets it for the skip button).
+ * Each game counts the presses that ended a waiting line (state 3 left with [+0x98] set) and tells the other when it is
+ * ahead ("conv <n> <presses>": host's log / guest's "gconv"; n = the scene's n-th conversation, 9999 = it ended here);
+ * the other presses its waiting line until it has as many. Whoever clicks, both dialogues go on line by line. */
 #define CONV_SLOTS 16
-static struct { int n, lines, line; } convWant[CONV_SLOTS];
-static int convCount, convLine = -1, convLines, convOff;
+#define CONV_ENDED 9999
+static struct { int n, presses; } convWant[CONV_SLOTS];
+static int convCount, convPresses, convState, convOff;
 static char *convSeq;
 
 static void ConvFromLine(const char *text)
 {
-    int n, lines, line;
-    if (sscanf(text, "%d %d %d", &n, &lines, &line) != 3 || n <= 0) return;
+    int n, presses;
+    if (sscanf(text, "%d %d", &n, &presses) != 2 || n <= 0) return;
     int k = n % CONV_SLOTS;
-    if (convWant[k].n != n) { convWant[k].n = n; convWant[k].lines = lines; convWant[k].line = line; }
-    else if (line > convWant[k].line) convWant[k].line = line;
+    if (convWant[k].n != n) { convWant[k].n = n; convWant[k].presses = presses; }
+    else if (presses > convWant[k].presses) convWant[k].presses = presses;
 }
 
-static void ConvTell(int n, int lines, int line)
+static void ConvTell(int n, int presses)
 {
     char text[64];
-    sprintf(text, "%d %d %d", n, lines, line);
+    sprintf(text, "%d %d", n, presses);
     if (me == 1) NetLog("conv %s", text);
     else if (me == 2 && live) { char g[80]; sprintf(g, "gconv %s", text); NetTcpSend(g); }
 }
@@ -351,10 +354,15 @@ static void ConvTell(int n, int lines, int line)
 static void ConvReset(void)
 {
     memset(convWant, 0, sizeof convWant);
-    convCount = convLines = 0;
-    convLine = -1;
+    convCount = convPresses = convState = 0;
     convSeq = NULL;
     convOff = 0;
+}
+
+static int ConvWanted(void)
+{
+    int k = convCount % CONV_SLOTS;
+    return convWant[k].n == convCount ? convWant[k].presses : 0;
 }
 
 /* Every frame of the game (HookGameUpdate), in a battle. */
@@ -380,24 +388,37 @@ static void ConvWatch(void)
             int alive = 0;
             for (char **p = *(char ***)st, **end = *(char ***)(st + 8); p < end && convSeq; p++)
                 if (*p == convSeq) alive = !(*(unsigned *)(convSeq + 0xc) & 0x40000);
-            if (convSeq && !alive) { ConvTell(convCount, convLines, 9999); convSeq = NULL; }   /* ended here */
+            if (convSeq && !alive) { if (ConvWanted() < CONV_ENDED) ConvTell(convCount, CONV_ENDED); convSeq = NULL; }
             return;
         }
-        if (cur != convSeq) { convSeq = cur; convCount++; convLine = -1; }
+        if (cur != convSeq) { convSeq = cur; convCount++; convPresses = 0; convState = 0; }
         char *conv = *(char **)(cur + 0x80);
         int line = *(int *)(cur + 0x88), state = *(int *)(cur + 0x68);
-        convLines = conv ? (int)((*(char **)(conv + 0xa8) - *(char **)(conv + 0xa0)) / 8) : 0;
-        if (line > convLine)
         {
-            if (convLine >= 0) ConvTell(convCount, convLines, line);
-            convLine = line;
+            /* Diagnostics: every change of line / state / press (node kind by its vtable RVA). */
+            static int lastLine = -2, lastState = -2, lastPress = -2;
+            if (line != lastLine || state != lastState || cur[0x98] != lastPress)
+            {
+                lastLine = line; lastState = state; lastPress = cur[0x98];
+                int lines = conv ? (int)((*(char **)(conv + 0xa8) - *(char **)(conv + 0xa0)) / 8) : 0;
+                char **nodes = conv ? *(char ***)(conv + 0xa0) : NULL;
+                unsigned vt = nodes && line >= 0 && line < lines && nodes[line] ? (unsigned)(*(char **)nodes[line] - base) : 0;
+                NetLog("# conv state f=%u w=%llu: conversation %d line %d/%d state %d pressed %d presses %d/%d node vt %x", frame,
+                       WorldStepsNow(), convCount, line, lines, state, cur[0x98], convPresses, ConvWanted(), vt);
+            }
         }
-        int k = convCount % CONV_SLOTS;
-        if (convWant[k].n == convCount && convWant[k].lines == convLines && convWant[k].line > line && state == 2 && !cur[0x90])
+        if (convState == 3 && state != 3 && cur[0x98])
+        {
+            convPresses++;
+            if (convPresses > ConvWanted()) ConvTell(convCount, convPresses);   /* this player's own press */
+        }
+        convState = state;
+        if (state == 3 && !cur[0x98] && ConvWanted() > convPresses)
         {
             static int toldFor = -1;
-            cur[0x90] = 1;
-            if (toldFor != convCount) { toldFor = convCount; NetLog("# conversation %d: the other player went on, this one too (line %d of %d)", convCount, line + 1, convLines); }
+            *(int *)(cur + 0x94) = -1;   /* as the UI's "continue" 0x134d20 */
+            cur[0x98] = 1;
+            if (toldFor != convCount) { toldFor = convCount; NetLog("# conversation %d: the other player went on, this one too", convCount); }
         }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
