@@ -354,10 +354,12 @@ static void Pump(void *sim)
         }
         gateWait = 0;
         gatePassed = scriptPos + 1;
-        /* Tests (aicrew): a turn end of the host only once that faction's turn (fa= in the host's end line) is on here
-         * too — applied between two factions (the turn banner) or still in the one before, it ended the wrong one and
-         * the turn order here fell a faction behind the host's (2026-11-29). */
-        if (aiCrew && guest && e->kind == 'e' && (e->name[0] ? !FactionIs(sim, e->name) : !TurnBegun(sim)))
+        /* A turn end of the host only once that faction's turn (fa= in the host's end line) is on here too — applied
+         * between two factions (the turn banner) or still in the one before, it ended the wrong one and the turn order
+         * here fell a faction behind (aicrew tests 2026-11-29). In real games too: the host's enemy turn ended in the
+         * frame of the guest's gend, the guest forced it during its banner, its next turn never began, no
+         * reinforcements, rejoin (laptop tests 12 and 18). */
+        if (guest && e->kind == 'e' && (e->name[0] ? !FactionIs(sim, e->name) : !TurnBegun(sim)))
         {
             static int waitFor = -1, waited;
             if (waitFor != scriptPos) { waitFor = scriptPos; waited = 0; }
@@ -376,7 +378,7 @@ static void Pump(void *sim)
         if (enemyEnd && idle >= IDLE_FRAMES && clearedFor != scriptPos + 1)
         {
             clearedFor = scriptPos + 1;
-            NetLog("# turn end %d: the host's AI was done, turn of %d actors ended", scriptPos + 1, FinishFaction(sim));
+            NetLog("# turn end %d: the host's AI was done, turn of %d actors ended (faction here '%s', the host's '%s')", scriptPos + 1, FinishFaction(sim), FactionName(sim), e->name);
         }
         if (idle < (enemyEnd ? IDLE_FRAMES : gameGives ? endWait : idleFrames)) return;
         if (!autoplay && e->statesBefore > statesSynced)

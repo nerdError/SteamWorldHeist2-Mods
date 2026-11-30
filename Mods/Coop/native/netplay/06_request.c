@@ -191,7 +191,7 @@ static ULONG_PTR HookFactionDone(void *turn)
         unsigned *r = Rng();
         endsLogged++;
         char fa[48] = "";
-        if (aiCrew && hosting && mainSim && FactionName(mainSim)[0]) sprintf(fa, " fa=%s", FactionName(mainSim));   /* tests: whose turn */
+        if (hosting && mainSim && FactionName(mainSim)[0]) sprintf(fa, " fa=%s", FactionName(mainSim));   /* whose turn: the guest ends it only once it is on there */
         NetLog("end %u o=%s r=%08x:%08x e=%d f=%u w=%llu%s%s%s", ++seq, OriginLabel(origin), r ? r[0] : 0, r ? r[1] : 0,
                EntityCount(mainSim), frame, worldSteps, fa, bySuffix, !expected || expected == turn ? "" : "  # object differs from the simulator slot"); RngMark();
     }

@@ -244,7 +244,7 @@ int NetParseLine(const char *line, void *entry)
     {
         const char *r = strstr(line, " r=");
         if (r && sscanf(r + 3, "%x:%x", &e->z, &e->w) != 2) return -1;
-        const char *fa = strstr(line, " fa=");   /* tests (aicrew): the faction whose turn it ended */
+        const char *fa = strstr(line, " fa=");   /* the faction whose turn it ended */
         if (fa) sscanf(fa + 4, "%31s", e->name);
         e->kind = 'e';
     }

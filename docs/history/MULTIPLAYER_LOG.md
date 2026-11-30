@@ -652,3 +652,12 @@ Camera fine (user). Mission 1 dialogue sync worked.
 - **Evacuation on the guest: no notice.** The guest's own turn end (gend) at an evac point bypassed `HookPlayerTurnOver`;
   now it shows `evac_host` too. Crouch/button visuals not addressed.
 - Stand `--guest-plays`: guest 0 DIFF / 0 errors.
+
+## Eighteenth human game (2026-11-30, laptop guest) → Coop 2.13.8: guest ends a turn only once that faction's is on
+Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_20261130.log`. One desync (rejoin worked).
+- Same as test 12: the guest's gend ended the crew turn, the host's enemy turn ended in the same frame (end 31/32,
+  f=6467), then the host's Lua brought reinforcements (cmds 33–38). The guest replayed end 31, forced end 32 45 frames
+  later (FinishFaction) — likely during its turn banner, before the enemy turn had begun — its next turn never began,
+  no Lua spawn (`waited … script 6/12`), actors 364/365 missing → rejoin. The aicrew-only rule "a host turn end only
+  once that faction's turn is on here" (`fa=` in the end line) now holds for every guest; the host always logs `fa=`.
+  FinishFaction line shows both factions. Stand `--guest-plays`: guest 0 DIFF. Unverified that the banner was the cause.

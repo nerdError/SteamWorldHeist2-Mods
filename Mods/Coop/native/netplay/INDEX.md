@@ -16,7 +16,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   2 HookRequestAction() · 95 HookFactionDone() · 208 SyncDone() · 226 Rejoin() · 260 Resync() · 267 SyncRequest()
 - `07_names.c` (179) — Nicknames in the game's string table, main-menu net info labels.
   3 TextValue() · 26 SetText() · 49 ApplyNames() · 103 Fill() · 122 MenuInfo() · 155 SetName()
-- `08_replay.c` (476) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
+- `08_replay.c` (478) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
   2 LoadGuestPlay() · 32 GuestPlayPump() · 59 Refuse() · 66 HostPlay() · 225 HostPump() · 265 FollowVictory() · 276 HostMovedOn() · 281 Pump()
 - `09_watch.c` (671) — Per-frame watches: AP, evacuation, TurnWatch, WatchOther, SelectWatch, AI crew in tests, stuck/diagnostics, recast.
   3 CutsceneNow() · 16 CurrentFactionActors() · 40 QuietReport() · 63 EndsPlayed() · 70 ApWatch() · 120 EvacReady() · 137 GuestEvacNote() · 146 HookPlayerTurnOver() · 164 EvacInstead() · 181 TurnWatch() · 217 WatchOther() · 307 SelectWatch() · 363 AiCrewFactions() · 412 AiOwnFilter() · 430 AiHostHold() · 441 AiGuestDone() · 462 HookTurnOver() · 477 HookBeginFaction() · 491 AiCrewReport() · 520 StuckWatch() · 540 LuaStale() · 549 Diagnostics() · 583 PathRefresh() · 618 RecastWatch() · 656 SoloTick()
