@@ -6,21 +6,15 @@ MoreSlots (exe), Coop (network play: Lua + exe patch loading a native C dll — 
 RemoteCoop (Parsec co-op on one game; shares Coop's Lua, dll and `Mods/Coop/CoopShared.cs`; can't be on with Coop),
 QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory for Claude are English (cheaper).
 
-## Finding things cheaply (token budget — follow this)
-- **Code: open the folder's `INDEX.md` first** (generated: every file's summary + every function/class with its line
-  number) → `Read` with `offset`/`limit` around that line. Folders: `SWH2.Core/`, `SWH2.Core/Core/`,
-  `SWH2.Core/Modding/`, `SWH2.ModLoader/`, `SWH2.Cli/`, `SWH2.Setup/`, `Mods/<Id>/` (+ `Lua/`, `native/`), `tools/`,
-  `tools/mods/`, `tools/re/`. After adding/moving/renaming code run `python tools/gen_code_index.py` (build does it too).
-- **Docs: `grep -n "^#" <doc>` for the headings, then Read only that section.** Never read a big doc whole.
+## Finding things cheaply (general rules: ~/.claude/TOKENS.md)
+- Code maps: `INDEX.md` in `SWH2.Core/`, `SWH2.Core/Core/`, `SWH2.Core/Modding/`, `SWH2.ModLoader/`, `SWH2.Cli/`,
+  `SWH2.Setup/`, `Mods/<Id>/` (+ `Lua/`, `native/`), `tools/`, `tools/mods/`, `tools/re/`. After adding/moving/renaming
+  code run `python tools/gen_code_index.py` (build does it too).
 - Never read whole (grep / Read a range only): `Mods/Coop/native/netplay.c` (6k lines), `docs/FILE_INDEX.md`,
   `docs/history/*`, `tools/mods/make_rebel_campaign.py`, `SWH2.Core/Maps/gog.map`, `Mods/Coop/native/map_gog.h`,
-  `Mods/Randomizer/mod.json`, `SWH2.ModLoader/MainForm.cs`. Player READMEs (`README.md`, `Mods/*/README.md`,
-  `docs/GUIDE_*.md`) only when editing them. Binaries (`*.dll`, `*.rar`, `*.dat`, `*.ico`), `dist/`, `obj/`: never.
-- Prefer `Grep` with `-n` + a path/glob over broad searches; `output_mode: files_with_matches` first when unsure.
-- Long build/test output: pipe through `tail`/`grep` (errors, summary lines), don't dump it.
-- New history (play-test results, per-version changelogs) goes to `docs/history/`, not into the reference docs;
-  reference docs keep only how things work now. Write AI-facing docs, comments and memory in terse English.
-  Player-facing texts (READMEs, `docs/GUIDE_*.md`, `docs/NEXUS_LOADER.md`, `docs/nexus/*`) stay English + Russian.
+  `Mods/Randomizer/mod.json`, `SWH2.ModLoader/MainForm.cs`.
+- Player-facing texts (`README.md`, `Mods/*/README.md`, `docs/GUIDE_*.md`, `docs/NEXUS_LOADER.md`, `docs/nexus/*`) stay
+  English + Russian; everything else for Claude in terse English. History → `docs/history/`.
 
 ## Where to look
 | Topic | Doc |
