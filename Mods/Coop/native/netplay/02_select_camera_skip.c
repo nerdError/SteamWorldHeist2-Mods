@@ -328,12 +328,18 @@ static void HookSkipUpdate(void *ui, void *dt)
  * state after the fact). [+0x90] is NOT a press: it skips the whole conversation (0x12bab0, for the skip button).
  * Each game counts its player's presses on a waiting Speak line (hook on 0x134d20) and tells the other ("conv <n>
  * <presses>": host's log / guest's "gconv"; n = the scene's n-th conversation, 9999 = it ended here); the other presses
- * its waiting Speak lines (as 0x134d20 does) until it has as many. Whoever clicks, both dialogues go on line by line. */
+ * its waiting Speak lines until it has as many — through the UI's own answer 0x15cac0(ui, -1) (what a press in the box
+ * calls; it takes the box's one-shot callback at ui + 0xb8 (none: [ui + 0xf0] = 0) and calls it = 0x134d20). Setting
+ * [+0x98] directly left that callback in the UI: the next speaker's box (the captain's radio) never showed on the guest.
+ * The UI: [conversation simulator + 0x20]; the simulator: [world + 0x468] (0x480a10 updates it). */
 #define CONV_SLOTS 16
 #define CONV_ENDED 9999
 #define RVA_ConvContinue 0x134d20
 #define RVA_ConvCurrent 0x12ca50
+#define RVA_ConvAnswer 0x15cac0
 typedef void (*ConvContinue_t)(void *cb, int *choice);
+typedef void (*ConvAnswer_t)(void *ui, int choice);
+static void *convWorld;   /* the battle's world (HookWorldUpdate) */
 typedef char *(*ConvCurrent_t)(void *sim);
 static ConvContinue_t realConvContinue;
 static struct { int n, presses; } convWant[CONV_SLOTS];
@@ -363,6 +369,7 @@ static void ConvReset(void)
     convCount = convPresses = 0;
     convSeq = NULL;
     convOff = 0;
+    convWorld = NULL;
 }
 
 static int ConvWanted(void)
@@ -452,14 +459,31 @@ static void ConvWatch(void)
                        WorldStepsNow(), convCount, line, lines, state, cur[0x98], convPresses, ConvWanted(), IsSpeak(node));
             }
         }
+        static int waitFrom = -1;
         if (state == 3 && !cur[0x98] && ConvWanted() > convPresses && IsSpeak(node))
         {
             static int toldFor = -1;
-            *(int *)(cur + 0x94) = -1;   /* as the UI's "continue" 0x134d20 */
-            cur[0x98] = 1;
-            convPresses++;
+            char *sim = convWorld ? *(char **)((char *)convWorld + 0x468) : NULL;
+            char *ui = sim ? *(char **)(sim + 0x20) : NULL;
+            DWORD answer = ExeRva(RVA_ConvAnswer);
+            if (waitFrom < 0) waitFrom = (int)frame;
+            if (ui && answer && *(void **)(ui + 0xf0))
+            {
+                ((ConvAnswer_t)(base + answer))(ui, -1);   /* HookConvContinue counts it */
+                waitFrom = -1;
+            }
+            else if ((int)frame - waitFrom > 120)
+            {
+                /* no answer the box would take: on without the UI (its box may stay) */
+                *(int *)(cur + 0x94) = -1;
+                cur[0x98] = 1;
+                convPresses++;
+                waitFrom = -1;
+                NetLog("# conversation %d: the dialogue box takes no answer: line %d passed without it", convCount, line);
+            }
             if (toldFor != convCount) { toldFor = convCount; NetLog("# conversation %d: the other player went on, this one too", convCount); }
         }
+        else waitFrom = -1;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {

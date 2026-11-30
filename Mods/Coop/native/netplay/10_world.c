@@ -403,6 +403,7 @@ static long long StepCap(int stopped)
 static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
 {
     if (mode == NET_OFF || soloScene || !dt || Origin() == ORIGIN_PREVIEW) return realWorldUpdate(world, game, dt);
+    convWorld = world;
     float d = dt->dt;
     if (!(d > 0)) d = 0;
     if (d > 0.1f) d = 0.1f;

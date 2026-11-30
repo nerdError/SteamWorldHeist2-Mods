@@ -623,3 +623,12 @@ showed on the client; the dialogue hung before them."
   `0x12ca50([cb+8])` in state 3 on a ConversationSpeak node — RTTI name from vtable[-1] COL); the follower presses only
   Speak nodes (Wait nodes end by timer on both). Stand with real Space presses (`tools/nettest_keys.ps1`), both
   directions: 7 presses each side, captain's line shown on both, lines change within a few frames.
+
+## Sixteenth human game (2026-11-30, laptop guest) → Coop 2.13.6: follower answers through the dialogue UI
+"No delays now, but the captain's lines never showed on the guest; it stopped on the enemy's last line." Logs: the guest's
+conversation state went through every line in step with the host — only its dialogue box stayed. The follower set
+`+0x94/+0x98` directly; the UI's one-shot answer callback (ui+0xb8, `[ui+0xf0]` set) was never taken, so the next
+speaker's box didn't open. Now the follower calls the UI's own answer `0x15cac0(ui, -1)` (ui = `[[world+0x468]+0x20]`,
+world from `HookWorldUpdate`), which calls `0x134d20` (counted by the hook); direct flags only after 120 frames without
+a callback (logged). Stand: host and guest boxes identical at the sub-conversation line and the last line; regular
+`--guest-plays` run guest 0 DIFF.
