@@ -6,7 +6,7 @@ own bots; ideally the whole game later. Level 1 (Parsec stream + per-device inpu
 
 Related: [EXE_NOTES.md](EXE_NOTES.md) ("Multiplayer: tactics internals"), [LUA_API.md](LUA_API.md).
 Tools: `tools/re/xref.py` (strings, callers, call tree, imports — on the ORIGINAL exe from backup), `tools/re/show.py`,
-`tools/re/pe.py`. Code map: `Mods/Coop/INDEX.md`, `Mods/Coop/native/INDEX.md` (netplay.c is 6k lines — use it).
+`tools/re/pe.py`. Code map: `Mods/Coop/INDEX.md`, `Mods/Coop/native/netplay/INDEX.md` (netplay.c = 13 topic parts in `native/netplay/`, one translation unit).
 
 > **Log** (human play tests, Coop 2.x versions, polish, run results) — [history/MULTIPLAYER_LOG.md](history/MULTIPLAYER_LOG.md),
 > chronological, **newest last** (last entry = current Coop state). This file: how it works + reference only; write new

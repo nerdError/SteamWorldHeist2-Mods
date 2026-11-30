@@ -567,3 +567,10 @@ host per-frame log `swh2_net_motion_host_laptop12.log` (all in the host data fol
   (`OwnAimHold`/`OwnAimWatch`/`OwnAimRelease`). Grenade untouched (own weapon).
 - Not done: the other player's grenade shows with the main weapon (action weapon not sent); move start delay (cushion
   `lagWant` up to 18 steps + catch-up) — with the camera decoupled from steps the world could speed up more while idle.
+
+## Coop 2.13.1 (2026-11-30): netplay.c split, no behaviour change
+- `native/netplay.c` (6.2k lines) split by topic into `native/netplay/01_state.c` … `13_install.c` (177–662 lines each),
+  `#include`d by netplay.c in the original order — still one translation unit, statics unchanged. Proof: `cl /EP` output
+  of netplay.c before/after identical (53814 non-blank lines). `srcid.ps1` hashes the parts too (dll source id changed →
+  version bump so host and guest builds match). Offline tests pass; stand `--guest-plays`: guest 0 DIFF / 0 errors
+  (facing at #4 as before).

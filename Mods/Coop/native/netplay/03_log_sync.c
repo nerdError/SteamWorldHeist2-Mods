@@ -1,0 +1,475 @@
+/* Netplay log writing, command targets as bytes, RNG / entity counter sync, actor lookup and ordinals, sending commands. Part of netplay.c (included in order). */
+static void GuestLogFlush(void)
+{
+    static ULONGLONG last;
+    ULONGLONG now = GetTickCount64();
+    if (!glogOn || now - last < 200 || NetTcpState() != NET_TCP_CONNECTED) return;
+    last = now;
+    HANDLE f = CreateFileW(outPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    static char buf[65536];
+    LARGE_INTEGER size, at;
+    DWORD got = 0;
+    at.QuadPart = glogAt;
+    if (GetFileSizeEx(f, &size) && size.QuadPart > glogAt && SetFilePointerEx(f, at, NULL, FILE_BEGIN))
+        ReadFile(f, buf, (DWORD)(size.QuadPart - glogAt < (long long)sizeof buf - 1 ? size.QuadPart - glogAt : sizeof buf - 1), &got, NULL);
+    CloseHandle(f);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    int start = 0, sent = 0;
+    for (int i = 0; i < (int)got && sent < 200; i++)
+    {
+        if (buf[i] != '\n') continue;
+        int end = i;
+        if (end > start && buf[end - 1] == '\r') end--;
+        /* + the guest's commands, turn ends, turns (Lua) and spawns: its freeze in laptop test 12 (reinforcements the
+         * host's game spawned and the guest's didn't) couldn't be followed without them */
+        static const char *kinds[] = { "scene ", "cmd ", "end ", "turn ", "spawn ", "actor " };
+        int send = end > start && buf[start] == '#';
+        for (int k = 0; k < 6 && !send && end > start; k++)
+            send = end - start > (int)strlen(kinds[k]) && memcmp(buf + start, kinds[k], strlen(kinds[k])) == 0;
+        if (send)
+        {
+            char line[460];
+            int n = end - start < 400 ? end - start : 400;
+            int k = sprintf(line, "glog %02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
+            memcpy(line + k, buf + start, n);
+            line[k + n] = 0;
+            if (!NetTcpSend(line)) break;
+            sent++;
+        }
+        start = i + 1;
+    }
+    glogAt += start;   /* up to the last complete line sent (or skipped) */
+}
+
+void NetLog(const char *fmt, ...)
+{
+    if (!outPath[0]) return;
+    FILE *f = _wfopen(outPath, L"a");
+    if (!f) return;
+    va_list a;
+    va_start(a, fmt);
+    vfprintf(f, fmt, a);
+    va_end(a);
+    fputc('\n', f);
+    fclose(f);
+}
+
+const char *NetOriginName(int o)
+{
+    static const char *names[] = { "other", "player", "ai", "lua", "projectile", "preview", "replay" };
+    return o >= 0 && o <= ORIGIN_REPLAY ? names[o] : "?";
+}
+
+/* Origin of a call from the game's return addresses (Steam-build RVAs, innermost first). Frames in the ActorSimulator itself
+ * (move requests 0x38c2c0 call RequestAction) are skipped. */
+int NetClassify(const DWORD *rvas, int n) { return NetClassifyReal(rvas, n, 0); }
+
+/* real: the call is on the main tactics world, so it is no preview even with outcomesimulator.cpp on the stack (run 6:
+ * enemy moves after a shot came that way, were counted as previews and never logged). */
+int NetClassifyReal(const DWORD *rvas, int n, int real)
+{
+    for (int i = 0; i < n; i++)
+    {
+        DWORD r = rvas[i];
+        if (r >= 0x388000 && r < 0x39e000) continue;              /* actorsimulator.cpp */
+        if (r >= 0x4548e0 && r < 0x455eb0) { if (real) continue; return ORIGIN_PREVIEW; }  /* outcomesimulator.cpp */
+        if (r >= 0x455eb0 && r < 0x45e000) return ORIGIN_PLAYER;   /* playerturnsimulator.cpp */
+        if (r >= 0x43a000 && r < 0x43e000) return ORIGIN_AI;       /* enemyturnsimulator.cpp */
+        if (r >= 0x460000 && r < 0x465000) return ORIGIN_PROJECTILE;
+        if ((r >= 0x316000 && r < 0x32b000) || (r >= 0x26c000 && r < 0x272000)) return ORIGIN_LUA;
+    }
+    return ORIGIN_OTHER;
+}
+
+static int OriginOf(int real)
+{
+    void *frames[16];
+    DWORD rvas[16];
+    int n = RtlCaptureStackBackTrace(1, 16, frames, NULL), m = 0;
+    for (int i = 0; i < n; i++)
+    {
+        ULONG_PTR a = (ULONG_PTR)frames[i];
+        if (a > (ULONG_PTR)base && a < (ULONG_PTR)base + 0x1000000) rvas[m++] = SteamRva((DWORD)(a - (ULONG_PTR)base));
+    }
+    return NetClassifyReal(rvas, m, real);
+}
+
+static int Origin(void) { return OriginOf(0); }
+
+static void Hex(char *out, const unsigned char *p, int n)
+{
+    static const char d[] = "0123456789abcdef";
+    for (int i = 0; i < n; i++) { out[2 * i] = d[p[i] >> 4]; out[2 * i + 1] = d[p[i] & 15]; }
+    out[2 * n] = 0;
+}
+
+/* Target variant -> type + flat bytes (vectors: their elements; path: the trailing 8 bytes, then the nodes). */
+int NetTargetBytes(const unsigned char *t, unsigned char *out, int max, int *type)
+{
+    *type = (signed char)t[0x20];
+    switch (*type)
+    {
+    case 0: return 0;
+    case 1: memcpy(out, t, 8); return 8;
+    case 2: case 3: memcpy(out, t, 4); return 4;
+    case 4: case 5:
+    {
+        const unsigned char *first = *(unsigned char *const *)t, *last = *(unsigned char *const *)(t + 8);
+        int extra = *type == 4 ? 8 : 0, n = (int)(last - first);
+        if (n < 0 || n + extra > max || n % (*type == 4 ? 16 : 8)) return -1;
+        if (extra) memcpy(out, t + 0x18, 8);
+        memcpy(out + extra, first, n);
+        /* Path nodes: the last 4 bytes are padding holding leftovers of a pointer (differ between game starts). */
+        if (*type == 4) for (int k = 12; k < n; k += 16) memset(out + extra + k, 0, 4);
+        return n + extra;
+    }
+    default: return -1;
+    }
+}
+
+/* Inverse of NetTargetBytes; vectors point into a malloc'ed buffer the caller frees (NetFreeTarget): the game copies
+ * the target (variant copy constructor), it never keeps ours. */
+int NetBuildTarget(unsigned char *t, int type, const unsigned char *data, int len)
+{
+    memset(t, 0, TARGET_SIZE);
+    t[0x20] = (unsigned char)type;
+    switch (type)
+    {
+    case 0: return len == 0;
+    case 1: if (len != 8) return 0; memcpy(t, data, 8); return 1;
+    case 2: case 3: if (len != 4) return 0; memcpy(t, data, 4); return 1;
+    case 4: case 5:
+    {
+        int extra = type == 4 ? 8 : 0, n = len - extra;
+        if (n < 0 || n % (type == 4 ? 16 : 8)) return 0;
+        unsigned char *buf = n ? (unsigned char *)malloc(n) : NULL;
+        if (n && !buf) return 0;
+        if (n) memcpy(buf, data + extra, n);
+        *(unsigned char **)t = buf;
+        *(unsigned char **)(t + 8) = buf + n;
+        *(unsigned char **)(t + 16) = buf + n;
+        if (extra) memcpy(t + 0x18, data, 8);
+        return 1;
+    }
+    default: return 0;
+    }
+}
+
+void NetFreeTarget(unsigned char *t)
+{
+    if (t[0x20] == 4 || t[0x20] == 5) free(*(void **)t);
+    t[0x20] = 0xff;
+}
+
+static unsigned *Rng(void) { return *(unsigned **)atRngPtr; }
+
+/* World RNG (2026-11-28): the game has one RNG, and between world steps the UI, particles and drawing turn it a
+ * different number of times on every PC — a shot started with the same RNG had it different already at the first world
+ * step after it, and now and then ended differently (the guest's shot hit, the host's missed). The fixed world steps
+ * (HookWorldUpdate) run on their own RNG state: swapped in before each step, out after it. Wherever the log has an
+ * RNG (cmd/end/spawn/scene, host and guest alike: the guest logs the synced value) the world RNG is set to it
+ * (RngMark), so both games start each stretch of steps from the same state and the steps keep it the same. */
+static unsigned worldRng[2];
+static int worldRngSet;
+/* Animation RNG (2026-11-28, CosmeticRng): the random start point of an animation (0x56529d) and the seed of a new
+ * animation component (0x563700) — in the cosmetic RNG they differed on every PC, and with them the poses (lockstep,
+ * HookWorldUpdate). Set from the RNG wherever the world RNG is (RngMark), so both games draw the same from there. */
+static unsigned *animRng;
+static void RngMark(void)
+{
+    unsigned *r = Rng();
+    if (r) { worldRng[0] = r[0]; worldRng[1] = r[1]; worldRngSet = 1; }
+    if (r && animRng)
+    {
+        animRng[0] = (r[0] ^ 0x2545f491u) | 1;
+        animRng[1] = (r[1] ^ 0x9e3779b9u) | 1;
+    }
+}
+
+/* The entity id counter of the world of sim (NULL if unreadable). */
+static int *EntityCounter(void *sim)
+{
+    if (!sim) return NULL;
+    __try
+    {
+        int *c = (int *)(*(char **)((char *)sim + 0x10) + 0x1c48 + 0x58);
+        volatile int probe = *c;
+        (void)probe;
+        return c;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return NULL; }
+}
+
+static int EntityCount(void *sim)
+{
+    int *c = EntityCounter(sim);
+    return c ? *c : -1;
+}
+
+/* RNG + entity counter to the recorded values (what the host would send). */
+static void Sync(const Entry *e, void *sim)
+{
+    if (autoplay) return;
+    unsigned *r = Rng();
+    if (r && (e->z || e->w)) { r[0] = e->z; r[1] = e->w; }
+    /* Only forwards: a lower counter would hand out ids of entities that still exist (crashed the game in run 2). */
+    /* Actors are matched by ordinal, so a counter that ran ahead (more effects here) is no longer an error. */
+    int *c = EntityCounter(sim);
+    if (c && e->ent > *c) *c = e->ent;
+}
+
+static int ActorId(void *actor)
+{
+    __try { return **(int **)actor; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+
+static void ActionName(void *actor, int index, char *out, int max)
+{
+    out[0] = 0;
+    __try
+    {
+        unsigned char *first = *(unsigned char **)((char *)actor + 0x50), *last = *(unsigned char **)((char *)actor + 0x58);
+        if (index < 0 || index >= (last - first) / 0x38) return;
+        unsigned char *s = first + index * 0x38;
+        size_t len = *(size_t *)(s + 0x10), cap = *(size_t *)(s + 0x18);
+        const char *p = cap >= 16 ? *(const char **)s : (const char *)s;
+        if (len >= (size_t)max) len = max - 1;
+        for (size_t i = 0; i < len; i++) out[i] = p[i] > ' ' && p[i] < 127 ? p[i] : '_';
+        out[len] = 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(out, "?"); }
+}
+
+/* Actor with this id in the world of sim: same walk as IsActionsOngoing (std::list, actor embedded at node+0x18). */
+static void *FindActor(void *sim, int id)
+{
+    __try
+    {
+        void *out[4] = {0};
+        char *world = *(char **)((char *)sim + 0x10);
+        ((ActorStorage_t)atActorStorage)(world + 0x1c48, out);
+        char **head = *(char ***)((char *)out[0] + 0xd0);
+        int guard = 0;
+        for (char **node = (char **)*head; node != head && guard < 4096; node = (char **)*node, guard++)
+        {
+            void *actor = (char *)node + 0x18;
+            if (ActorId(actor) == id) return actor;
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return NULL;
+}
+
+static int OrdinalOf(int id)
+{
+    for (int i = 0; i < ordLen; i++)
+        if (ordIds[i] == id) return i;
+    return -1;
+}
+
+static int IdOfOrdinal(int ordinal, int fallback) { return ordinal >= 0 && ordinal < ordLen ? ordIds[ordinal] : fallback; }
+
+/* New actors get the next ordinals, in list order. A new world (another mission) starts over. */
+static void ScanActors(void *sim)
+{
+    if (sim != ordSim)
+    {
+        ordSim = sim;
+        ordLen = 0;
+        /* Joined inside the host's mission: the host's numbering (it counts actors gone before the save too). */
+        if (joinedMid && !ordSeeded && live)
+        {
+            /* The host writes its table when the guest (re)joins: it may still be on its way. */
+            ULONGLONG until = GetTickCount64() + 2000;
+            do { ReadMore(); if (ordSeedLen < 0) Sleep(20); } while (ordSeedLen < 0 && GetTickCount64() < until);
+            if (ordSeedLen > 0)
+            {
+                ordSeeded = 1;
+                memcpy(ordIds, ordSeed, ordSeedLen * sizeof ordIds[0]);
+                ordLen = ordSeedLen;
+                NetLog("# joined inside the host's mission: %d actor ordinals taken from the host", ordLen);
+            }
+            else
+            {
+                /* Without the host's numbering the actors here get other ordinals than at the host: every correction
+                 * found "missing" actors and rejoined again (laptop test 10). Asked again; taken when it comes. */
+                NetLog("# ERROR: joined inside the host's mission, but no actor table from the host yet: asked again");
+                NetTcpSend("rejoin");
+            }
+        }
+    }
+    else if (joinedMid && !ordSeeded && live && ordSeedLen > 0)
+    {
+        ordSeeded = 1;
+        memcpy(ordIds, ordSeed, ordSeedLen * sizeof ordIds[0]);
+        ordLen = ordSeedLen;
+        NetLog("# the host's actor table came late: %d actor ordinals taken from the host", ordLen);
+    }
+    __try
+    {
+        void *out[4] = {0};
+        char *world = *(char **)((char *)sim + 0x10);
+        ((ActorStorage_t)atActorStorage)(world + 0x1c48, out);
+        char **head = *(char ***)((char *)out[0] + 0xd0);
+        /* Actors new since the last scan, numbered in id order = creation order (the list order of actors spawned in
+         * the same frame differs between runs: run 4 had 177,176,175 against 179,180). */
+        int fresh[64], n = 0, guard = 0;
+        for (char **node = (char **)*head; node != head && guard < MAX_ACTORS; node = (char **)*node, guard++)
+        {
+            int id = ActorId((char *)node + 0x18);
+            if (id < 0 || OrdinalOf(id) >= 0 || n >= 64) continue;
+            int k = n++;
+            while (k > 0 && fresh[k - 1] > id) { fresh[k] = fresh[k - 1]; k--; }
+            fresh[k] = id;
+        }
+        for (int i = 0; i < n && ordLen < MAX_ACTORS; i++)
+        {
+            ordIds[ordLen] = fresh[i];
+            NetLog("actor %d o=%d f=%u", fresh[i], ordLen, frame);
+            ordLen++;
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+/* Recorded target -> local bytes: an actor target (type 2 with to=) gets the local id of that ordinal. */
+static void LocalTargetData(const Entry *e, unsigned char *data)
+{
+    memcpy(data, e->data, e->dataLen);
+    if (e->type == 2 && e->dataLen == 4 && e->to >= 0)
+    {
+        int id = IdOfOrdinal(e->to, *(int *)e->data);
+        memcpy(data, &id, 4);
+    }
+}
+
+static void OwnAimHold(int id);
+
+/* Guest: one command to the host (see "Guest commands"); 0 = not connected. */
+static int SendCommand(int ao, int index, int type, const unsigned char *data, int len, int to, int flag, const char *name)
+{
+    static char hex[2 * (MAX_VEC_BYTES + 8) + 1], line[2 * (MAX_VEC_BYTES + 8) + 128];
+    if (gaveUp) { NetLog("# out of step with the host: command %s of actor ordinal %d not sent", name, ao); return 0; }
+    Hex(hex, data, len);
+    sprintf(line, "gcmd ao=%d i=%d t=%d:%s to=%d fl=%d f=%u", ao, index, type, hex, to, flag, frame);
+    if (!NetTcpSend(line)) { NetLog("# not connected: command %s of actor ordinal %d not sent to the host", name, ao); return 0; }
+    if (!pending) { pendingFrame = frame; pendingAt = frame; pendingSentAt = GetTickCount64(); }
+    pending++;
+    NetLog("# to host: %s %s", name, line);
+    if (type == 3 && (strstr(name, "shoot") || strstr(name, "shot"))) OwnAimHold(IdOfOrdinal(ao, -1));   /* the weapon's own shots: a grenade's aim is another weapon */
+    return 1;
+}
+
+/* Guest: asks the host to end the turn (once per turn). */
+static void SendEnd(const char *why)
+{
+    if (endAskedFor == endsArrived || gaveUp) return;
+    char line[64];
+    sprintf(line, "gend n=%d", endsArrived);
+    if (!NetTcpSend(line)) { NetLog("# not connected: turn end not sent to the host"); return; }
+    endAskedFor = endsArrived;
+    NetLog("# to host: %s (%s)", line, why);
+}
+
+static void *FactionDoneObject(void *sim)
+{
+    __try
+    {
+        int slot = *(int *)atFactionDoneTypeId;
+        char *sims = *(char **)((char *)sim + 8);
+        if (slot < 0 || slot > 256 || !sims) return NULL;
+        return *(void **)(sims + 8 + slot * 8);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return NULL; }
+}
+
+/* The faction whose turn it is: turn state [+0x08..] faction names (MSVC std::string, 32 bytes: inline text or pointer,
+ * size +0x10, capacity +0x18), [+0x20] the current one's index. */
+static const char *FactionName(void *sim)   /* "" between two factions */
+{
+    static char name[32];
+    name[0] = 0;
+    __try
+    {
+        char *turn = sim ? (char *)FactionDoneObject(sim) : NULL, *state = turn ? *(char **)(turn + 0x18) : NULL;
+        if (!state) return name;
+        int i = *(int *)(state + 0x20);
+        char **v = (char **)(state + 8);
+        if (i < 0 || i >= (v[1] - v[0]) / 32) return name;
+        char *s = v[0] + i * 32;
+        unsigned long long size = *(unsigned long long *)(s + 0x10), cap = *(unsigned long long *)(s + 0x18);
+        if (size < sizeof name) { memcpy(name, cap >= 16 ? *(char **)s : s, size); name[size] = 0; }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { name[0] = 0; }
+    return name;
+}
+static int FactionIs(void *sim, const char *name) { return strcmp(FactionName(sim), name) == 0; }
+#define AI_TURN(sim) (aiCrew && me && FactionIs(sim, "townsfolk"))   /* the AI crew's turn in a network game */
+
+/* A faction's turn is on (the turn state's index is set: not between two factions / before the first). */
+static int TurnBegun(void *sim)
+{
+    __try
+    {
+        char *turn = sim ? (char *)FactionDoneObject(sim) : NULL, *state = turn ? *(char **)(turn + 0x18) : NULL;
+        return state && *(int *)(state + 0x20) >= 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+static int Busy(void *sim)
+{
+    __try { return ((IsActionsOngoing_t)atIsActionsOngoing)(sim) != 0; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 1; }
+}
+
+/* ---- the other player's aim: its crewmate raises the weapon and shows the sight line ----
+ * Aiming is a mode of TacticsTargetUI: every UI frame it runs 0x608da0(ui, float *dt, AimState *s = ui + 0x20)
+ * (ui + 0xfc actor id, + 0x100 action index; s + 0x6d angle valid, s + 0xc8 sight line shown). The aim angle lives in
+ * the actor: + 0xe0 (shown, with the sway) and + 0xe4 (where the stick / mouse points); the sight line is a trace
+ * projectile held by the actor (shared_ptr at + 0xf8): 0x376e30 makes it if there is none, 0x377290 points it along
+ * + 0xe0 — what the UI does every frame for the selected crewmate, and charging enemies (modifier
+ * ShowActorProjectileTrace, 0x3ba750) do for one that isn't selected.
+ * The player's own aim is sent ~15 times a second (host: "aim ..." lines in its log, the guest reads them with it;
+ * guest: "gaim ..." to the host), "off" when the aim mode is left:
+ *   aim ao=<actor ordinal> i=<action index> a=<angle +0xe0> b=<angle +0xe4> s=<sight line shown> v=<angle valid>
+ *   aim ao=<actor ordinal> off
+ * The other game sets the angles of that crewmate, the "aim" animation input and the sight line — only while its world
+ * is idle and (guest) has played everything the host sent before, and takes it all down when a command of that actor
+ * starts. Not synchronized: the actor's facing (aiming behind turns it around: the angle is relative to the facing). */
+typedef void (*AimUpdate_t)(void *ui, float *dt, void *state);
+typedef void *(*Store_t)(void *components);
+typedef void *(*Component_t)(void *storage, int id);
+typedef void *(*WeaponDef_t)(void *unused, void *name);
+typedef ULONG_PTR (*MapFind_t)(void *map, void *view);
+typedef void *(*TraceMake_t)(void *body, void *actor, void *weapon, void *action, float a);
+typedef void (*TraceAim_t)(void *body, void *actor, void *trace, float a, unsigned char valid);
+typedef void (*PtrReset_t)(void *sharedPtr);
+typedef void (*AnimInput_t)(void *unused, void *anim, void *view, unsigned char on);
+#define RVA_AimUpdate 0x608da0
+#define RVA_ActorStore 0x124a70    /* (world + 0x1c48) -> actor storage */
+#define RVA_BodyStore 0xd2580      /* (world + 0x1c48) -> storage of the component the sight line code gets first */
+#define RVA_AnimStore 0x27ee00     /* (world + 0x1c48) -> animation storage */
+#define RVA_Component 0xcdc90      /* (storage, id) -> component or NULL */
+#define RVA_WeaponDef 0x11ba20     /* (-, std::string *weapon name: actor + 0x288, or + 0x268 when that is empty) */
+#define RVA_ActionMap 0xeb07c0     /* action definitions by name: find 0xbad10(map, string_view *) -> index */
+#define RVA_ActionMapEnd 0xeb07d8
+#define RVA_ActionMapIdx 0xeb07e8  /* entries of 40 bytes, value index at + 0x20 */
+#define RVA_ActionDefs 0xeb07a8    /* value index * 2 -> definition */
+#define RVA_MapFind 0xbad10
+#define RVA_TraceMake 0x376e30
+#define RVA_TraceSystem 0x27ec60   /* (world) -> the system the trace code wants first: what the modifier passes */
+#define RVA_TraceAim 0x377290
+#define RVA_PtrReset 0x18d8f0
+#define RVA_AnimInput 0x565890
+#define AIM_SEND_MS 40   /* 25 a second (~1.5 KB/s); the other game glides between them (AIM_GLIDE) */
+#define AIM_GLIDE 0.3f   /* share of the way to the last received angle the shown one goes per frame */
+#define AIM_OFF_MS 200
+
+static AimUpdate_t realAimUpdate;
+static char *atActorStore, *atBodyStore, *atAnimStore, *atComponent, *atWeaponDef, *atMapFind, *atTraceMake, *atTraceAim,
+            *atPtrReset, *atAnimInput, *atActionMap, *atActionMapEnd, *atActionMapIdx, *atActionDefs, *atTraceSystem;
+typedef struct { const char *p; size_t n; } View;

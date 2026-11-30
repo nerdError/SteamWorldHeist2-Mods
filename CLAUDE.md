@@ -10,7 +10,7 @@ QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory f
 - Code maps: `INDEX.md` in `SWH2.Core/`, `SWH2.Core/Core/`, `SWH2.Core/Modding/`, `SWH2.ModLoader/`, `SWH2.Cli/`,
   `SWH2.Setup/`, `Mods/<Id>/` (+ `Lua/`, `native/`), `tools/`, `tools/mods/`, `tools/re/`. After adding/moving/renaming
   code run `python tools/gen_code_index.py` (build does it too).
-- Never read whole (grep / Read a range only): `Mods/Coop/native/netplay.c` (6k lines), `docs/FILE_INDEX.md`,
+- Never read whole (grep / Read a range only): `docs/FILE_INDEX.md`,
   `docs/history/*`, `tools/mods/make_rebel_campaign.py`, `SWH2.Core/Maps/gog.map`, `Mods/Coop/native/map_gog.h`,
   `Mods/Randomizer/mod.json`, `SWH2.ModLoader/MainForm.cs`.
 - Player-facing texts (`README.md`, `Mods/*/README.md`, `docs/GUIDE_*.md`, `docs/NEXUS_LOADER.md`, `docs/nexus/*`) stay
