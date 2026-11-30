@@ -3,7 +3,7 @@
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
 - `MapCoop.csproj` (19)
-- `MapCoopMod.cs` (53) — World map netplay (docs/MULTIPLAYER.md, "Карта мира"): a separate mod for now, next to NE Co-op (network).
+- `MapCoopMod.cs` (53) — World map netplay (docs/MULTIPLAYER.md, "World map"): a separate mod for now, next to NE Co-op (network).
   12 class MapCoopMod · 18 Apply() · 25 AddDllLoader() · 51 RunCommand()
 - `MapTest.cs` (142) — Unattended world map tests (developer): swh2 maptest ….
   14 class MapTest · 22 Run() · 57 Opt() · 63 Account() · 65 DllDir() · 68 Probe() · 107 Edit() · 116 EditRegex() · 125 ShowWindow() · 128 MinimizeGame() · 136 KillGame()

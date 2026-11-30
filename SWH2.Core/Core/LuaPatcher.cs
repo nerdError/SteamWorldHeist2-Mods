@@ -1,7 +1,7 @@
 namespace SWH2.Core;
 
 /// <summary>
-/// Shared helpers for Lua mods (proven recipe, docs/MODDING.md "Как устроен Lua-мод"). Changes stack, so several
+/// Shared helpers for Lua mods (proven recipe, docs/MODDING.md "Lua mod recipe"). Changes stack, so several
 /// mods can each add a module, mission hooks and strings without overwriting each other's system.lua / csv.
 /// </summary>
 public sealed class LuaPatcher(GameContent content)

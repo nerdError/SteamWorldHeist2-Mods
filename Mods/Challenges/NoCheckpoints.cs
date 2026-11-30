@@ -5,7 +5,7 @@ namespace SWH2.Mods.Challenges;
 /// <summary>
 /// "No checkpoints": no "Load Checkpoint" in missions (pause menu and the objective-failed popup).
 /// Can't be done in XML — SaveRestorePoints=0 crashes the game, 1 still allows going back a turn
-/// (docs/EXE_NOTES.md, "Точки отката") — so bool HasRestorePoint() is patched to always return false.
+/// (docs/EXE_NOTES.md, "Load Checkpoint restore points") — so bool HasRestorePoint() is patched to always return false.
 /// Its only callers are the restore itself, the pause-menu button and the fail popup.
 /// </summary>
 public static class NoCheckpoints

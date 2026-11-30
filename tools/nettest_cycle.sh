@@ -1,5 +1,5 @@
 #!/bin/bash
-# Unattended netplay test cycle (docs/MULTIPLAYER.md, "Автоматический прогон"): checks that the built Coop dll really
+# Unattended netplay test cycle (docs/MULTIPLAYER.md, "Automated run"): checks that the built Coop dll really
 # is in the game folder (build.cmd skips folders whose game runs), installs the test mod set (Coop with netTest, Turbo
 # fast), makes a fresh record (autoplay) unless --replay-only, replays against it and compares.
 #   bash tools/nettest_cycle.sh [--replay-only] [slot]      (slot default 6 = bank "nettest start")

@@ -186,7 +186,7 @@ public static class NetTest
     public static string GuestReplayedLog => Path.Combine(GuestDir, "swh2_net_replayed.log");
 
     /// <summary>
-    /// Network test on one PC (docs/MULTIPLAYER.md, "Сеть"): <paramref name="host"/> (started first, instance 1) plays the
+    /// Network test on one PC (docs/MULTIPLAYER.md, "Network step 1"): <paramref name="host"/> (started first, instance 1) plays the
     /// test start by itself (autoplay of the current record) and streams its log over TCP; <paramref name="guest"/>
     /// (instance 2) loads the same start and replays live what arrives, its AI off. Then the host's record is compared
     /// with what the guest did. The guest has to keep its saves apart from the host's: a GOG copy (saves in

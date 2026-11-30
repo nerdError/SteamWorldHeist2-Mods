@@ -1,4 +1,4 @@
-"""Builds the 'TestCampaign' loose-file mod: an alternative campaign on the original map (docs/MODDING.md, "Своя кампания").
+"""Builds the 'TestCampaign' loose-file mod: an alternative campaign on the original map (docs/MODDING.md, "Own campaign").
 
 How it replaces the story without breaking references:
   - every original quest stays defined (conversations, personas, cutscenes, worldmap.lua and missions refer to them by

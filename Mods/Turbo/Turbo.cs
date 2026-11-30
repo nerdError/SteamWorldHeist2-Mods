@@ -5,7 +5,7 @@ namespace SWH2.Mods.Turbo;
 
 /// <summary>
 /// Faster battles: speeds up enemy turns and enemy/turret/reinforcement intros (and, if set, your own turn), while
-/// cutscenes and dialogue stay at normal speed (docs/EXE_NOTES.md, "Скорость боя").
+/// cutscenes and dialogue stay at normal speed (docs/EXE_NOTES.md, "Battle speed").
 ///
 /// The tactics world writes its time scale to game+0x1b70 every frame; the whole simulation's dt is multiplied
 /// by it. The hook replaces that store (`movss [rdx+0x1b70], xmm1`) with a jump to code in a new section that

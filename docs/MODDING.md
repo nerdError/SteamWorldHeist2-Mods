@@ -1,393 +1,336 @@
-# Моды на игровой процесс — состояние работы и как продолжать
+# Gameplay mods — state and how to continue
 
-Входная точка для продолжения работы над модами (в т.ч. в новом чате). Детали по адресам exe —
-[EXE_NOTES.md](EXE_NOTES.md), список Lua-функций движка — [LUA_API.md](LUA_API.md), данные игры — [FILE_MAP.md](FILE_MAP.md).
+Entry point for mod work. Exe addresses — [EXE_NOTES.md](EXE_NOTES.md), engine Lua functions — [LUA_API.md](LUA_API.md),
+game data — [FILE_MAP.md](FILE_MAP.md). The game is final (studio gone), so hard-coded exe addresses are fine.
+Goal: Nexus releases — **SWH2 Mod Loader** + mods. Since 2026-11-21 everything is a repo project (README.md,
+docs/MAKING_MODS.md); the Python tools below are for research/prototypes only.
 
-Контекст: игра больше не обновляется (студия распалась), поэтому патчить exe по жёстким адресам — нормально.
-Цели пользователя: публикация на Nexus — загрузчик **SWH2 Mod Loader** + 3 мода (Randomizer, Turbo, Challenges).
-С 2026-11-21 всё это — проекты в репозитории (README.md, docs/MAKING_MODS.md); Python-инструменты ниже —
-только для исследований и прототипов.
-
-## Текущее состояние (2026-11-20)
-
-| Что | Статус |
+## State (as of 2026-11-20…22; newer per-mod state lives in memory notes / mod READMEs)
+| What | Status |
 |---|---|
-| Lua-моды через `Game.pak` (свой модуль, хуки миссий, файл состояния, свои строки) | **Проверено в игре** (LuaProbe v4) |
-| Ускорение всего боя ×3 (`exe_patch.py apply tactics_speed`) | **Проверено в игре** — работает; заменено патчем `turbo` |
-| `turbo` v1 (камера ×6 по флагу показа) | Проверен: лишне ускорял катсцены и показ своего выстрела — заменён |
-| `turbo` v2: ход врагов ×3, показ врагов/турелей/подкреплений ×6, катсцены/диалоги/свой ход ×1 | Установлен, **в игре ещё не проверен** |
-| Чит-меню: мод **CheatMenu** — с 2026-11-21 полноценный мод `Mods/CheatMenu` (плагин: Lua через `ctx.Lua`, окно через `IModTool`, `swh2 cheat` через `IModCommand`); вывод байт-в-байт = старому `make_cheat_menu.py` | Lua-часть **работает в игре** (heartbeat из миссии `east_caribbea_06` получен 2026-11-20); сами читы — спросить |
-| Челлендж «без гринда» (`Mods/Challenges/NoGrind.cs`) | Сделан, **в игре ещё не проверен** |
-| Челлендж «без чекпоинтов» (`Mods/Challenges/NoCheckpoints.cs`, exe) | Сделан, **не установлен и не проверен** |
-| Челлендж «выход = отступление» (`Mods/Challenges/QuitForfeits.cs`, Lua `OnMissionResume`) | Сделан (2026-11-21), проверен в `sim_sandbox.py --resume`, **в игре не проверен** |
-| Challenges 1.1 (2026-11-22): мутаторы на всю игру (`Mutators.cs`: экипажу 1 HP, врагам 1 HP кроме боссов, взрывные выстрелы, взрыв при смерти), Permadeath и One life (`Hardcore.cs`, Lua + скрытые квесты), общий скрипт `swh2_generic.lua` для процедурных боевых миссий (`MissionScripts.cs`) | Собрано, `--dry-run` (детерминизм, вместе с Randomizer+CheatMenu), Lua — `sim_sandbox.py` + сценарий из нескольких миссий. **В игре не проверено** — см. «Хардкор и мутаторы» |
-| Другие челленджи | Идеи — ниже |
-| Randomizer 1.1 (2026-11-21): миссии на карте, логика ключевых предметов (таймлайн из `outsets.xml`), магазины, шапки врагов, характеристики оружия (balanced/chaos), перки классов, реплики/выкрики, внешность NPC | Собрано, проверено на копии игры (`--dry-run`: детерминизм, все файлы патчатся на месте, `roundtrip` 0/0). **В игре не проверено** — особенно миссии (метки карты), NPC (модели/анимации) и логика ключевых предметов |
-| Randomizer 1.3: характеристики утилит (balanced: цена следует за силой) и способностей (balanced: шаг силы = ±1 шестерня) | Собрано, `--dry-run` (детерминизм, `roundtrip` 0/0). **В игре не проверено** |
-| Randomizer 1.2: шапки экипажа, характеристики экипажа, модели оружия, снаряды, музыка, освещение миссий, названия (CSV всех языков) | Собрано, `--dry-run` (детерминизм, `roundtrip` 0/0); `personas.xml` и `entities.crew.xml` переписываются целиком (добавляются элементы). **В игре не проверено** — особенно снаряды не своего класса, `BaseStats` у отдельного персонажа (слияние с `CREW`) и чужие модели оружия в руках |
-| **SWH2 Mod Loader 1.0** (GUI-менеджер модов + CLI + API `mod.json`/`IModPlugin`) и моды Randomizer / Turbo / Challenges | Собраны (`tools/package.ps1` → `dist/`), проверены на копии игры: рандомизатор байт-в-байт = старый, exe Turbo+NoCheckpoints байт-в-байт = `exe_patch.py`, миграция старой раскладки, откат. **В игре ещё не проверены**, в установленную игру не ставились |
-| Новый контент: тестовая миссия **NewMissionTest** (`tools/mods/make_new_mission_test.py`) | **Проверено в игре** (миссия, скрипт, строки); перенесена к бару Angler's Reef — см. «Новый контент» |
-| Своя кампания: **TestCampaign** (`tools/mods/make_test_campaign.py`) — 3 миссии + свои квесты, оригинальный сюжет отключён | Сгенерирован, dry-run ок, **в игре не проверен** |
-| Сюжетная кампания **RebelCampaign** «Разорванная цепь» (`tools/mods/make_rebel_campaign.py`, `docs/CAMPAIGN_REBELS.md`) — восток, союзники-ИИ, 6 миссий-концептов | Сгенерирован, sim_sandbox + dry-run ок, **в игре не проверен** |
-| **Coop** «NE Co-op Missions» (2026-11-27, уровень 1 мультиплеера): игра одиночная, хост стримит её (Parsec), мод делит экипаж между 2–4 игроками, показывает владельцев и блокирует чужие устройства (патч exe + DLL-фильтр SDL) | Собран, `--dry-run` (детерминизм, вместе со всеми модами, в т.ч. exe-модами), `sim_sandbox.py`, офлайн-тест DLL. **В игре не проверен** — см. «Кооп» |
+| Lua mods via `Game.pak` (own module, mission hooks, state file, own strings) | **verified in game** (LuaProbe v4) |
+| Whole battle ×3 (`exe_patch.py apply tactics_speed`) | verified; replaced by `turbo` |
+| `turbo` v1 (camera ×6 by show flag) | verified: also sped up cutscenes and own shot — replaced |
+| `turbo` v2: enemy turn ×3, enemy/turret/reinforcement intro ×6, cutscenes/dialogue/own turn ×1 | installed, not verified in game |
+| **CheatMenu** (`Mods/CheatMenu`: Lua via `ctx.Lua`, window via `IModTool`, `swh2 cheat` via `IModCommand`; output byte-identical to old `make_cheat_menu.py`) | Lua part **works in game** (heartbeat from `east_caribbea_06`, 2026-11-20); cheats themselves — ask the user |
+| "No grind" (`Mods/Challenges/NoGrind.cs`) | built, not verified in game |
+| "No checkpoints" (`NoCheckpoints.cs`, exe) | built, not verified |
+| "Quit = forfeit" (`QuitForfeits.cs`, Lua `OnMissionResume`) | built 2026-11-21, `sim_sandbox.py --resume` ok, not verified in game |
+| Challenges 1.1: mutators (`Mutators.cs`: crew 1 HP, enemies 1 HP except bosses, explosive shots, death blast), Permadeath/One life (`Hardcore.cs`, Lua + hidden quests), shared `swh2_generic.lua` for procedural combat missions (`MissionScripts.cs`) | dry-run deterministic (with Randomizer+CheatMenu), sim_sandbox multi-mission ok; not verified in game — see "Hardcore and mutators" |
+| Randomizer 1.1: map missions, key item logic (`outsets.xml` timeline), shops, enemy hats, weapon stats (balanced/chaos), job perks, lines/barks, NPC looks | dry-run ok (deterministic, in-place patching, `roundtrip` 0/0); not verified in game — esp. map markers, NPC models/animations, key item logic |
+| Randomizer 1.2: crew hats/stats, weapon models, projectiles, music, mission lighting, names (CSV, all languages) | dry-run ok; `personas.xml`/`entities.crew.xml` fully rewritten (elements added); not verified — esp. off-class projectiles, per-persona `BaseStats` (merge with `CREW`), foreign weapon models |
+| Randomizer 1.3: utility stats (balanced: price follows power), ability stats (balanced: power step = ±1 cog) | dry-run ok; not verified |
+| Loader 1.0 (GUI + CLI + `mod.json`/`IModPlugin` API) + Randomizer/Turbo/Challenges | checked on a game copy: randomizer byte-identical to old, Turbo+NoCheckpoints exe byte-identical to `exe_patch.py`, legacy layout migration, restore |
+| **NewMissionTest** (`tools/mods/make_new_mission_test.py`) | **verified in game** (mission, script, strings); moved to Angler's Reef bar — see "New content" |
+| **TestCampaign** (`tools/mods/make_test_campaign.py`) — 3 missions + own quests, original story off | v3 verified in game; v4/v5 see below |
+| **RebelCampaign** (`tools/mods/make_rebel_campaign.py`, `docs/CAMPAIGN_REBELS.md`) | generated, sim_sandbox + dry-run ok |
+| **Coop** level 1 (2026-11-27): single game streamed by the host (Parsec), crew split among 2–4 players, owners shown, other devices blocked (exe patch + SDL filter dll) | dry-run (with all mods incl. exe mods), sim_sandbox, offline dll test; not verified in game — see "Coop" |
 
-Что сейчас установлено в игре (состояние до загрузчика; первый Apply/Restore новым загрузчиком перенесёт
-`SWH2Randomizer\` → `SWH2ModLoader\` и `SWH2Randomizer\Mods\*` → `Mods\`, а exe с turbo от `exe_patch.py`
-распознает и заменит):
-- `Game.pak` — мод **CheatMenu** (заменил LuaProbe; оба меняют `system.lua`, вместе не ставить).
-- exe — патч **turbo v2** (enemy 3, intro 6), секция `.swh2`.
-- Оригиналы: `<игра>\SWH2Randomizer\Backup\` (после миграции — `<игра>\SWH2ModLoader\Backup\`) (`Game.pak`, `Game2.pak`, `SteamWorld Heist 2.exe`).
+Pre-loader install state (first Apply/Restore of the new loader migrates `SWH2Randomizer\` → `SWH2ModLoader\`,
+`SWH2Randomizer\Mods\*` → `Mods\`, and recognises/replaces an `exe_patch.py` turbo exe): `Game.pak` had CheatMenu
+(replaced LuaProbe; both change `system.lua`, never together); exe had turbo v2 (enemy 3, intro 6), section `.swh2`.
+Originals: `<game>\SWH2ModLoader\Backup\` (`Game.pak`, `Game2.pak`, exe). Undo everything: `swh2 restore` / GUI
+"Restore original files".
 
-Откат всего (паки и exe): `swh2 restore` или «Restore original files» в GUI.
-
-## Инструменты
-
-| Файл | Назначение |
+## Tools
+| File | Purpose |
 |---|---|
-| `tools/re/pe.py` | Помощник статического анализа exe: строки, xref'ы (rip-relative, call, указатели, brute-force `verify_xrefs`), `.pdata` → границы функций, RTTI → vtable/класс |
-| `tools/re/show.py <rva> [n]` | Дизассемблер с подписями строк; `callers(f)` |
-| `tools/re/lua_bindings2.py` | Извлекает привязки Lua API → `lua_bindings.tsv` (→ `docs/LUA_API.md`) |
-| `tools/re/exe_patch.py` | Патчи exe: `status` / `apply <name> [опции]` / `restore`. Пишет только нужные байты (`r+b`), всегда поверх оригинала из бэкапа, проверяет исходные байты |
-| `tools/mods/make_lua_probe.py` | Генератор тестового Lua-мода LuaProbe (образец: модуль + хуки миссий + локализация). Собирает из ОРИГИНАЛЬНОГО пака (бэкап) |
-| `tools/mods/make_cheat_menu.py` | Устарел: заменён модом `Mods/CheatMenu` (оставлен как справка) |
-| `tools/mods/sim_sandbox.py MODDIR MISSION [--frames N] [--file NAME=TEXT]` | Офлайн-проверка Lua-мода на модели песочницы игры (lupa): грузит все `Lua/Mod/*.lua`, гоняет колбэки и `OnUpdate`, печатает вызовы движка с аргументами и файлы мода — **запускать перед каждой установкой** |
+| `tools/re/pe.py` | static exe analysis: strings, xrefs (rip-relative, call, pointers, brute-force `verify_xrefs`), `.pdata` → function bounds, RTTI → vtable/class |
+| `tools/re/show.py <rva> [n]` | disassembler with string labels; `callers(f)` |
+| `tools/re/xref.py` | strings, callers, call tree, imports — on the ORIGINAL exe from backup |
+| `tools/re/lua_bindings2.py` | Lua API bindings → `lua_bindings.tsv` (→ `docs/LUA_API.md`) |
+| `tools/re/exe_patch.py` | exe patches: `status` / `apply <name> [opts]` / `restore`; writes only needed bytes (`r+b`) over the backup original, checks original bytes. Prototyping only |
+| `tools/re/build_map.py` | Steam → GOG address map (`SWH2.Core/Maps/gog.map`, `Mods/Coop/native/map_gog.h`) |
+| `tools/mods/make_lua_probe.py` | LuaProbe test mod generator (module + mission hooks + localization sample); builds from the ORIGINAL pak |
+| `tools/mods/make_cheat_menu.py` | obsolete (replaced by `Mods/CheatMenu`, kept as reference) |
+| `tools/mods/sim_sandbox.py MODDIR MISSION [--frames N] [--turns N] [--calls N] [--resume] [--file NAME=TEXT]` | offline Lua mod check on a model of the game sandbox (lupa): loads all `Lua/Mod/*.lua`, runs callbacks and `OnUpdate`, prints engine calls with args and mod files — **run before every install** |
 
-Python-зависимости: `pip install capstone pefile keystone-engine lupa numpy`.
+Python deps: `pip install capstone pefile keystone-engine lupa numpy`.
 
-## Как устроен Lua-мод (проверенный рецепт)
+## Lua mod recipe (proven)
+1. Own module `Lua/Mod/<name>.lua` in the pak; in `Lua/System/system.lua` after `require_global("System/vector")` add
+   `require_global("Mod/<name>")`. Runs in the **global** env: has `io`, `os`, `pcall`, `debug`, but **no** game
+   functions (`SpawnWorldText`, `AddModifier`…).
+2. End of the module: `sandbox("MyMod")` — table `MyMod` becomes visible to mission scripts.
+3. Append a callback wrapper block to every `Lua/Missions/*.lua` (`OnCrewDeployed`, `OnFactionTurnBegin(faction)`, …):
+   keep the original callback in a local, define ours, call our code **via `MyMod.safe(...)`** (global-env pcall), then
+   **always** the original.
+4. Own strings — new file `Language/<lang>_mod.csv` (`key<TAB>text`; non-en languages end lines with TAB).
+5. State between missions/sessions — files only (Lua state is recreated on every mission entry).
+6. Mod = folder `<game>\Mods\<Name>\` (legacy: whole folder = pak structure; new: `mod.json` + `files\` or a plugin
+   using `ctx.Lua.AddGlobalModule` / `AppendToMissionScripts` / `AddStrings` — several mods' edits merge). Install:
+   `swh2 enable <Name>` + `swh2 install` (game closed). Helpers: `SWH2.Core/Core/LuaPatcher.cs`.
 
-1. Свой модуль `Lua/Mod/<name>.lua` в паке; в `Lua/System/system.lua` после `require_global("System/vector")`
-   добавить `require_global("Mod/<name>")`. Модуль выполняется в **глобальном** окружении: есть `io`, `os`,
-   `pcall`, `debug`, но **нет** игровых функций (`SpawnWorldText`, `AddModifier`…).
-2. В конце модуля `sandbox("MyMod")` — таблица `MyMod` становится видна скриптам миссий.
-3. В конец каждого `Lua/Missions/*.lua` дописывается блок-обёртка колбэков (`OnCrewDeployed`,
-   `OnFactionTurnBegin(faction)`, …): сохраняет родной колбэк в local, определяет свой, вызывает наш код
-   **через `MyMod.safe(...)`** (pcall глобального окружения) и затем **всегда** родной колбэк.
-4. Свои строки — новый файл `Language/<lang>_mod.csv` (`ключ<TAB>текст`; у не-en языков в конце строки TAB).
-5. Состояние между миссиями/сессиями — только в файле (Lua-state пересоздаётся при каждом входе в миссию).
-6. Мод — папка `<игра>\Mods\<Имя>\` (старый стиль: вся папка = структура пака; новый: `mod.json` + `files\`
-   или плагин с `ctx.Lua.AddGlobalModule` / `AppendToMissionScripts` / `AddStrings` — правки нескольких модов
-   складываются). Установка: `swh2 enable <Имя>` + `swh2 install` (игра должна быть закрыта).
+## Cheat menu (CheatMenu)
+Code: `Mods/CheatMenu/` — `Lua/cheats.lua`, `Lua/mission_hook.lua`, `Lua/modifiers.xml.txt` (embedded in the dll),
+`CheatMenuMod.cs` (install + `IModTool` + `IModCommand`), `CheatForm.cs`, `CheatClient.cs` (protocol below).
 
-## Чит-меню (CheatMenu)
+The native menu is stripped (EXE_NOTES → "Debug menu"), and Lua can't read the keyboard or draw UI, so the menu lives in
+our app and talks to the mod through files in `%APPDATA%\Thunderful\SteamWorld Heist II\`:
+- `swh2_cheats_cmd.txt` — commands (`<id> <unixtime> <cmd> [arg]`, appended). Every 15 frames the mod renames it to
+  `.work`, reads, deletes. One-shot commands older than 10 s are dropped (`expired`) so a click outside a mission doesn't
+  fire in the next one.
+- `swh2_cheats_state.txt` — toggles (`god/freeze/spinup`), survive missions and restarts.
+- `swh2_cheats_status.txt` — heartbeat every ~2 s: mission script, time, toggles.
+- `swh2_cheats.log` — results (`ok/error/unknown/expired`) and Lua errors.
 
-Код: `Mods/CheatMenu/` — `Lua/cheats.lua`, `Lua/mission_hook.lua`, `Lua/modifiers.xml.txt` (встроены в dll),
-`CheatMenuMod.cs` (установка + `IModTool` + `IModCommand`), `CheatForm.cs`, `CheatClient.cs` (протокол ниже).
+Commands: `win` (`EndMissionInVictory`), `heal`, `kill` (`KillObject` on all enemies; may break scripted bosses),
+`weaken` (enemies 1 HP), `alarm_off`, `give <item>` (`GiveItem(item, true)`). Toggles = own modifiers in `modifiers.xml`
+on built-in `StatusFlags`: `cheat_god` = `invulnerable, buddha`, `cheat_spinup` = `spin_up` (attack doesn't end turn),
+`cheat_freeze` = `ai_disabled`. Re-synced every second, on deploy and each turn start (catches reinforcements).
+Limits: missions only (world map has no `OnUpdate`), no direct money/xp.
 
-Родное меню вырезано из exe (EXE_NOTES → «Отладочное меню»), а Lua не читает клавиатуру и не рисует UI, поэтому
-меню живёт в нашем приложении и общается с модом через файлы в `%APPDATA%\Thunderful\SteamWorld Heist II\`:
-- `swh2_cheats_cmd.txt` — команды от приложения (`<id> <unixtime> <cmd> [arg]`, дописываются в конец). Мод
-  раз в 15 кадров переименовывает файл в `.work`, читает и удаляет. Разовые команды старше 10 с отбрасываются
-  (`expired`), чтобы клик вне миссии не сработал в следующей.
-- `swh2_cheats_state.txt` — переключатели (`god/freeze/spinup`), переживают миссии и перезапуск игры.
-- `swh2_cheats_status.txt` — heartbeat раз в ~2 с: текущий скрипт миссии, время, переключатели.
-- `swh2_cheats.log` — результаты (`ok/error/unknown/expired`) и ошибки Lua.
+### Pitfalls already hit
+- Mission sandbox has **no `pcall`/`error`/`setmetatable`/`io`/`os`/`_G`** (whitelist — EXE_NOTES). A `pcall` in the
+  wrapper crashed → original `OnCrewDeployed` never ran → mission start events broke.
+- A mod generator must read the **original** pak (backup), not the installed one — otherwise hooks double.
+- `io.popen`/`os.execute` flash a console window.
+- Raw text in `SpawnWorldText` isn't shown (`!missing line`) — needs a localization key.
+- A key appended at the very end of `en.csv` wasn't picked up — use `<lang>_mod.csv`.
+- 60 of 151 missions (procedural) have **no Lua script** — hooks don't run there; add `<Script>` to the mission
+  definition (`missions*.de`) — done by Challenges/Randomizer (`swh2_generic.lua`, `swh2_rnd_*.lua`).
+- Rewriting the exe whole (`open(..., "wb")`) fails here with `Invalid argument` — write in place.
+- Python file edits through a heredoc break escaping (`\t`, `\r\n`, `\\`) — use Edit or a separate file; after
+  generating Lua — syntax check + `sim_sandbox.py`.
 
-Команды: `win` (`EndMissionInVictory`), `heal`, `kill` (`KillObject` всем врагам; может сломать скриптовых
-боссов), `weaken` (врагам 1 HP), `alarm_off`, `give <item>` (`GiveItem(item, true)`). Переключатели — свои
-модификаторы в `modifiers.xml` на встроенных `StatusFlags`: `cheat_god` = `invulnerable, buddha`,
-`cheat_spinup` = `spin_up` (атака не завершает ход), `cheat_freeze` = `ai_disabled`. Модификаторы
-досинхронизируются раз в секунду, при высадке и в начале каждого хода (ловят подкрепления).
-Ограничения: работает только в миссиях (у карты мира нет `OnUpdate`), денег/опыта напрямую не даёт.
-
-### Грабли, на которые уже наступили
-- В песочнице миссий **нет `pcall`/`error`/`setmetatable`/`io`/`os`/`_G`** (белый список — EXE_NOTES).
-  Вызов `pcall` в обёртке падал → родной `OnCrewDeployed` не вызывался → ломались стартовые события миссий.
-- Генератор мода должен читать **оригинальный** пак (бэкап), а не установленный — иначе хуки удваиваются.
-- `io.popen`/`os.execute` мигают окном консоли.
-- Сырой текст в `SpawnWorldText` не показывается (`!missing line`) — нужен ключ локализации.
-- Ключ, дописанный в самый конец `en.csv`, не подхватился — использовать `<lang>_mod.csv`.
-- 60 из 151 миссий (процедурные) **без Lua-скрипта** — хуки там не работают; чтобы покрыть их, нужно
-  добавить `<Script>` в определение миссии (`missions*.de`) — ещё не проверено.
-- Перезапись exe целиком (`open(..., "wb")`) в этом окружении падает с `Invalid argument` — писать на месте.
-- Python-правки файлов через heredoc ломают экранирование (`\t`, `\r\n`, `\\`) — править через Edit или
-  отдельный файл; после генерации Lua — синтаксическая проверка + `sim_sandbox.py`.
-
-## Мод скорости боя (`turbo`)
-
-Механизм (подробно — EXE_NOTES, «Скорость боя»): тактический мир каждый кадр считает масштаб времени и
-пишет его в `game+0x1b70`; на него умножается dt всей симуляции. Патч перехватывает эту запись и выбирает
-множитель по текущей последовательности (катсцена/диалог → ×1, показ врага/турели/подкреплений → `×intro`)
-и по текущей фракции (не `"cowbots"` → `×enemy`). Код — в собственной секции `.swh2` (4 КБ, места много).
-
+## Battle speed mod (`turbo`)
+Mechanism (details — EXE_NOTES, "Battle speed"): every frame the tactics world computes the time scale and writes it to
+`game+0x1b70`; all simulation dt is multiplied by it. The patch hooks that write and picks a multiplier by the current
+sequence (cutscene/dialogue → ×1, enemy/turret/reinforcement intro → `×intro`) and faction (non-`"cowbots"` → `×enemy`).
+Code in its own section `.swh2` (4 KB).
 ```
 python tools/re/exe_patch.py apply turbo --enemy 3 --intro 6
-python tools/re/exe_patch.py apply turbo no_checkpoints --enemy 3 --intro 6   # несколько патчей — одной командой
+python tools/re/exe_patch.py apply turbo no_checkpoints --enemy 3 --intro 6   # several patches in one command
 ```
-Каждый `apply` собирает exe с оригинала, поэтому перечислять нужно ВСЕ желаемые патчи сразу.
-Для игроков это мод **Turbo** (`Mods/Turbo/Turbo.cs`: те же байты + таблица rel32-релокаций, секция может
-встать по любому адресу); `exe_patch.py` — только для прототипов.
+Each `apply` rebuilds from the original, so list ALL wanted patches at once. For players this is the **Turbo** mod
+(`Mods/Turbo/Turbo.cs`: same bytes + rel32 relocation table, section can go anywhere; sliders in Options → Game).
+Known limit: the shared time scale also speeds "cosmetics" (hat animations, idle) during enemy turns — one clock for
+everything; separating needs per-system patches. Possible: lower `IntroCameraLingerTime*` in `game_constants.xml`.
 
-Известное ограничение: общий масштаб времени ускоряет и «косметику» (анимации шляп, idle) во время ходов
-врагов — в движке одно время на всё. Разделить можно только точечными патчами конкретных систем.
+## "No grind" challenge
+Infinite reward sources and what's done (XML only):
+- Flagships/artifacts (`ReputationSpawns`) respawn daily and give "ghost" loot (`worldmap_ghost`) after the item is taken →
+  `RespawnIfAchievedReputation="false"` + emptied `worldmap_ghost`.
+- Floating loot `wm_loot` (`*_loot` spawns in `worldmap_spawns.xml`) → `Count 0`.
+- Map ships (`WM_ENEMY_SHIP`, `WM_ENEMY_SHIP_BIG`) → empty `LootEntity` (like a mine). Flagship master loot is spawned by
+  code separately (`wm_enemy_ship_master_loot`) — should remain, verify in game.
+- Mission replays: no rep for replays, master loot one-time, but crates and xp every time. Fix: per map combat mission
+  quest `nogrind_won_X` (`mission_static` X, active from start) → `nogrind_lock_X` (`UnlockedBy` = won + all quests with
+  a `mission` X condition, objective `none`, `LockMissions` X). `mission` conditions count only if active at victory, so
+  the game expects replays (Fabio `east_caribbea_boss_01`: `fabio_glow_rod`, `east_caribbea_navy_npc_bar`) — so the lock
+  comes after them. If such a quest never unlocks (other branch), the mission stays open — listed in the spoiler.
+- `quests.xml` is fully rewritten (XmlWriter): only whitespace in tags changes.
+Verify in game: lock after victory; Fabio open until the rematch; flagship doesn't return after loot; ships lootless,
+flagship item drops. Unknown: xp/loot on retreat/defeat (crate farming by quitting?); bars/shops/roaming missions untouched.
 
-Возможные доработки:
-- Уменьшить `IntroCameraLingerTime*` в `game_constants.xml` (data-мод), если показы всё ещё долгие.
-- Горячая клавиша вкл/выкл или настройка без перепатчивания (нужно место под код → DLL).
-- ~~Перенести патчер в C#~~ — сделано: мод `Mods/Turbo` (настройки enemySpeed/introSpeed в GUI).
-- Если понадобится больше кода в exe: DLL-загрузчик (прокси `dxgi.dll` в папке игры + MinHook) —
-  тогда же можно регистрировать свои Lua-функции (регистраторы — EXE_NOTES, «Регистрация Lua API»),
-  например `SetTimeScale`, вызываемую из Lua-хуков.
+## "No checkpoints" challenge
+Disables "Load Checkpoint" in missions (pause menu and objective fail popup). Setting `noCheckpoints` of **Challenges**
+(`NoCheckpoints.cs`, exe patch). Not doable in XML: `SaveRestorePoints=0` crashes, `1` still allows turn-start rollback
+(EXE_NOTES, "Load Checkpoint restore points").
+Verify: button grey; on a mandatory objective fail — only "return to map"; quitting mid-mission + "Continue" rolls back to
+the last mission save. Every save (`0xccc00`) also pushes a restore point (`0xccf64` → `0xc6c50`), and the game calls
+points "N turns ago" → saves ≈ once per turn, quitting = turn-start rollback. Closed by the separate toggle
+`quitForfeits` (`QuitForfeits.cs`): combat mission scripts with `Abortable≠false` (65; not tutorial/prisonbreak, not
+ship/bars/shops) get an `OnMissionResume` hook → after 10 frames `ExitMissionToWorldMap()` from `OnUpdate`.
+`OnMissionResume` = native callback on loading a mission from a save (used in `prisonbreak.lua`).
+Verify: (1) quit menu says "last save N seconds ago" — how much after several actions (if the game saves after every
+action the option is moot); (2) quit → Continue → map, no crash; (3) normal mission start doesn't kick out. Lua
+`SaveCheckpoint()` is useless for ironman: those are tutorial/prisonbreak "script checkpoints" the game loads itself on
+objective fail (`0x3ac69d`).
 
-## Челлендж «без гринда» — как устроен
+## Save slots: MoreSlots mod and save banks (2026-11-22)
+- `Mods/MoreSlots` — 4–10 slots instead of 3: 7 exe patches (profile vector + 3 loops + current slot clamp, addresses in
+  EXE_NOTES "Save slots"); at 7+ slots template `main_menu_profile_slot` in `UI/ui.me` is smaller (attributes only,
+  lossless). 1.0.0 in game: slots visible, new game in slot 4+ starts but saved to slot 3 (getter clamp) — fixed in 1.0.1
+  (9 exe bytes), not re-verified in game.
+- Save banks (`SWH2.Core/Core/SaveBanks.cs`, "Save banks…" window, `swh2 saves`) — copy of one slot (`savegame_NNN.dat` +
+  `.backup`) in `%APPDATA%\SWH2ModLoader\SaveBanks\<steam id>\<name>\`; loading into an occupied slot first banks it as
+  "auto …". Test on a copy: `SWH2_APPDATA=<dir>` overrides %APPDATA%. **Not verified in game** that a save from slot 2
+  put into slot 3 loads (no slot number visible in the file header).
 
-Источники бесконечных наград и что с ними делается (только XML, без Lua):
-- Флагманы/артефакты (`ReputationSpawns`) респавнятся каждый день, после взятия предмета дают «призрачный» лут
-  (`worldmap_ghost`) → `RespawnIfAchievedReputation="false"` + обнулённый `worldmap_ghost`.
-- Плавающий лут `wm_loot` (спауны `*_loot` в `worldmap_spawns.xml`) → `Count 0`.
-- Корабли на карте (`WM_ENEMY_SHIP`, `WM_ENEMY_SHIP_BIG`) → пустой `LootEntity` (как у мины). Мастер-лут флагманов
-  спаунится кодом отдельно (`wm_enemy_ship_master_loot`) — должен остаться, проверить в игре.
-- Повторы миссий: репутация за повтор не растёт, мастер-лут разовый, но ящики и опыт — каждый раз. Решение: на каждую
-  боевую миссию с карты квест `nogrind_won_X` (`mission_static` X, активен с начала) → `nogrind_lock_X`
-  (`UnlockedBy` = won + все квесты с условием `mission` X, цель `none`, `LockMissions` X). Квесты с условием `mission`
-  засчитываются только если активны в момент победы, значит игра ждёт повтора (Фабио `east_caribbea_boss_01`:
-  `fabio_glow_rod`, `east_caribbea_navy_npc_bar`) — поэтому замок ставится после них. Если такой квест так и не
-  открылся (другая ветка), миссия остаётся открытой — список в spoiler.
-- `quests.xml` при этом переписывается целиком (XmlWriter): меняются только пробелы в тегах.
+## New content (missions, regions)
+Goal: own missions/areas and eventually shareable visual tools.
+- **A mission level is not a file but a room layout** in `missions*.de`: `<Rooms><Room Type=<room from Patchsets/*.le>
+  Position="x, y" Id=GUID/>`, door links `<OpenPortals><Portal RoomA RoomB PortalA PortalB/>` (PortalA/B = bit masks),
+  `<Entrances>`, `<SpawnMarkers>` (names for `FixedSpawns`/`MasterLoot`). Rooms (`.le`) needn't be drawn — a mission
+  editor = "place ready rooms on a grid". Missions without `<Rooms>` get a generated layout.
+- **The world map is read from `WorldMap/Maps/WorldMap.tmx` at startup** (`game_constants.xml` → `<WorldMap>`, the exe
+  has its own Tiled parser) — editable in Tiled. Map mission = object `gid="5"` with property `Mission` in layer
+  `Entities`; region = polygon in `Regions` with property `WorldMapRegion`. Groups `0..9` = depth layers (siblings, not
+  nested; surface = `0`/`1` `Main`). Object tile = `x // 216`, `y // 216` (isometric 432×216). In `Main` a non-zero tile
+  = rock, 0 = water. Bump `nextobjectid` in `<map>`. `Game2.pak/WorldMap/WorldMap.xml` is only the Tiled project file.
+- Strings: the loader reads all `Language/<lang>_*.csv` → each mod its own suffix (`_newmission`), no clash with
+  CheatMenu (`_mod`).
+- `swh2 enable A B` (or one-off `install --only A,B`).
 
-Что проверить в игре: замок появляется после победы; Фабио открыт до реванша; флагман после добычи не возвращается;
-корабли без лута, флагманский предмет выпадает. Известные дыры: опыт/лут при отступлении или поражении (можно ли
-фармить ящики выходом из миссии) — не исследовано; бары/магазины/roaming-миссии не трогаются.
+**NewMissionTest**: mission `mod_test_01` — copy of `west_caribbea_02` layout (new GUIDs), own rules, script (line
+"This ship wasn't here yesterday..." on deploy), trophy `crossbow_03_rare`. **Verified in game 2026-11-22** (icon at
+`west_caribbea_02`): appears, starts, script and strings work. Then the icon moved to the Angler's Reef bar
+(`ANCHOR`/`REGION`/`SHIFT` in the generator; checks region polygon and distance to other icons) — **put test content
+there**: the user skips the tutorial and starts at Angler's Reef. Unverified: victory/trophy, save, region rep/percent.
 
-## Челлендж «без чекпоинтов»
+### Own campaign — research (2026-11-22) and TestCampaign
+- **The exe contains no quest or mission names** (except `base`/`home`) — the story is all data and Lua. Quests by name
+  appear in: `worldmap.lua` (~35 quests), `Lua/Intermissions/*`, bar `west_caribbea_a_bar.lua`, `home.lua` (finale:
+  `PlayMovie("Movies/outro")` + `EndCredits()`), `conversations.xml` (`Case If="quest_active:…"`, `QuestObjective`),
+  `personas.xml`, `intermission_cutscenes.xml`, `missions*.de`, `outsets.xml`, `game_constants.xml`
+  (`TutorialPopup*QuestRequirement`). So quests are **not deleted but "parked"**: `UnlockedBy` = an eternal hidden quest
+  (`Condition none`) — all references stay valid, the story never starts.
+- **Pitfall (v1 and v2 broke the same way in game):** all 222 quests started at once (quest avalanche, every cutscene on
+  leaving the bar, bar and missions locked by foreign `LockMissions`/`LockAllMissionsExcept`). Cause (seen in the save):
+  **completing a quest also completes its `UnlockedBy` prerequisites** — the outset's `CompletedQuests` completed the
+  shared eternal quest everything depended on. (A normal no-tutorial start likewise completes
+  `tutorial_build_ship_equipment_station` etc., not in the list.) Fix v3: **each quest gets its own eternal quest**
+  `mod_park_<name>`. False lead in v2: the parser (`0x233190`) on a forward reference only logs a WARNING ("Quest {} is
+  unlocked by non-existent quest {} (or the latter is further down in the file)") and keeps the name; but a dependency
+  without a definition is skipped by checks (`0x11ca50` skippable check, `+0x110` = IsSkippable) → phantom in
+  `UnlockedBy` = quest open. The generator keeps definitions above uses (`check_unlock_order`). Commented-out quests
+  exist in the file — leave them.
+- **Save** (`%APPDATA%\Thunderful\SteamWorld Heist II\<steamid>\Save000\savegame_00N.dat`, `SWH2`+chunks, uncompressed):
+  quests = `Qest` records + header + name; 9-byte header = completed, 17-byte = active (by diffing saves). Best quest
+  debugging: inspect the save after a test.
+- Full quest docs — comment at the top of `quests.xml` (conditions `mission`/`mission_static`/`quest`/`conversation`/…,
+  `UnlockedBy` comma list, `LockMissions`, `LockAllMissionsExcept`, cordons, map layers, `ItemRewards`,
+  `OnUnlocked/OnCompleted` with `MapConversation`/`MapScript`/`TacticsScript`/`TacticsConversation`).
+  **Quest/objective order must match the save** → own campaign = new game.
+- Start: `outsets.xml` (`new_game` / `new_game_skip_tutorial` — Angler's Reef bar, `CompletedQuests`, fog, crew
+  daisy+wesley); which one — `game_constants.xml` `NewGameOutset*`.
+- Map mission icon supports `Hide If Locked By Quest` (bool) — hidden while locked by `LockMissions`.
+- Dialogue = `<Conversation Name><Speak Speaker="captain" Text="<string key>" Id="<6 chars>"/>` in `conversations.xml`.
+- Missions via `ReputationSpawns`: only `arctica_boss_01`; `worldmap_spawns.xml` spawns no missions.
 
-Отключает «Load Checkpoint» в миссиях (меню паузы и попап при провале цели). Теперь — настройка `noCheckpoints`
-мода **Challenges** (`Mods/Challenges/NoCheckpoints.cs`). Через XML нельзя:
-`SaveRestorePoints=0` уронит игру, `1` всё ещё даёт откат к началу хода (подробности — EXE_NOTES,
-«Точки отката»). Это exe-патч (в моде Challenges).
-Проверить в игре: кнопка серая; при провале обязательной цели — только «вернуться на карту»;
-выход в меню посреди миссии и «Продолжить» откатывает к последнему сохранению миссии. Каждое сохранение
-(`0xccc00`) заодно кладёт точку отката (`0xccf64` → `0xc6c50`), а игра называет точки «N ходов назад» —
-значит сохранение ≈ раз в ход, и выход = откат к началу хода. Закрывает отдельный переключатель
-`quitForfeits` (`QuitForfeits.cs`): в скрипты боевых миссий с `Abortable≠false` (65 шт.; не tutorial/prisonbreak,
-не корабль/бары/магазины) дописан хук `OnMissionResume` → через 10 кадров `ExitMissionToWorldMap()` из `OnUpdate`.
-`OnMissionResume` — родной колбэк загрузки миссии из сейва (игра использует его в `prisonbreak.lua`).
-Проверить в игре: (1) меню выхода пишет «last save N seconds ago» — сколько это после нескольких действий
-(если игра сохраняется после каждого действия, опция не нужна); (2) выход → Continue → карта, без падения;
-(3) обычный старт миссии не выкидывает. Lua `SaveCheckpoint()` для ironman не годится: это «скриптовые
-чекпоинты» tutorial/prisonbreak, которые игра сама грузит при провале цели (`0x3ac69d`).
+**TestCampaign** (`tools/mods/make_test_campaign.py`, whole campaign = dict `CAMPAIGN` at the top): 221 original quests
+parked, 60 mission icons removed (bars/shops stay), 3 own missions at Angler's Reef (layouts `west_caribbea_02/23/09`;
+objectives loot_master / kill_all_enemies / kill_named_enemy), chain `mod_camp_q1→q2→q3→end` + hidden locks, captain
+dialogue each step, finale `TacticsScript`, reward 500, any new game starts at Angler's Reef. Conflicts with
+NewMissionTest (same files). Compatible with CheatMenu (the loader's "discarding changes" warning is false here — edits
+merge). **v3 verified in game (2026-11-22): beatable end to end.** v3 issues when starting in original bar B: "end the
+day" hint (source unknown) and after day end cutscene `trophy_scuttles` (its filter — `QuestCompleted
+hub_a_exhastion_popup1_hidden` from the outset).
 
-## Слоты сохранений: мод MoreSlots и банки сохранений (2026-11-22)
-
-- `Mods/MoreSlots` — 4–10 слотов вместо 3: 7 патчей exe (вектор профилей + 3 цикла + clamp текущего слота, адреса в EXE_NOTES
-  «Слоты сохранений»); при 7+ слотах шаблон `main_menu_profile_slot` в `UI/ui.me` ниже (только атрибуты, без потерь).
-  1.0.0 в игре: слоты видны, новая игра в слоте 4+ стартует, но сохранялась в слот 3 (clamp в геттере) — исправлено
-  в 1.0.1 (9 байт exe), в игре ещё не перепроверено.
-- Банки сохранений (`SWH2.Core/Core/SaveBanks.cs`, окно «Save banks…», `swh2 saves`) — копия одного слота
-  (`savegame_NNN.dat` + `.backup`) в `%APPDATA%\SWH2ModLoader\SaveBanks\<steam id>\<имя>\`; загрузка в занятый слот
-  сначала сохраняет его в банк «auto …». Тест на копии сохранений: `SWH2_APPDATA=<папка>` подменяет %APPDATA%.
-  **Не проверено в игре**, что сейв из слота 2, положенный в слот 3, грузится (в заголовке файла номера слота не видно).
-
-## Новый контент (миссии, регионы) — что известно
-
-Цель пользователя: свои миссии/области и, в перспективе, визуальные инструменты, которыми можно поделиться.
-- **Уровень миссии — не отдельный файл, а раскладка комнат** в `missions*.de`: `<Rooms><Room Type=<комната из
-  Patchsets/*.le> Position="x, y" Id=GUID/>`, связи дверей `<OpenPortals><Portal RoomA RoomB PortalA PortalB/>`
-  (PortalA/B — битовые маски), `<Entrances>`, `<SpawnMarkers>` (имена для `FixedSpawns`/`MasterLoot`).
-  Комнаты (`.le`) рисовать не нужно — редактор миссии = «расставь готовые комнаты на сетке». У миссий без
-  `<Rooms>` раскладка генерируется.
-- **Карта мира читается из `WorldMap/Maps/WorldMap.tmx` при запуске** (`game_constants.xml` → `<WorldMap>`,
-  в exe свой парсер Tiled) — значит, её можно править в Tiled. Миссия на карте = объект `gid="5"` со свойством
-  `Mission` в слое `Entities`; регион = полигон в `Regions` со свойством `WorldMapRegion`. Группы `0..9` — слои
-  глубины (лежат рядом, не вложены; поверхность — `0`/`1` `Main`). Координаты объектов: тайл = `x // 216`,
-  `y // 216` (изометрия 432×216). В `Main` ненулевой тайл — скала, 0 — вода. `nextobjectid` в `<map>` нужно увеличивать. `Game2.pak/WorldMap/WorldMap.xml` — только
-  проектный файл Tiled (типы свойств), не карта.
-- Строки: загрузчик читает все `Language/<lang>_*.csv` → у каждого мода свой суффикс (`_newmission`), без
-  конфликта с CheatMenu (`_mod`).
-- Моды включаются `swh2 enable A B` (или `install --only A,B` разово, через запятую).
-
-**NewMissionTest** (шаг 1): миссия `mod_test_01` — копия раскладки `west_caribbea_02` (новые GUID), свои правила,
-скрипт (реплика «This ship wasn't here yesterday...» при высадке), трофей `crossbow_03_rare`.
-Установка: `swh2 enable CheatMenu NewMissionTest` + `swh2 install`.
-**2026-11-22, проверено в игре (иконка у `west_caribbea_02`):** миссия появляется, запускается, наш скрипт и строки
-работают. Затем иконка перенесена к бару Angler's Reef (`ANCHOR`/`REGION`/`SHIFT` в генераторе; проверка полигона
-региона и расстояния до других иконок) — **тестовый контент ставить туда**: пользователь пропускает туториал и
-начинает в Angler's Reef. Ещё не проверено: победа/трофей засчитываются, сейв, репутация/процент региона.
-
-### Своя кампания — разведка (2026-11-22) и TestCampaign
-
-- **В exe нет ни одного имени квеста или миссии** (кроме `base`/`home`) — сюжет целиком в данных и Lua. Квесты по
-  имени упоминают: `worldmap.lua` (скрипты карты, ~35 квестов), `Lua/Intermissions/*`, бар `west_caribbea_a_bar.lua`,
-  `home.lua` (финал: `PlayMovie("Movies/outro")` + `EndCredits()`), `conversations.xml` (`Case If="quest_active:…"`,
-  `QuestObjective`), `personas.xml`, `intermission_cutscenes.xml`, `missions*.de`, `outsets.xml`, `game_constants.xml`
-  (`TutorialPopup*QuestRequirement`). Поэтому квесты **не удаляем, а «паркуем»**: `UnlockedBy` = вечный скрытый
-  квест (`Condition none`) — все ссылки остаются валидными, сюжет не стартует.
-- **Грабли (2026-11-22, v1 и v2 сломались в игре одинаково):** все 222 квеста стартовали разом (лавина квестов,
-  катсцены всей игры при выходе из бара, бар и миссии заперты чужими `LockMissions`/`LockAllMissionsExcept`).
-  Причина (видно в сейве): **завершение квеста завершает и его предпосылки `UnlockedBy`** — квесты из
-  `CompletedQuests` стартового набора завершили общий вечный квест, а от него зависело всё. (В обычном старте без
-  туториала так же завершаются `tutorial_build_ship_equipment_station` и др., которых нет в списке.) Решение v3:
-  **у каждого квеста свой вечный квест** `mod_park_<имя>`. Ложный след v2: парсер (`0x233190`) на ссылку вниз по
-  файлу только пишет WARNING («Quest {} is unlocked by non-existent quest {} (or the latter is further down in the
-  file)»), имя сохраняет; а вот зависимость без определения проверки пропускают (`0x11ca50` — проверка skippable,
-  `+0x110` = IsSkippable) → квест-фантом в `UnlockedBy` = квест открыт. Генератор держит определения выше
-  использования (`check_unlock_order`). Закомментированные квесты в файле есть — не трогать.
-- **Сейв** (`%APPDATA%\Thunderful\SteamWorld Heist II\<steamid>\Save000\savegame_00N.dat`, `SWH2`+чанки, не сжат):
-  квесты — записи `Qest` + заголовок + имя; заголовок 9 байт = завершён, 17 байт = активен (по сравнению сейвов).
-  Лучший способ отладки квестов — смотреть сейв после теста.
-- Полная документация квестов — комментарий в начале `quests.xml` (условия `mission`/`mission_static`/`quest`/
-  `conversation`/…, `UnlockedBy` — список через запятую, `LockMissions`, `LockAllMissionsExcept`, кордоны, слои
-  карты, `ItemRewards`, `OnUnlocked/OnCompleted` с `MapConversation`/`MapScript`/`TacticsScript`/`TacticsConversation`).
-  **Порядок квестов и целей должен совпадать с сейвом** → своя кампания = новая игра.
-- Старт: `outsets.xml` (`new_game` / `new_game_skip_tutorial` — бар Angler's Reef, `CompletedQuests`, туман,
-  команда daisy+wesley); какой берётся — `game_constants.xml` `NewGameOutset*`.
-- Иконка миссии на карте умеет `Hide If Locked By Quest` (bool) — скрыта, пока миссия заперта `LockMissions`.
-- Диалог = `<Conversation Name><Speak Speaker="captain" Text="<ключ строки>" Id="<6 симв.>"/>` в `conversations.xml`.
-- Миссии через `ReputationSpawns`: только `arctica_boss_01`; `worldmap_spawns.xml` миссий не спаунит.
-
-**TestCampaign** (`tools/mods/make_test_campaign.py`, вся кампания — словарь `CAMPAIGN` в начале файла): 221
-оригинальный квест запаркован, 60 иконок миссий удалены (бары/магазины остаются), 3 свои миссии у бара Angler's
-Reef (раскладки `west_caribbea_02/23/09`; цели loot_master / kill_all_enemies / kill_named_enemy), цепочка
-`mod_camp_q1→q2→q3→end` + скрытые замки, диалог капитана на каждом шаге, `TacticsScript` финала, награда 500,
-любая новая игра стартует в Angler's Reef. Конфликтует с NewMissionTest (те же файлы). С CheatMenu совместим (хуки
-ложатся и на новые миссии; предупреждение загрузчика «discarding changes» тут ложное — правки объединяются).
-v1/v2 в игре сломались (см. грабли выше). **v3 проверена в игре (2026-11-22): кампания проходится целиком.**
-Недочёты v3 при старте в оригинальном баре B: подсказка «закончить день» (источник не найден) и после конца дня
-катсцена `trophy_scuttles` (её фильтр — `QuestCompleted hub_a_exhastion_popup1_hidden` из стартового набора).
-
-**v4 — своё начало** (`CAMPAIGN["start"]`), **в игре не проверено**:
-- Бар = миссия с `IsBar` (шаблон `west_caribbea_bar`) + уровень `.le`. Копия `Patchsets/west_caribbea_a_bar.le` →
-  `Patchsets/mod_camp_bar.le` (новые `Name`/`FileName`/`GuidIdentifier`); бармен `bartender_wc_a` и NPC
-  `old_man_npc` заменены на свои сущности (в уровне NPC = `CustomEntity` с `<Name>` и `<Definition>`; иногда слот
-  `NPCDefinition`). На карте: `wm_hub` (`gid 3`, `BarMission`) + точка старта `wm_start` (`gid 10`, имя → outset
-  `ShipStartPosition`). Картинка бара на карте — `WorldMapEntity` (`WM_BAR`; у всех карибских баров одна текстура).
-- NPC = сущность в `entities.npc.xml` (`NPC_BASE`/`BARTENDER_BASE`, модель `SkinnedCharacter`), её разговор —
-  `Actor/Conversation`; имя говорящего — строка `speaker_<имя сущности>`; `Speaker=` в диалоге = имя сущности в уровне.
-  Бармен: `ConversationCannotEndDayFallback`; конец дня в диалоге — `<Case If="can_end_day">` + `<EndDay/>`.
-- Диалоги умеют `Ask`/`Options/Item` (+`IfQuestLocked`/`IfQuestComplete`), `Case If="answer:N|first_time|
+**v4 — own opening** (`CAMPAIGN["start"]`):
+- Bar = mission with `IsBar` (template `west_caribbea_bar`) + `.le` level. Copy `Patchsets/west_caribbea_a_bar.le` →
+  `Patchsets/mod_camp_bar.le` (new `Name`/`FileName`/`GuidIdentifier`); barkeeper `bartender_wc_a` and NPC
+  `old_man_npc` replaced by own entities (in a level an NPC = `CustomEntity` with `<Name>` and `<Definition>`; sometimes
+  slot `NPCDefinition`). On the map: `wm_hub` (`gid 3`, `BarMission`) + start point `wm_start` (`gid 10`, name → outset
+  `ShipStartPosition`). Bar map image — `WorldMapEntity` (`WM_BAR`; all Caribbean bars share a texture).
+- NPC = entity in `entities.npc.xml` (`NPC_BASE`/`BARTENDER_BASE`, model `SkinnedCharacter`), its talk —
+  `Actor/Conversation`; speaker name = string `speaker_<entity name>`; `Speaker=` in dialogue = entity name in the level.
+  Barkeeper: `ConversationCannotEndDayFallback`; day end in dialogue — `<Case If="can_end_day">` + `<EndDay/>`.
+- Dialogues support `Ask`/`Options/Item` (+`IfQuestLocked`/`IfQuestComplete`), `Case If="answer:N|first_time|
   quest_complete:X|can_end_day"`, `Jump TargetLabel`, `SpeakTo`, `IsAdvertised`, `QuestObjective`, `EndDay`.
-- Вступление: катсцена `intermission_cutscenes.xml` (`Mission` = наш бар, `Trigger EnterRoamingMission`,
-  `Filter QuestActive mod_camp_intro`, `StartingBannerTextId`) + Lua `Run()`; запасной вариант — тот же разговор
-  из `OnMissionStart` скрипта бара (если катсцена не сработает при старте новой игры). Скрытый квест
-  `mod_camp_intro` → `mod_camp_q1` (его `OnUnlocked MapScript="ModCampSetHome"` → `SetHomeBar` в `worldmap.lua`).
-- Стартовый набор: `Mission`/`ShipStartPosition` → наш бар; генератор помечает просмотренными все оригинальные
-  катсцены, чьи фильтры проходят при старте (`cutscenes_playable_at_start`: сейчас только `trophy_scuttles`).
-v4 проверена в игре (2026-11-22): бар, NPC и вступление работают, но капитан стоял у входа (новая игра в баре
-ставит игрока на вход). v5: перед разговором `SetEntityPosition(captain, позиция NPC + (480,0), true)` +
-`SnapActorToGround` + `SetEntityDirection` (в катсцене — в `Init()`, до появления картинки) = точка
-`cutscene_captain` уровня. Подсказка «пора поспать» осталась — источник не найден (ждём текст/скриншот).
-Проверить: старт в «Ржавом якоре», баннер + вступление (катсцена или запасной вариант — какой сработал?), диалоги
-Болта (конец дня) и Шёпота (варианты ответа, реплики меняются по ходу кампании), после выхода — диалог q1, нет
-катсцены после конца дня, «домашний» бар = наш (куда возвращает после конца дня/поражения).
+- Intro: cutscene in `intermission_cutscenes.xml` (`Mission` = our bar, `Trigger EnterRoamingMission`, `Filter
+  QuestActive mod_camp_intro`, `StartingBannerTextId`) + Lua `Run()`; fallback — same talk from the bar script's
+  `OnMissionStart`. Hidden quest `mod_camp_intro` → `mod_camp_q1` (its `OnUnlocked MapScript="ModCampSetHome"` →
+  `SetHomeBar` in `worldmap.lua`).
+- Outset: `Mission`/`ShipStartPosition` → our bar; the generator marks as seen all original cutscenes whose filters pass
+  at start (`cutscenes_playable_at_start`: currently only `trophy_scuttles`).
+v4 verified in game: bar, NPCs, intro work, but the captain stood at the entrance (new game in a bar puts the player at the
+entrance). v5: before the talk `SetEntityPosition(captain, NPC pos + (480,0), true)` + `SnapActorToGround` +
+`SetEntityDirection` (in the cutscene — in `Init()`, before the picture shows) = level point `cutscene_captain`. The
+"time to sleep" hint remains — source unknown.
+Next: own spawn/dialogue; new region (polygon + `worldmap_regions.xml` + unlock condition); visual room layout editor
+(needs rendering rooms from `.le` — previews/portal outlines).
 
-Дальше: (2) свой спаун/диалог; (3) новый регион (полигон + `worldmap_regions.xml` + условие открытия);
-(4) визуальный редактор раскладки комнат (нужен рендер комнат из `.le` — превью/контуры порталов).
+## Hardcore and mutators (Challenges 1.1)
+- The engine has no defeat callback (callback name table `0xb785d8…0xb787c8`: `OnMissionVictory`, `OnMissionResume`, no
+  `OnMissionEnd`/defeat). So One life: a fresh combat mission start (not resume) marks the run `in_mission`,
+  `OnMissionVictory` — `won`; still `in_mission` at the next start = loss. State in
+  `%APPDATA%\Thunderful\SteamWorld Heist II\swh2_hardcore_runs.txt` by run id; the id is stored in the save as completed
+  hidden quests `swh2_run_bit_0..19` (quests can't be un-completed, so they can't hold state themselves). Game over: quest
+  `swh2_hardcore_lost` → `swh2_hardcore_game_over` (visible objective + `LockMissions` on all combat missions). Not tracked:
+  scripts leaving a mission without victory (`EndMissionInstant`/`ExitMissionTo*`/`ChangeMission`: Kraken finale, `old_heist`).
+- Permadeath: crew `OnEntityKilled` → quest `swh2_scrapped_<persona>`; on deploy such a bot gets `KillObject`. Persona =
+  `GetEntityName` (units are named by persona), fallback `TacticsEntity`.
+- Procedural combat missions without a script (15) get `<Script>Lua\Missions\swh2_generic.lua</Script>` — only when any
+  Lua challenge is on and only those the randomizer didn't already script. Hooks into mod-added scripts go through
+  `LuaPatcher.AppendToMissionScripts` (since loader 1.1 it sees mod-added files — `GameContent.FindAdded`).
+- Mutators — pure XML: `ExplosiveDamage` with `DamageRadius` on every weapon (like `sniper_01_rare`), projectiles'
+  `EffectOnEnd`; modifier `swh2_death_blast` (`On="Death" Handler="Explode"`) in `InnateModifiers`.
+Verify in game: (1) quests completed in a mission persist after defeat (else the first id may be lost); (2)
+`OnMissionVictory` fires on any victory incl. evacuation; (3) procedural mission `<Script>` loads; (4) `KillObject` on
+deploy doesn't break the mission; (5) `LockMissions` closes missions and "Game over" quest visible; (6) bullet explosion
+visible and hits the radius; (7) `Explode` on `Death` fires; (8) HP: crew 1, regular enemies 1, bosses keep phases.
 
-## Хардкор и мутаторы (Challenges 1.1)
+## Challenge ideas
+- Turn limit: `OnFactionTurnBegin` + counter → `EndMissionInDefeat`.
+- Per-mission debuff/mutator: `AddModifier(actor, "<modifier>")` over `GetFriendlyActors()`, seed-picked; edicts (`edicts.xml`).
+- Economy/loot limits — pure XML (like the randomizer).
+- Above veryhard — new preset in `difficulty_presets.xml`.
+- Lua functions unused by the game (41, LUA_API.md "Uses" = 0) — test in game first.
 
-- Колбэка поражения у движка нет (таблица имён колбэков в exe — `0xb785d8…0xb787c8`: есть `OnMissionVictory`,
-  `OnMissionResume`, нет ни `OnMissionEnd`, ни defeat). Поэтому One life: свежий старт боевой миссии (не resume)
-  пишет прогону `in_mission`, `OnMissionVictory` — `won`; если при следующем старте всё ещё `in_mission` — проигрыш.
-  Состояние — в `%APPDATA%\Thunderful\SteamWorld Heist II\swh2_hardcore_runs.txt` по id прогона; id записан в
-  сейв как выполненные скрытые квесты `swh2_run_bit_0..19` (квест нельзя «откатить», поэтому сами квесты
-  состояние хранить не могут). Конец игры: квест `swh2_hardcore_lost` → `swh2_hardcore_game_over`
-  (видимая цель + `LockMissions` всех боевых миссий). Не отслеживаются скрипты, уходящие из миссии без победы
-  (`EndMissionInstant`/`ExitMissionTo*`/`ChangeMission`: финал с Кракеном, `old_heist`).
-- Permadeath: `OnEntityKilled` члена экипажа → квест `swh2_scrapped_<persona>`; при высадке такой бот получает
-  `KillObject`. Персона = `GetEntityName` (бойцы названы по персоне), запасной вариант — `TacticsEntity`.
-- Процедурные боевые миссии без скрипта (15 шт.) получают `<Script>Lua\Missions\swh2_generic.lua</Script>` —
-  только когда включён любой Lua-челлендж и только те, которым раньше не дал свой скрипт рандомизатор.
-  Хуки во все добавленные модами скрипты идут через `LuaPatcher.AppendToMissionScripts` (с загрузчика 1.1 он
-  видит и файлы, добавленные модами, — `GameContent.FindAdded`).
-- Мутаторы — чистый XML: `ExplosiveDamage` с `DamageRadius` на каждом оружии (как у `sniper_01_rare`),
-  `EffectOnEnd` у снарядов; модификатор `swh2_death_blast` (`On="Death" Handler="Explode"`) во `InnateModifiers`.
+## Randomizer 1.4: mission chaos (Lua) etc.
+- `Mods/Randomizer/MissionChaos.cs`: mutator roulette, chaos events, golden enemy, region edicts. What each mission gets
+  is decided at build time from the seed (spoiler log); at runtime only chaos event targets are random (`math.random` of
+  global module `Lua/Mod/swh2_randomizer.lua`, table `SWH2Rnd`).
+- Procedural combat missions get their OWN script `Lua/Missions/swh2_rnd_<mission>.lua` (not shared) so each has its own
+  mutators. Settings key = script name; missions sharing a script share settings. A script shared with a non-combat
+  mission is untouched; `old_heist.lua` isn't in the paks — skipped.
+- Hook: `OnCrewDeployed` → after 15 frames mutators (`AddModifier` crew/enemies), golden enemy, the "commander" (enemy
+  with highest `GetActorMaxHealth`) gets `swh2_issue_<edict>_<faction>` (`On="Alerted" Handler="IssueEdict"`, like
+  `issue_edict_passive_*`). `OnFactionTurnBegin` — mutators for reinforcements (`HasModifier`), chaos event on player turns
+  from the 2nd. Golden `OnEntityKilled` → `GiveItem(prize, true)`. `OnMissionResume` — mutators again, golden found via
+  `HasModifier`. Texts — `SpawnWorldText` every 150 frames.
+- Edicts — copies `swh2_<edict>_<faction>` (`Template` + `Faction`), since originals have `Faction` = navy (buff only
+  navy). Mission region = `Region` polygon (`WorldMapRegion`) in `WorldMap.tmx` containing its marker (after mission shuffle).
+- Enemy weapons change BEFORE the enemy shuffle so Balanced stats scale the new guns' damage.
+Verify in game: (1) procedural `<Script>` loads; (2) modifiers with `LocalizedNameId` + `HealthBarIcon` show on the health
+bar; (3) `Salvos` with `ActionTags primary_weapon` works on enemies; (4) `IssueEdict` fires for non-navy enemies and the
+edict copy shows name/description; (5) `SetActorFaction` (mutiny), `SetEntityPosition` (swap) don't break combat; (6)
+`GiveItem` in a mission adds to inventory; (7) event `RoundsActive` 1/2 last as expected; (8) changing `DefaultWeapon`
+changes the hire's job; (9) `Items Inherit="true"` in `new_game` keeps communicators.
 
-Проверить в игре: (1) квесты, выполненные в миссии, сохраняются и после поражения (иначе первый id может
-потеряться); (2) `OnMissionVictory` вызывается при любой победе, в т.ч. эвакуации; (3) `<Script>` у процедурной
-миссии грузится; (4) `KillObject` бота при высадке не ломает миссию; (5) `LockMissions` закрывает миссии и
-квест «Game over» виден; (6) взрыв у пуль виден и бьёт по радиусу; (7) `Explode` на `Death` срабатывает;
-(8) HP: экипаж 1, рядовые враги 1, боссы со своими фазами.
+World map (`MapShuffle.cs`): only TMX attribute values change (file not rewritten). Verify: (10) changing `gid` of
+`wm_enemyspawn` changes the ship (the tile carries `EnemyDefinition`), mine-for-rock and vice versa works; (11) a whirlpool
+with new `Destination` goes there; (12) a chest with new `x`/`y` appears and the save remembers it's taken (same id);
+(13) no traps: a whirlpool into a "pocket" whose exit leads into another pocket (possible within one sea; few whirlpools:
+5 of 13 take part).
 
-## Челленджи — идеи и что для них есть
+## Coop (Coop mod) and multiplayer
+Level 1 — no network (now RemoteCoop shares this Lua/dll): `Mods/Coop` (`CoopMod.cs`, `Lua/coop.lua` — global module,
+`Lua/mission_hook.lua`).
+- Bot persona = `GetEntityName`, fallback `TacticsEntity` from `personas.xml`; all Captain variants (`LoadoutUsage
+  captain`, `crew_captain*`) = `captain`.
+- Owner: manual list from settings, the rest by `personas.xml` order to the player with fewest bots. Once assigned, fixed
+  for the mission; stored in `%APPDATA%\Thunderful\SteamWorld Heist II\swh2_coop_owners.txt` (script + `persona=N`),
+  `OnMissionResume` reads it back.
+- Display: `SpawnWorldText(actor, "worldtext_speak_important", "coop_owner_N")` (string = player name in all languages)
+  30/20 frames after deploy / player turn start when `IsCameraSequenceActive`/`IsActionsOngoing` = false; on
+  `GetSelectedActor()` change in the player turn. Modifier `coop_owner_N` (only `LocalizedNameId`, `RemoveFromPlayerOnMissionEnd`).
+- Hooks only in combat scripts (`MissionScripts` from Challenges, linked file); procedural missions — shared
+  `swh2_generic.lua` (reused if Challenges created it; "discarding changes" warning is false).
+- **Per-device input lock** (setting `inputLock`): player = device (keyboard+mouse or gamepad N). The game polls ALL
+  gamepads in one loop each frame and sums them (`0x7f4d18`, controller list, SDL handle at `+0x48`, last active —
+  `0xe669f4`); keyboard/mouse — `SDL_PollEvent` (`0x7f9520`), `SDL_GetKeyboardState`, `SDL_GetMouseState`. Binds —
+  `Controls/default_controls.cfg`.
+  - Exe patch: the only `call [SDL_Init]` (`0x7f8a7a`) → stub in section `.coop`: `LoadLibraryA("Mods\Coop\swh2coop.dll")`
+    (IAT `0xb47180`, relative path — cwd = game folder), then `jmp [SDL_Init]` (IAT `0xb47870`).
+  - DLL (`Mods/Coop/native/swh2coop.c`, cl /MT, built by a Coop.csproj target via `native/build.cmd`) in DllMain swaps
+    IAT slots `GetButton 0xb478b8`, `GetAxis 0xb47830`, `PollEvent 0xb47860`, `GetKeyboardState 0xb47930`,
+    `GetMouseState 0xb47800` (checking they are those SDL2 functions). Gamepad number = rank of instance id among those
+    polled within 1.5 s (connection order). Everyone has: Start, right stick (camera and click), LB/RB; Q/E/Tab/M/1–6/
+    arrows; the rest only for the allowed device (mouse "frozen" while locked).
+  - Lua (`Coop.input`) writes `swh2_coop_input.txt` (`all`/`kbm`/`padN`) every 30 frames and on selected bot owner change;
+    file older than 2 s = `all` (map, menus, pause?). The DLL writes `swh2_coop_blocked.txt` on a muted press → Lua shows
+    the owner's name over the selected bot. DLL log — `swh2_coop_input.log`.
+  - Offline filter test: `Mods/Coop/native/test.cmd` (fake SDL functions).
+  - Remote Play Together isn't available for the game (user checked) — main path is Parsec (each guest own gamepad).
+Verify in game: (1) label over the bot visible, not covered by lines; (2) `GetSelectedActor` changes on click and on
+auto-select; (3) unit `GetEntityName` = persona; (4) owner name in bot modifiers, modifier gone after the mission;
+(5) DLL loaded (`swh2_coop_input.log`: "5/5 hooks"), gamepad numbers match connection order; (6) another's gamepad
+doesn't move/shoot, LB/RB work; (7) pause/dialogue mid-turn menu reachable; (8) mouse cursor while locked doesn't
+disturb the gamepad owner's aim.
 
-- Лимит ходов: хук `OnFactionTurnBegin` + счётчик → `EndMissionInDefeat`.
-- Дебафф/мутатор на миссию: `AddModifier(actor, "<modifier>")` по `GetFriendlyActors()` (модификаторы —
-  `Definitions/modifiers.xml`), выбор по сиду; эдикты (`edicts.xml`).
-- Ограничения экономики/лута — чистые XML-правки (как в рандомизаторе).
-- Сложность выше veryhard — новый пресет в `difficulty_presets.xml`.
-- Неиспользуемые игрой Lua-функции (41 шт., LUA_API.md, «Вызовов» = 0) — проверять в игре перед использованием.
+Level 2 (own netcode) — [MULTIPLAYER.md](MULTIPLAYER.md).
 
-## Рандомизатор 1.4: хаос в миссиях (Lua) и прочее
-
-- `Mods/Randomizer/MissionChaos.cs`: рулетка мутаторов, хаос-события, золотой враг, эдикты регионов. Что получает
-  каждая миссия, решается при сборке по сиду (спойлер-лог); во время игры случайны только цели хаос-событий
-  (`math.random` глобального модуля `Lua/Mod/swh2_randomizer.lua`, таблица `SWH2Rnd`).
-- Процедурные боевые миссии получают СВОЙ скрипт `Lua/Missions/swh2_rnd_<миссия>.lua` (а не общий), чтобы у
-  каждой были свои мутаторы. Ключ настроек — имя скрипта; миссии с общим скриптом делят настройки. Скрипт, общий
-  с небоевой миссией, не трогается; `old_heist.lua` в паках нет — пропускается.
-- Хук: `OnCrewDeployed` → через 15 кадров мутаторы (`AddModifier` экипажу/врагам), золотой враг, «командир»
-  (враг с наибольшим `GetActorMaxHealth`) получает `swh2_issue_<эдикт>_<фракция>` (`On="Alerted"
-  Handler="IssueEdict"`, как `issue_edict_passive_*`). `OnFactionTurnBegin` — мутаторы подкреплениям
-  (`HasModifier`), хаос-событие в ход игрока со второго. `OnEntityKilled` золотого → `GiveItem(prize, true)`.
-  `OnMissionResume` — заново мутаторы, золотой ищется по `HasModifier`. Тексты — `SpawnWorldText` раз в 150 кадров.
-- Эдикты — копии `swh2_<эдикт>_<фракция>` (`Template` + `Faction`), потому что у оригиналов `Faction` = navy
-  (бафф достаётся только флоту). Регион миссии — полигон `Region` (`WorldMapRegion`) в `WorldMap.tmx`, внутри
-  которого стоит её метка (после перемешивания миссий).
-- Оружие врагов меняется ДО перемешивания врагов, чтобы Balanced-статы последнего масштабировали урон новых пушек.
-- `tools/mods/sim_sandbox.py`: добавлены `--turns N`, `--calls N` и заглушки `GetEntityDefinition`,
-  `GetActorFaction`, `GetAlertActors`, `IsActorHostile`, `GetEntityPosition`, `OnEntityKilled(201)` в конце.
-
-Проверить в игре: (1) `<Script>` у процедурной миссии грузится (как и у Challenges); (2) модификаторы с
-`LocalizedNameId` + `HealthBarIcon` видны на полоске здоровья; (3) `Salvos` с `ActionTags primary_weapon`
-работает на врагах; (4) `IssueEdict` срабатывает у не-флотских врагов и эдикт-копия показывает имя/описание;
-(5) `SetActorFaction` (бунт), `SetEntityPosition` (обмен местами) не ломают бой; (6) `GiveItem` в миссии кладёт
-предмет в инвентарь; (7) `RoundsActive` 1/2 у событий дают ожидаемую длительность; (8) смена `DefaultWeapon` меняет
-профессию нанимаемого; (9) `Items Inherit="true"` в `new_game` сохраняет коммуникаторы.
-
-Карта мира (`MapShuffle.cs`): правятся только значения атрибутов TMX (файл не переписывается). Проверить в игре:
-(10) смена `gid` у `wm_enemyspawn` меняет корабль (тайл несёт `EnemyDefinition`), а мина на месте скалы и наоборот
-работает; (11) водоворот с новым `Destination` переносит туда; (12) сундук с новыми `x`/`y` появляется и сейв
-помнит, что он подобран (id тот же); (13) нет ловушек: водоворот в «карман», выход из которого ведёт в другой карман
-(внутри одного моря — теоретически возможно, водоворотов мало: 5 из 13 участвуют).
-
-## Кооп (мод Coop) и мультиплеер
-
-Уровень 1 — без сети: `Mods/Coop` (`CoopMod.cs`, `Lua/coop.lua` — глобальный модуль, `Lua/mission_hook.lua`).
-- Персона бота = `GetEntityName` (бойцы названы по персоне), запасной вариант — `TacticsEntity` из `personas.xml`; все
-  варианты Капитана (`LoadoutUsage captain`, `crew_captain*`) = `captain`.
-- Владелец: ручной список из настроек, остальные — по порядку `personas.xml` игроку с наименьшим числом ботов. Раз
-  назначенный владелец не меняется до конца миссии; сохраняется в `%APPDATA%\Thunderful\SteamWorld Heist II\swh2_coop_owners.txt`
-  (скрипт + `persona=N`), `OnMissionResume` читает его обратно.
-- Показ: `SpawnWorldText(actor, "worldtext_speak_important", "coop_owner_N")` (строка = имя игрока во всех языках) через
-  30/20 кадров после высадки / начала хода игрока, когда `IsCameraSequenceActive`/`IsActionsOngoing` = false; при смене
-  `GetSelectedActor()` в ход игрока. Модификатор `coop_owner_N` (только `LocalizedNameId`, `RemoveFromPlayerOnMissionEnd`).
-- Хуки только в боевых скриптах (`MissionScripts` из Challenges, файл подключён ссылкой); процедурным миссиям — общий
-  `swh2_generic.lua` (если его уже создал Challenges, используется он; предупреждение загрузчика «discarding changes» ложное).
-- **Блокировка ввода по устройствам** (2026-11-27, настройка `inputLock`): игрок = устройство (клавиатура+мышь или
-  геймпад N). Игра каждый кадр опрашивает ВСЕ геймпады в одном цикле и складывает их (`0x7f4d18`, список контроллеров,
-  хэндл SDL в `+0x48`, последний активный — `0xe669f4`), клавиатура/мышь — `SDL_PollEvent` (`0x7f9520`),
-  `SDL_GetKeyboardState`, `SDL_GetMouseState`. Привязки — `Controls/default_controls.cfg`.
-  - Патч exe: единственный `call [SDL_Init]` (`0x7f8a7a`) → заглушка в секции `.coop`: `LoadLibraryA("Mods\Coop\swh2coop.dll")`
-    (IAT `0xb47180`, путь относительный — рабочая папка = папка игры), затем `jmp [SDL_Init]` (IAT `0xb47870`).
-  - DLL (`Mods/Coop/native/swh2coop.c`, cl /MT, сборка — target в Coop.csproj через `native/build.cmd`) в DllMain меняет
-    слоты IAT `GetButton 0xb478b8`, `GetAxis 0xb47830`, `PollEvent 0xb47860`, `GetKeyboardState 0xb47930`,
-    `GetMouseState 0xb47800` (проверяя, что там именно эти функции SDL2). Номер геймпада = ранг instance id среди
-    опрошенных за 1,5 с (порядок подключения). Всем доступны: Start, правый стик (камера и клик), LB/RB; Q/E/Tab/M/1–6/стрелки;
-    остальное — только у разрешённого устройства (мышь при блокировке «замораживается»).
-  - Lua (`Coop.input`) пишет `swh2_coop_input.txt` (`all`/`kbm`/`padN`) каждые 30 кадров и при смене владельца
-    выбранного бота; файл старше 2 с = `all` (карта, меню, пауза?). DLL пишет `swh2_coop_blocked.txt` при заглушённом
-    нажатии → Lua показывает имя владельца над выбранным ботом. Лог DLL — `swh2_coop_input.log`.
-  - Офлайн-тест фильтров: `Mods/Coop/native/test.cmd` (поддельные функции SDL).
-  - Remote Play Together для игры недоступен (пользователь проверил) — основной путь Parsec (у каждого гостя свой геймпад).
-
-Проверить в игре: (1) надпись над ботом видна и не перекрывается репликами; (2) `GetSelectedActor` меняется при клике и
-при автовыборе следующего бота; (3) `GetEntityName` бойца = персона (иначе всё уйдёт в запасной вариант); (4) имя
-владельца видно в модификаторах бота и модификатор не остаётся после миссии; (5) DLL загружена (`swh2_coop_input.log`:
-«5/5 hooks»), номера геймпадов в логе совпадают с порядком подключения; (6) чужой геймпад не двигает/не стреляет, LB/RB
-работают; (7) в паузе/диалоге посреди хода меню доступно (если OnUpdate идёт в паузе — меню открыто только владельцу);
-(8) курсор мыши при блокировке не сбивает прицел владельца геймпада.
-
-Уровень 2 (свой сетевой код) — план, найденные адреса и следующие шаги: [MULTIPLAYER.md](MULTIPLAYER.md).
-
-## Кузница (вырезанная механика) — что осталось
-
-- Данные: `forge_recipes.xml` (6 рецептов: деталь `weaponpart_<класс>` → один из `<класс>_01..03`),
-  `weapon_parts.xml` (только абстрактный `WEAPONPART_BASE`, `itemclass_weaponparts`, `LootCost` 20 — самих деталей нет),
-  поле `ForgeTier` в описании `ship_upgrades.xml` (ни у одного апгрейда). Строки `ui_forge_*` помечены
-  `UNUSED, DON'T TRANSLATE`; `ui_interact_forge` есть, но нигде не используется; в `UI/ui.me` — только анимация `forge`.
-- Exe: парсеры `ForgeRecipeDefinition` / `WeaponPartDefinition` живы (файлы грузятся), `ForgeTier` читается.
-  `ForgeSimulator` — объект 0x18 байт с одним виртуальным деструктором, создаётся в `0x47e720` рядом с другими
-  «симуляторами» (`AlarmSimulator`) и кладётся в слот `+0x498`; логики кузницы и экрана нет — вырезаны.
-- Вернуть можно только своей реализацией: детали как предметы (`special_items`/`utilities` с `LootTables`), а
-  «ковка» — через квест с условием `item` (наличие детали) и `ItemRewards`, или Lua (`RemoveItem` + `GiveItem`) из
-  переключателя на карте/в лодке. Проверки количества предметов в Lua нет (`HasItem` отсутствует).
+## Forge (cut mechanic) — what's left
+- Data: `forge_recipes.xml` (6 recipes: part `weaponpart_<class>` → one of `<class>_01..03`), `weapon_parts.xml` (only
+  abstract `WEAPONPART_BASE`, `itemclass_weaponparts`, `LootCost` 20 — no actual parts), field `ForgeTier` in
+  `ship_upgrades.xml` docs (no upgrade uses it). Strings `ui_forge_*` marked `UNUSED, DON'T TRANSLATE`;
+  `ui_interact_forge` exists but unused; `UI/ui.me` has only a `forge` animation.
+- Exe: `ForgeRecipeDefinition` / `WeaponPartDefinition` parsers alive (files load), `ForgeTier` read. `ForgeSimulator` =
+  0x18-byte object with just a virtual dtor, created at `0x47e720` next to other simulators (`AlarmSimulator`), slot
+  `+0x498`; forge logic and screen are stripped.
+- Only a re-implementation can bring it back: parts as items (`special_items`/`utilities` with `LootTables`), "forging"
+  via a quest with an `item` condition and `ItemRewards`, or Lua (`RemoveItem` + `GiveItem`) from a map/sub switch. Lua has
+  no item count check (`HasItem` missing).

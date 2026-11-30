@@ -1,438 +1,361 @@
-# Сетевой мультиплеер для миссий (уровень 2) — план и что уже известно
+# Network multiplayer in missions (level 2) — design and known internals
 
-Точка входа для продолжения в новом чате. Цель пользователя: **настоящий мультиплеер в миссиях** — каждый игрок
-запускает свою копию игры и управляет своими ботами; в идеале потом и вся игра. Уровень 1 (стрим через Parsec + мод
-Coop с блокировкой ввода по устройствам) уже сделан — см. [MODDING.md](MODDING.md), «Кооп»; его ограничения
-(задержка стрима, одна картинка на всех, нужна хорошая сеть у хоста) — причина перехода к уровню 2.
+Entry point for netplay work. Goal: **real multiplayer in missions** — each player runs their own game and controls their
+own bots; ideally the whole game later. Level 1 (Parsec stream + per-device input lock, now the RemoteCoop mod) is done —
+[MODDING.md](MODDING.md), "Coop"; its limits (stream lag, one picture, host needs good upload) motivated level 2.
 
-Связанные заметки: [EXE_NOTES.md](EXE_NOTES.md) («Мультиплеер: внутренности тактики»), [LUA_API.md](LUA_API.md).
-Инструменты: `tools/re/xref.py` (строки, вызывающие, дерево вызовов, импорты — по ОРИГИНАЛЬНОМУ exe из бэкапа),
-`tools/re/show.py`, `tools/re/pe.py`.
+Related: [EXE_NOTES.md](EXE_NOTES.md) ("Multiplayer: tactics internals"), [LUA_API.md](LUA_API.md).
+Tools: `tools/re/xref.py` (strings, callers, call tree, imports — on the ORIGINAL exe from backup), `tools/re/show.py`,
+`tools/re/pe.py`. Code map: `Mods/Coop/INDEX.md`, `Mods/Coop/native/INDEX.md` (netplay.c is 6k lines — use it).
 
-> **Журнал** (игры людьми, версии Coop 2.x, доводка, результаты прогонов) — в [history/MULTIPLAYER_LOG.md](history/MULTIPLAYER_LOG.md), по времени, **новое в конце** (последняя запись = текущее состояние Coop). Здесь — только устройство и справка; новые итоги игр/версий пишите в журнал.
+> **Log** (human play tests, Coop 2.x versions, polish, run results) — [history/MULTIPLAYER_LOG.md](history/MULTIPLAYER_LOG.md),
+> chronological, **newest last** (last entry = current Coop state). This file: how it works + reference only; write new
+> test/version results into the log.
 
-## Состояние (2026-11-27)
-
-| Что | Статус |
+## State (2026-11-27 baseline; current state = last log entry)
+| What | Status |
 |---|---|
-| Исследование exe: слой команд, ГСЧ, шаг симуляции, Steam API | Первый проход сделан (ниже) |
-| Формат команды (`RequestAction`, цель, поиск актёра, конец хода) | **Разобран** (2026-11-27, раздел «Команда») |
-| Загрузка своей DLL в игру | Есть (мод Coop: патч exe → `LoadLibraryA("Mods\\Coop\\swh2coop.dll")` перед `SDL_Init`) |
-| Запись/повтор команд (шаг 3) | **Совпадает, ИИ гостя выключен** (2026-11-27: 4 прогона подряд, все контрольные точки). Автоматизировано: `swh2 nettest run 6 --autoplay` (свежая запись без человека) → `swh2 nettest run 6` (повтор + сравнение), см. «Автоматический прогон». Прогон 9: 32 контрольные точки совпали; есть коррекция состояния, фиксированный шаг мира, синхронизация ГСЧ спавнов |
-| Сеть | **Шаг 1 работает** (2026-11-27): хост → гость по TCP, гость смотрит вживую; `swh2 nettest net` (Steam + GOG на одном ПК), раздел «Сеть, шаг 1» |
-| Команды гостя, распределение персонажей | **Работают** (2026-11-27, «Сеть, шаг 2»): `swh2 nettest net 6 --guest-plays` — хост и гость играют каждый за своих, 88/88 и 73/73 |
-| UI | Статус сети и «чей ход» — счётчики на HUD, подписи/модификатор владельца из сетевой делёжки (в игре не смотрели); цвет рамки портрета — не сделан |
-| В игре | Ничего из уровня 2 не проверялось. Мод Coop (уровень 1) тоже ещё не проверен пользователем |
+| Exe research: command layer, RNG, sim step, Steam API | first pass done (below) |
+| Command format (`RequestAction`, target, actor lookup, turn end) | **decoded** ("Command") |
+| Loading own DLL | Coop mod: exe patch → `LoadLibraryA("Mods\\Coop\\swh2coop.dll")` before `SDL_Init` |
+| Record/replay (step 3) | **matches, guest AI off** (4 runs in a row, all checkpoints). Automated: `swh2 nettest run 6 --autoplay` (fresh record) → `swh2 nettest run 6` (replay + compare). Run 9: 32 checkpoints; state correction, fixed world step, spawn RNG sync |
+| Network | **step 1 works**: host → guest over TCP, guest watches live; `swh2 nettest net` (Steam + GOG on one PC) |
+| Guest commands, crew split | **work** ("Network step 2"): `swh2 nettest net 6 --guest-plays` — each plays own units, 88/88 and 73/73 |
+| UI | net status and "whose turn" HUD counters, owner labels/modifier from the net split; portrait frame colour — see log |
+| In game | see the log (human play tests from 2026-11-28) |
 
-## Команда (разобрано 2026-11-27)
-
-Все действия в миссии (игрок, ИИ, Lua, последствия выстрелов, предпросмотр) идут через одну функцию:
-
+## Command
+All mission actions (player, AI, Lua, shot consequences, preview) go through one function:
 ```
 void ActorSimulator::RequestAction(ActorSimulator *sim, Actor *actor, int actionIndex, const Target *target, bool flag)   // 0x38b9b0
 ```
-- `actor->actions` — вектор `{first,last,end}` по `+0x50`, элементы по `0x38` байт, первым полем `std::string` имя действия;
-  `actionIndex` — индекс в нём. Индекс по имени: `0x2bcdd0(actor, string_view)` (так ИИ ищет `enemy_aim`).
-  Определение действия — по имени в карте `0xeb07c0`; `def+0x110` — битовая маска допустимых типов цели.
-- `*(int*)*actor` — id актёра (печатается в «Actor {} attempted …»; совпадает ли с Lua-хэндлом — проверит лог).
-- Если актёр свободен (`actor+0x1b4 < 0`, `actor+0x1d8 == 0`, `0x2bd160(actor) < 0`) — сразу `0x391e30` (выполнить),
-  иначе запрос `{index, Target, flag}` встаёт в очередь актёра (deque `actor+0x1b8`, элемент 0x38).
-- `Target` — `std::variant`, 0x20 байт данных + индекс (байт) по `+0x20`; копирование/уничтожение — таблицы
-  `0xb98c30`/`0xb98c60`. Типы и конструкторы:
+- `actor->actions` — vector `{first,last,end}` at `+0x50`, 0x38-byte elements, first field `std::string` action name;
+  `actionIndex` indexes it. Index by name: `0x2bcdd0(actor, string_view)` (how AI finds `enemy_aim`). Action definition
+  by name in map `0xeb07c0`; `def+0x110` = bit mask of allowed target types.
+- `*(int*)*actor` — actor id (printed in "Actor {} attempted …").
+- Actor free (`actor+0x1b4 < 0`, `actor+0x1d8 == 0`, `0x2bd160(actor) < 0`) → run now `0x391e30`, else request
+  `{index, Target, flag}` queued on the actor (deque `actor+0x1b8`, element 0x38).
+- `Target` — `std::variant`, 0x20 bytes data + index byte at `+0x20`; copy/destroy tables `0xb98c30`/`0xb98c60`:
 
-| # | Что | Данные | Конструктор | Кто |
+| # | What | Data | Ctor | Who |
 |---|---|---|---|---|
-| 0 | без цели | — | `0x43a930` | эвакуация, способности на себя |
-| 1 | точка (2 float) | 8 байт | `0x43a9d0` | ИИ (`order+0x158`), конец снаряда (`EndProjectileAction`) |
-| 2 | id актёра/сущности | int | `0x388900` | ИИ (`order+0x178`), действие с объектом после движения |
-| 3 | угол прицела | float | `0x43aa70` | выстрел игрока (`0x4595c0`) |
-| 4 | путь движения | vector<16 байт> + 8 байт | `0x3889a0` | движение (`0x38c2c0` строит путь сам) |
-| 5 | список | vector<8 байт> | `0x43ab10` | ИИ (`order+0x180`) |
+| 0 | none | — | `0x43a930` | evacuate, self abilities |
+| 1 | point (2 floats) | 8 B | `0x43a9d0` | AI (`order+0x158`), projectile end (`EndProjectileAction`) |
+| 2 | actor/entity id | int | `0x388900` | AI (`order+0x178`), interact after move |
+| 3 | aim angle | float | `0x43aa70` | player shot (`0x4595c0`) |
+| 4 | move path | vector<16 B> + 8 B | `0x3889a0` | movement (`0x38c2c0` builds the path) |
+| 5 | list | vector<8 B> | `0x43ab10` | AI (`order+0x180`) |
 
-  Все типы — простые данные (указателей на объекты мира нет) → **команду можно передать по сети байтами**.
-- `flag` = 1 у вторичных запросов (прицел ИИ `enemy_aim` перед выстрелом, эвакуация, действия снарядов).
-- Кто вызывает (по адресу возврата): игрок `0x455eb0…0x45e000` (подтверждение — `0x4592b0` движение/взаимодействие,
-  `0x4595c0` выстрел с углом, `0x4597c0` цель-актёр/без цели, `0x459a10` точка, `0x45b920`, `0x45bc40` эвакуация),
-  ИИ `0x43be40` (приказ: индекс действия `order+0x198`), Lua `MoveActorTo` и др. → `0x38c2c0`, снаряды `0x462e30`,
-  предпросмотр `0x4548e0` (на КОПИИ мира — свой `ActorSimulator`).
-- Актёры мира: `sim+0x10` = мир; `0x123a00(world+0x1c48, &out)`; список `std::list` в `[out[0]+0xd0]`, актёр встроен
-  в узел по `+0x18` (так же ходит `IsActionsOngoing` = `0x38e1e0(sim)`).
-- `sim+8` = реестр симуляторов (`S`); объект «конец хода фракции» = `[S + 8 + 8*[0xea9068]]`, функция
-  `FactionDone` = `0x484f60(obj)` (её зовут Lua `SetCurrentFactionDone`, конец хода врагов `0x43ac30`, менеджер ходов
-  `0x4840a0`, диалог эвакуации `0x45bee0`). Через что идёт кнопка «конец хода» игрока — покажет лог (`end o=…`).
-- `ActorSimulator::Update` `0x3896d0(sim, arg)` — каждый кадр мира (и на копиях предпросмотра).
+  All plain data (no world pointers) → **a command can be sent as bytes**.
+- `flag` = 1 on secondary requests (AI `enemy_aim` before a shot, evacuation, projectile actions).
+- Callers (by return address): player `0x455eb0…0x45e000` (confirm — `0x4592b0` move/interact, `0x4595c0` shot with angle,
+  `0x4597c0` actor/no target, `0x459a10` point, `0x45b920`, `0x45bc40` evacuate), AI `0x43be40` (order: action index
+  `order+0x198`), Lua `MoveActorTo` etc. → `0x38c2c0`, projectiles `0x462e30`, preview `0x4548e0` (on a world COPY with its
+  own `ActorSimulator`).
+- World actors: `sim+0x10` = world; `0x123a00(world+0x1c48, &out)`; `std::list` at `[out[0]+0xd0]`, actor embedded in the
+  node at `+0x18` (same walk as `IsActionsOngoing` = `0x38e1e0(sim)`).
+- `sim+8` = simulator registry (`S`); faction turn-end object = `[S + 8 + 8*[0xea9068]]`, `FactionDone` = `0x484f60(obj)`
+  (called by Lua `SetCurrentFactionDone`, enemy turn end `0x43ac30`, turn manager `0x4840a0`, evacuate dialog `0x45bee0`).
+- `ActorSimulator::Update` `0x3896d0(sim, arg)` — every world frame (also on preview copies).
 
-## Автоматический прогон (с 2026-11-27 — основной способ)
-
-Пользователь не нужен: игра сама входит в миссию, играет и закрывается, результат — текстом.
+## Automated run (main test method since 2026-11-27)
+No user needed: the game enters the mission, plays, closes; result as text.
 ```
-swh2 install --only CheatMenu,Coop,MoreSlots,Turbo --set Turbo.playerSpeed=3 --set Turbo.enemySpeed=4   # Coop с netTest
-swh2 nettest run 6 --autoplay     # новая запись: команды игрока из текущей записи, остальное — как при обычной записи
-swh2 nettest run 6                # повтор против неё + сравнение (DIFF/FIX/расхождения)
+swh2 install --only CheatMenu,Coop,MoreSlots,Turbo --set Turbo.playerSpeed=3 --set Turbo.enemySpeed=4   # Coop with netTest
+swh2 nettest run 6 --autoplay     # new record: player commands from the current record, the rest recorded normally
+swh2 nettest run 6                # replay against it + compare (DIFF/FIX/divergences)
 ```
-- Слот 6 = банк `nettest start` (начало миссии west_caribbea_23 с вступительным диалогом). Оригинальная запись
-  пользователя — `swh2_net_record_user_run6.log`.
-- `NetTest.Run`: кладёт банк в слот, пишет `swh2_net.txt` (`record`/`replay`/`autoplay`) и сценарий автопилота
-  `swh2_net_autorun.txt`, на время прогона ставит игре оконный режим (`settings.xml` `Screen.Fullscreen`, потом
-  возвращает), запускает exe, ждёт `# replay finished` / `# mission over` / тишину в логе, убивает игру, сравнивает.
-- Автопилот (`swh2coop.c`, только при netTest): вставляет нажатия клавиш в поток SDL-событий игры (окно может быть
-  в фоне, другие программы не трогаются; игре шлётся «фокус получен», «фокус потерян» отбрасывается). Команды:
-  `enter <ms>` (Return, пока не пойдёт мир миссии: интро, титул, слот — курсор уже на самом свежем сейве),
-  `cutscenes on` (Return раз в секунду, пока Lua говорит, что идёт диалог/камера: `swh2_net_cutscene.txt`),
-  `popups on`, `key`, `pad`, `wait`. Слепо жать Return нельзя: в тактике Return = «выполнить действие».
-- Повтор не шлёт команды, пока идёт диалог/камера и 90 кадров после (иначе игра зависает на пустом диалоге).
-- Lua пишет `# mission over: victory|crew lost` (своего колбэка поражения у игры нет — «экипаж был и кончился»).
+- Slot 6 = bank `nettest start` (start of mission west_caribbea_23 with intro dialogue). User's original record —
+  `swh2_net_record_user_run6.log`.
+- `NetTest.Run`: bank → slot, writes `swh2_net.txt` (`record`/`replay`/`autoplay`) and autopilot script
+  `swh2_net_autorun.txt`, sets windowed mode for the run (`settings.xml` `Screen.Fullscreen`, restored after), starts the
+  exe, waits for `# replay finished` / `# mission over` / log silence, kills the game, compares.
+- Autopilot (`swh2coop.c`, netTest only): injects key presses into the game's SDL event stream (window may be in the
+  background; game gets "focus gained", "focus lost" dropped). Commands: `enter <ms>` (Return until the mission world runs:
+  intro, title, slot — cursor already on the newest save), `cutscenes on` (Return every second while Lua reports
+  dialogue/camera: `swh2_net_cutscene.txt`), `popups on`, `key`, `pad`, `wait`. Blind Return is unsafe: in tactics
+  Return = "execute action".
+- Replay sends no commands during dialogue/camera and 90 frames after (else the game hangs on an empty dialogue).
+- Lua writes `# mission over: victory|crew lost` (the game has no defeat callback — "crew existed and is gone").
 
-Что сделано для совпадения (прогоны 7–9):
-- **Коррекция состояния** (гость = повтор): перед каждой командой игрока dll просит Lua (`swh2_net_sync.txt` →
-  `coop.lua C.netFix`) поставить состояние из записи (`state`-строка перед этой командой): позиции
-  (`SetEntityPosition(a, Vector(x, y), false)`), здоровье, лишних — `KillObject`. В логе `# FIX`/`fix N …`.
-- **Фиксированный шаг мира**: `0x480a10(world, game, float *dt)` получает шаги по 1/60 с (накопитель, ≤4 за кадр).
-  До этого один и тот же выстрел врага при одинаковом ГСЧ в записи промахнулся, в повторе попал.
-- **ГСЧ спавнов**: `SpawnReinforcements` `0x4099f0` и спавн у входа `0x40aae0` пишут `spawn r=`, повтор ставит ГСЧ
-  (подкрепления появлялись другими типами — косметика тратит ГСЧ между концом хода и спавном).
-- Вызовы с `outcomesimulator.cpp` в стеке, но на ГЛАВНОМ мире (`sim == mainSim`) больше не считаются предпросмотром.
-- Хвост узлов пути (4 байта мусора — остаток указателя) обнуляется в логе и при сравнении.
-- Блокировка ввода при netTest выключена (тест одиночный; в уровне 2 у каждого своя игра).
-- **ИИ гостя выключен** (см. ниже).
+What made it match (runs 7–9):
+- **State correction** (guest = replay): before each player command the dll asks Lua (`swh2_net_sync.txt` → `coop.lua
+  C.netFix`) to apply the recorded `state` line: positions (`SetEntityPosition(a, Vector(x, y), false)`), health, extras
+  `KillObject`. Log: `# FIX`/`fix N …`.
+- **Fixed world step**: `0x480a10(world, game, float *dt)` gets 1/60 s steps (accumulator, ≤4 per frame). Before, the same
+  enemy shot with the same RNG missed in record and hit in replay.
+- **Spawn RNG**: `SpawnReinforcements` `0x4099f0` and entrance spawn `0x40aae0` log `spawn r=`, replay sets the RNG
+  (reinforcements came as other types — cosmetics consume RNG between turn end and spawn).
+- Calls with `outcomesimulator.cpp` on the stack but on the MAIN world (`sim == mainSim`) are no longer counted as preview.
+- Path node tail (4 garbage bytes — pointer leftover) zeroed in log and comparison.
+- Input lock off under netTest.
+- **Guest AI off** (below). Before that: 73/73 twice, then 49/71 — the guest's enemy "changed its mind".
 
-Результаты до выключения ИИ: 73/73 дважды, потом 49/71: враг у гостя «передумывал», его ИИ сам выбирал, кто ходит.
+### Guest AI off
+- Replay (`replay`, not `autoplay`) = guest: enemy turn simulator `0x43ac30` is never called (it runs AI planning, executes
+  orders via `0x43be40` and may call `FactionDone`), nor AI steps `0x4487b0`. No `ai` lines in the replay log.
+- The replay script gets top-level AI commands and **all** turn ends, in record order. The pump issues AI commands after 45
+  idle frames (`fl=1` AI, i.e. `enemy_aim`, too, unlike player auto-actions). A turn end the game gives itself (player after
+  last AP, Lua, turn manager = `o=other`) counts for the recorded one; after 150 frames it's forced. Replayed AI commands log
+  `o=ai`, not `o=replay`.
+- The enemy turn is closed by the **turn manager** (`0x483b40`/`0x484c60` → `0x4840a0` → `FactionDone`, hence `end o=other`)
+  when nothing runs, the "still to act" list (`[turn+0x18]+0x48`, `vector<int>`) is empty and nobody has usable AP
+  (`actor+0x90`). The AI order executor writes `[actor+0x90] = 0` itself, bypassing `RequestAction`, so on the guest a
+  just-moved enemy kept AP and the turn never ended. A forced `FactionDone` produced a second nested turn end (manager in the
+  same frame) that ate the next recorded one. So on a recorded `end o=other` the guest calls actor turn end `0x390e20` for
+  all faction actors and clears the list (`FinishFaction`, log `# turn end N: the host's AI was done, turn of K actors
+  ended`); then the game closes the turn itself, once, like the host.
+- A direct `0x390e20` call from AI (`0x43cf9c`) is logged as command `i=-1 n=@done`, the guest executes it the same way.
+- Results (`tools/nettest_cycle.sh`): 71/71 vs old record; fresh record+replay ×3 — 52/52, 56/56, 45/45; 53/53. 0 `DIFF`.
 
-### ИИ гостя выключен (2026-11-27)
-- Повтор (`replay`, не `autoplay`) = гость: симулятор хода врагов `0x43ac30` не вызывается вообще (он запускает
-  расчёт ИИ, выполняет приказы через `0x43be40` и сам может звать `FactionDone`), шаги ИИ `0x4487b0` тоже. В логе
-  повтора нет ни одной строки `ai`.
-- В сценарий повтора идут команды ИИ верхнего уровня и **все** концы ходов, в порядке записи. Команды ИИ насос выдаёт
-  через 45 кадров простоя (`fl=1` ИИ, т. е. `enemy_aim`, тоже, в отличие от автодействий игрока). Конец хода, который
-  игра даёт сама (игрок после последнего AP, Lua, менеджер ходов = `o=other`), засчитывается за запись. Через 150 кадров
-  он выдаётся принудительно. В логе повтора у команд ИИ стоит `o=ai`, а не `o=replay`.
-- Ход врагов закрывает **менеджер ходов** (`0x483b40`/`0x484c60` → `0x4840a0` → `FactionDone`, отсюда `end o=other`),
-  когда ничего не идёт, список «кому ещё ходить» (`[turn+0x18]+0x48`, `vector<int>`) пуст и ни у кого нет годных AP
-  (`actor+0x90`). Исполнитель приказов ИИ сам пишет `[actor+0x90] = 0` после приказа, в обход `RequestAction`, поэтому
-  у гостя враг, который только сходил, оставался с AP, и ход не кончался. Принудительный `FactionDone` давал второй,
-  вложенный конец хода (менеджер в том же кадре), и тот съедал следующий записанный (конец хода игрока). Поэтому при
-  записанном `end o=other` гость вызывает «конец хода актёра» `0x390e20` для всех актёров фракции и очищает список
-  (`FinishFaction`, в логе `# turn end N: the host's AI was done, turn of K actors ended`). Дальше игра закрывает ход
-  сама, одним вызовом, как у хоста.
-- Прямой вызов `0x390e20` из ИИ (`0x43cf9c`) пишется как команда `i=-1 n=@done`, и гость выполняет её так же. В
-  проверенных прогонах её не было.
-- Результаты (`tools/nettest_cycle.sh`): повтор против старой записи — 71/71; свежие запись + повтор три раза подряд —
-  52/52, 56/56, 45/45; ещё одна запись, где раньше падало, — 53/53. Везде 0 `DIFF`, коррекции ничего не меняли.
+## Network step 1: host → guest over TCP, guest watches
+- **Protocol = the log.** Host = recording game, guest = replaying. `native/nettcp.c`: the host thread listens and sends a
+  connected guest its log (`swh2_net_record.log`) from byte 0, then every finished line (file polled every 15 ms). The
+  guest thread connects (retrying), truncates its `swh2_net_replay.log` and appends what arrives. Threads touch only files
+  and sockets, never the game.
+- Guest replay reads the file **as it grows** (`ReadMore`, every 4 frames). Before creating the mission scene and before a
+  spawn the guest **waits** for the host's line (up to 180 / 20 s, game frozen meanwhile). A turn end the guest's game gave
+  before the host's line arrived is credited when it arrives. Lua correction (`C.netFix`) rereads the record if the needed
+  `state` isn't there yet. A live guest never writes `# replay finished`.
+- `swh2_net.txt`: `<mode> [host [addr:]port | connect addr:port]`. `record host 27015` — all addresses (Windows asks about
+  the firewall once); `host 127.0.0.1:27015` — this PC only; `replay connect 1.2.3.4:27015`.
+- **One-PC test**: `swh2 nettest net 6 [--guest DIR] [--port N]` (`NetTest.RunNet`) — Steam copy = host (instance 1,
+  autopilot, `autoplay host 127.0.0.1:27015`), after 8 s GOG copy = guest (instance 2, `instance2\`, `replay connect`).
+  Guest gets the same start save in its slot (`<data>\Save000` for GOG, `<data>\<account>\Save000` for Steam; old slot
+  file → `.nettest-kept`). End: guest "mission over" or log silence; compare host record vs
+  `instance2\swh2_net_replayed.log`. Both copies need Coop with Netplay test. GOG loads Steam saves (checked).
+- In test runs the autopilot blocks real mouse events: hovering the window put the title menu cursor on Options and the
+  autopilot's Return opened settings. The game takes pointer position only from events (`SDL_GetMouseState` — buttons only, `0x7f5362`).
+- Unattended runs: 52/52, 52/52, 51/51, 9/9; guest 0 `DIFF`. An interrupted run leaves a truncated record → next host autopilot is short.
 
-## Сеть, шаг 1: хост → гость по TCP, гость смотрит (2026-11-27)
+## Network step 2: guest commands, crew split, HUD
+- **Back channel** — the same TCP connection (`nettcp.c`: guest `NetTcpSend`, host thread queues lines, game takes them via
+  `NetTcpPoll`). Guest → host: `gcmd ao= i= t=<type>:<hex> to= fl= f=<guest frame>` and `gend n=<host turn ends read>`.
+- **Guest**: a player command (`PlayerTurnSimulator`, `fl=0`) is NOT executed locally — sent to the host (`# to host:`);
+  while in flight, further ones (except the same frame: move + door) are dropped; the wait clears after 600 frames. Own
+  turn end (button or auto after last AP) is not executed either — `gend`; the host ends the turn only if it's still that
+  turn (`n`), else "stale". Auto-actions (`fl=1`) not yet in the host log are left to the host. The command comes back in
+  the host log and replays normally.
+- **Host** (`HostPump`): when the world is free, executes guest commands (`replaying`, logged `o=player … by=guest`),
+  commands of one guest frame back to back. Refused if the actor isn't found or is the host's.
+- **Split** (2 players): mission Lua writes the crew in appearance order (`swh2_net_crew.txt`, ids, new ones by id, dead
+  stay; `coop.lua C.netCrew`), dll: 1st host, 2nd guest, 3rd host… (`# owners: 41=host 42=guest`). Both games split the same
+  battle — no negotiation. Non-crew (mission allies) — nobody's.
+- **Can't select others'**: hook "can select" `0x45ac50(pts, id) -> bool` (player faction, AP > 0…; called by `SelectActor`
+  `0x45a210`, Tab, turn-start selection `0x45b690`, portraits `0x5fb…`) says no for others'. Auto turn end doesn't depend
+  on it (turn manager decides by AP). Selected actor: `[[pts+0x18]+0x40]` (or `[world+0x1ed4]`), selected action
+  `[pts+0x30]`, actor pointer `0x459c40(pts)`.
+- **HUD**: dll writes `swh2_net_status.txt` every 0.5 s (`host|guest`, link state, how many host/guest units have AP);
+  Lua (`C.netStatus`) shows two counters (`counters.xml` `coop_net_*`, text only): "Host · connected: <name>" etc. and
+  "Crew turn: both / Acting: <name> / Enemy turn". In a net game `C.owner` takes owners from the split → bot labels and
+  owner modifier (level 1) show net owners. Names from Coop settings (player 1 = host, 2 = guest).
+- **Test** `swh2 nettest net 6 --guest-plays [--names A,B] [--shots]`: host autopilots the old record; when its script's
+  head is a guest unit's command it logs `await guest <n>` and waits; the guest (`replay connect … play`, same record in
+  `swh2_net_guestplay.log`) answers with its next command (or `gskip`). No turn counters on either side (they used to wait
+  for each other until timeouts when the battle diverged). 71/71, 92/92, ~2 min. Every battle differs: commands of units
+  that died earlier than in the record are skipped.
 
-- **Протокол = лог.** Хост — записывающая игра, гость — повторяющая. `native/nettcp.c`: у хоста поток слушает порт
-  и отдаёт подключившемуся гостю свой лог (`swh2_net_record.log`) с первого байта, дальше — каждую законченную строку
-  (опрос файла раз в 15 мс). У гостя поток подключается (повторяя попытки), обнуляет свой `swh2_net_replay.log` и
-  дописывает в него принятое. Потоки трогают только файлы и сокеты, игру — нет.
-- Повтор гостя читает файл **по мере роста** (`ReadMore`, раз в 4 кадра): законченные строки, остаток — в следующий
-  раз. Перед созданием сцены миссии и перед спавном гость **ждёт** нужную строку хоста (до 180 / 20 с, игра на это
-  время стоит). Конец хода, который игра гостя дала раньше, чем пришла строка хоста, засчитывается, когда она придёт.
-  Lua-коррекция (`coop.lua C.netFix`) перечитывает запись, если нужного `state` в ней ещё нет. «`# replay finished`»
-  живой гость не пишет.
-- `swh2_net.txt`: `<режим> [host [адрес:]порт | connect адрес:порт]`. `record host 27015` — слушать на всех адресах
-  (Windows один раз спросит про брандмауэр); `host 127.0.0.1:27015` — только этот ПК; `replay connect 1.2.3.4:27015`.
-- **Тест на одном ПК**: `swh2 nettest net 6 [--guest DIR] [--port N]` (`NetTest.RunNet`) — Steam-копия = хост
-  (экземпляр 1, автопилот по текущей записи, `autoplay host 127.0.0.1:27015`), через 8 с GOG-копия = гость
-  (экземпляр 2, `instance2\`, `replay connect`). Гостю — тот же стартовый сейв в его слот (`<data>\Save000` — сейвы GOG
-  лежат там, у Steam — `<data>\<аккаунт>\Save000`; старый файл слота — `.nettest-kept`). Конец — «mission over» у гостя
-  или тишина в его логе; сравнение: запись хоста против `instance2\swh2_net_replayed.log`. Обе копии должны быть
-  установлены с Coop → Netplay test. GOG грузит сейвы Steam-копии (проверено).
-- Автопилот при тестовом прогоне не пропускает в игру настоящие события мыши: наведение указателя на окно ставило курсор
-  титульного меню на Options, и Return автопилота открывал настройки (прогон висел). Позицию указателя игра берёт
-  только из событий (`SDL_GetMouseState` — лишь кнопки, `0x7f5362`).
-- Прогоны без вмешательства: 52/52, 52/52, 51/51; ещё один 9/9 (хост играл по обрезанной записи). Везде у гостя 0 `DIFF`.
-  Прерванный прогон оставляет обрезанную запись: следующий автопилот хоста будет коротким.
-- Результат первого прогона: **52/52 контрольных точки**, у гостя 0 `DIFF`, коррекции ничего не меняли. Хост в тесте
-  играет автопилотом по старой записи: когда её команды игрока кончаются, хост стоит — прогон кончается по тишине.
+## Mods and starting a network game
+- **Split**: `Mods/Coop` = network game, `Mods/RemoteCoop` = old Parsec mode. Shared: `Mods/Coop/CoopShared.cs`
+  (`CoopInstall`), Lua `Mods/Coop/Lua`, dll `Mods/Coop/native` (RemoteCoop links them, builds its own dll copy into
+  `Mods\RemoteCoop\`). Never both (`CoopInstall.CheckAlone`). Player/device/input lock settings — RemoteCoop only.
+- **Coop idle by default**: the exe is always marked `NET1`, but the dll hooks nothing (except input heartbeat) without
+  `swh2_net.txt` (tests) or `swh2_net_session.txt` (net game). The session is written by the loader window **Network
+  game…** (`NetPlayForm`, `NetSession.Start`) or `swh2 nettest play host [PORT] | play join ADDR[:PORT] [--name NICK]
+  [--no-launch] [--data DIR]`: `host [addr:]port` / `join addr:port` + `name <nick>`. The dll reads it once and renames to
+  `swh2_net_session.used.txt` → the next game start is single-player. Host = `record host`, guest = `replay connect`.
+  Window profile (nick, mode, port, address) — `swh2_coop_profile.txt`.
+- Test runs delete `swh2_net.txt` afterwards (`NetTest.ClearControlFiles`). Autopilot only with `swh2_net_autorun.txt`.
+- **Nicknames**: host logs `name host <nick>` (guest reads it from the stream), guest sends `hello <nick>` on each connect
+  (`NetTcpSetHello`), host logs `name guest <nick>`. Named texts (`CoopMod.NameKeys` = `nameKeys` in netplay.c:
+  `coop_owner_1/2`, HUD status) default to "Host"/"Guest", each has template `coop_tpl_<key>` with `{1}` (host) / `{2}`
+  (guest); the dll (`ApplyNames`) rewrites values in the game's string table: object `*[0xe9fbe8]`, map `+0x100` (open
+  addressing: capacity `+0x18`, control bytes `+0x20`, entries `+0x28` of 0x40: key `std::string`, value `std::string`
+  `+0x20`), lookup `0x166110(map, std::string*) -> index`, long text buffer from the game's `operator new` `0xa05748`.
+  Portrait labels (`#coop_owner_N` in ui.me) take their text when the slot is created.
+- **Portraits**: slot `0x5fa900(slot, int, std::string *persona)`, image `0x745de0(image, string_view*)`, child by name
+  `0x7536b0`, hidden flag `+0x2c0` bit 4. The mod adds hidden `coop_owner_frame_N` (tinted slot bg) and
+  `coop_owner_label_N` to template `tactics_partyslot_template`; the dll shows them to the owner (`PaintSlot`). Portraits
+  are in `.ktx` atlases — no own images.
+- UI screenshots: `swh2 nettest net … --shots` — windows moved off-screen (not minimized), every 15 s `PrintWindow` →
+  `%APPDATA%\…\nettest_shots\host_NNN.png` / `guest_NNN.png`.
 
-**Следующие шаги** (решено с пользователем 2026-11-27):
-1. **Команды гостя**: гость управляет своими персонажами, его команды уходят хосту, хост выполняет их и пишет в свой
-   лог (дальше — как сейчас). Обратный канал в том же TCP-соединении.
-2. **Распределение персонажей** (формат пока — 2 игрока, хост + 1 гость): по очереди — 1-й персонаж хосту, 2-й гостю,
-   3-й хосту… Полное ручное распределение — потом. Чужих персонажей локально выбрать нельзя.
-3. **UI**: при запуске миссии — цвет рамки персонажа + подпись, чей он; в миссии — то же (подписи Coop уровня 1 — основа);
-   статус сети (хост/гость, подключён ли, чей ход). Для этого разобраться с UI игры.
-4. Прогон гостя с другим FPS; потом Steam-транспорт (лобби, приглашение) вместо IP.
+## Record/replay test (step 3) — how to run
+The Coop dll (`native/netplay.c`) hooks `RequestAction`, `FactionDone` and `Update` (inline: 14-byte `jmp`, trampoline
+with the copied prologue, prologue checked byte by byte). Caller found from return addresses.
+**The loader window does all steps** (Coop → **Netplay test…**) or `swh2 nettest …` (`Mods/Coop/NetTest.cs`):
+0. Coop settings: **Developer → Netplay test** on, Apply.
+1. Save mid-mission (enemies alive) → **Store slot as test start** (bank `nettest start`).
+2. **Record run**: bank → slot, `swh2_net.txt = record`, start. Play a few turns, quit. Log `swh2_net_record.log`: `cmd`
+   (origin, actor `a=` and its ordinal `ao=`, action, target bytes, `to=` target ordinal, flag, RNG, counter), `end`,
+   `turn`, `actor <id> o=<n>`, `ai` (AI planning steps), `state` (Lua: all actors `id@x,y#hp` after each action batch).
+3. **Replay run**: record → `swh2_net_replay.log`, bank → slot, `swh2_net.txt = replay`, start, load, don't touch. Player
+   commands issue when the world is idle 45 frames and everything recorded before them is done (same-frame commands
+   together); auto-actions (`fl=1`, reload after last shot) and turn ends — wait for the game, forced after 150 frames.
+   Guest AI off: enemy commands and turn ends come from the record in order. Before each command/turn end the recorded
+   RNG and id counter are set (forward only). Log — `swh2_net_replayed.log`.
+4. **Compare** — first divergence by checkpoints (top-level commands, turn ends/starts + state before them; actors by
+   ordinal), where RNG/counter diverge, and replay `# DIFF` notes.
+Limit: one mission per game start (counters not reset).
 
-## Сеть, шаг 2: команды гостя, делёжка экипажа, HUD (2026-11-27)
+## Why it's feasible
+1. **Turn-based, actions go through a queue.** Player (`PlayerTurnSimulator`) and AI (order executor `0x43be40`) only
+   queue requests in `ActorSimulator`, executed one by one → send **commands**, not world state.
+2. **One RNG for the whole game**, 8 bytes state (Marsaglia MWC), global pointer → set the same state before each command.
+3. **World serialization exists**: mid-mission save (≈ once per turn, also the restore point) → joining and desync repair =
+   transfer the save and load it ("Continue" → `OnMissionResume`).
+4. **Steam P2P without a server**: the game's `steam_api64.dll` exports flat API `SteamNetworkingMessages_v002`,
+   `SteamNetworkingSockets_v012`, lobbies `SteamMatchmaking_v009`, `ISteamFriends_ActivateGameOverlayInviteDialog`. The
+   game calls `SteamAPI_RunCallbacks` itself — our callbacks (`SteamAPI_RegisterCallback`) get processed. Runs under the
+   game's app id (2396240).
 
-- **Обратный канал** — то же TCP-соединение (`nettcp.c`: `NetTcpSend` у гостя, у хоста поток кладёт строки в очередь,
-  игра забирает `NetTcpPoll`). Строки гость → хост: `gcmd ao= i= t=<тип>:<hex> to= fl= f=<кадр гостя>` и
-  `gend n=<сколько концов хода хоста гость прочёл>`.
-- **Гость**: команда игрока (`PlayerTurnSimulator`, `fl=0`) у себя НЕ выполняется — уходит хосту (`# to host:`), пока
-  она в пути, следующие (кроме того же кадра: движение + дверь) отбрасываются, через 600 кадров ожидание снимается.
-  Свой конец хода (кнопка или автоконец после последнего AP) тоже не выполняется — `gend`; хост кончает ход, только если
-  это всё ещё тот ход (`n` = его число концов хода), иначе «устарело». Автодействия (`fl=1`), которых ещё нет в логе
-  хоста, гость оставляет хосту. Команда возвращается в логе хоста и повторяется как обычно.
-- **Хост** (`HostPump`): когда мир свободен, выполняет команды гостя (`replaying`, в логе `o=player … by=guest`), команды
-  одного кадра гостя — подряд. Отказ, если актёр не найден или он хоста.
-- **Делёжка** (2 игрока): Lua миссии пишет экипаж в порядке появления (`swh2_net_crew.txt`, id, новые — по id, павшие
-  остаются; `coop.lua C.netCrew`), dll: 1-й хосту, 2-й гостю, 3-й хосту… (`# owners: 41=host 42=guest`). Обе игры
-  делят один и тот же бой — договариваться не нужно. Не из экипажа (союзники миссии) — ничьи.
-- **Чужих выбрать нельзя**: хук «можно ли выбрать» `0x45ac50(pts, id) -> bool` (фракция игрока, AP > 0…; его зовут
-  `SelectActor` `0x45a210`, переключение Tab, выбор в начале хода `0x45b690`, портреты `0x5fb…`) отвечает «нет» для
-  чужих. Автоконец хода от него не зависит (решает менеджер ходов по AP). Выбранный актёр: `[[pts+0x18]+0x40]`
-  (или `[world+0x1ed4]`), выбранное действие `[pts+0x30]`, указатель на актёра `0x459c40(pts)`.
-- **HUD**: dll раз в 0,5 с пишет `swh2_net_status.txt` (`host|guest`, состояние связи, у скольких персонажей хоста/гостя
-  есть AP); Lua (`C.netStatus`) показывает два счётчика (`counters.xml` `coop_net_*`, только текст, без эффектов):
-  «Хост · на связи: <имя>» и т. п. и «Ход экипажа: оба / Ходит: <имя> / Ход врагов». В сетевой игре `C.owner` берёт
-  владельцев из делёжки → подписи над ботами и модификатор с именем игрока (уровень 1) показывают сетевых владельцев.
-  Имена — настройки Coop (игрок 1 = хост, 2 = гость). **В игре на вид не проверено** (прогоны свёрнуты).
-- **Тест** `swh2 nettest net 6 --guest-plays [--names A,B] [--shots]`: хост — автопилот по старой записи; когда во главе
-  его сценария команда персонажа гостя, он пишет в лог `await guest <n>` и ждёт; гость (`replay connect … play`, та же
-  запись в `swh2_net_guestplay.log`) отвечает своей следующей командой (или `gskip`, если их нет). Без счётчиков ходов
-  на обеих сторонах: раньше, когда бой шёл не как в записи (ход врагов без действий, ранняя смерть), хост и гость
-  ждали друг друга до таймаутов (пользователь заметил: «игра стоит, никто не ходит»). Теперь 71/71, 92/92, без ожиданий,
-  прогон ~2 мин. Бой каждый раз свой: когда персонаж гибнет раньше, чем в записи, его команды пропускаются.
-- **Не проверено**: перехват настоящих щелчков гостя (тест шлёт команды напрямую, мимо UI) — нужен человек за гостем.
-- **Дальше**: цвет рамки портрета по владельцу — портреты внизу (`CombatPartySlot*` в `UI/ui.me`) рисуются одним стилем;
-  нужен патч, подставляющий слоту свой стиль (кандидаты — вызывающие `0x45ac50` в `0x5fb4e0…0x5fbf2b`), и один скриншот.
-  Потом — прогон с человеком за гостем, разные FPS, Steam-транспорт.
+## Main risk — replay determinism
+- The main simulation uses a **variable step**: main loop `0xc26c8` → `0x480a10(world, state, &dt)`, dt = frame time ×
+  `game+0x1b70`. Projectile paths/ricochets/falls may differ by FPS (fixed: own 1/60 accumulator, see above).
+- Before an action the game runs an **outcome preview** (`OutcomeSimulator`, `0x4548e0` → `0x455060`): the same
+  `0x480a10` with a **fixed** step (`System.UpdatesPerSecond`, default 1/60, ≤ 300 ticks) on a SEPARATE state copy
+  (`[sim+0x60]`). Whether the result is applied as the outcome — **unknown**.
+- Cosmetics (particles, idle, barks) also consume the shared RNG, differently per PC → **sync RNG before every command**.
+Safety nets (by cost): (1) desync check after each action — hash of all actors (id, rounded position, HP, modifiers,
+alive) via Lua `GetAllActors`, `GetEntityPosition`, `GetActorHealth`, `HasModifier`; (2) soft correction — host sends
+state, client applies via Lua (`SetActorHealth`, `SetEntityPosition`, `KillObject`, `AddModifier`/`RemoveModifier`);
+(3) hard correction — host save → client reloads the mission; (4) fixed 1/60 tactics steps (done).
 
-## Моды и запуск сетевой игры (2026-11-27)
+## Architecture (host-authoritative command forwarding)
+- **Host** owns the campaign (its save). Guests get the host save before the mission into a separate slot (save banks —
+  `SWH2.Core/Core/SaveBanks.cs`).
+- **Bot ownership** — split as above; others' bots can't be selected locally.
+- **Player turn**: local command for own bot → intercepted in the DLL before queueing → sent to host → host broadcasts with
+  sequence number and RNG state → everyone (incl. the author) executes in one order. One action at a time for the team.
+- **Enemy turn**: AI runs **only on the host**; its orders (`0x43be40` → `0x38b9b0`) are forwarded as commands; guest AI off.
+- **Scripted events** (mission Lua: dialogue, reinforcements, doors) fire from identical events everywhere; if they diverge —
+  host-authoritative through the same commands.
+- **Transport**: TCP by IP first (debug), then Steam (lobby + overlay invite + `SteamNetworkingMessages`) — see log for
+  Coop 2.11 (internet without manual setup).
 
-- **Разделение**: `Mods/Coop` = сетевая игра (NE Co-op (network) 2.0.0), `Mods/RemoteCoop` = прежний режим через Parsec
-  (NE Remote Play Coop). Общие части — `Mods/Coop/CoopShared.cs` (`CoopInstall`), Lua `Mods/Coop/Lua`, dll
-  `Mods/Coop/native` (RemoteCoop линкует их, собирает свою копию dll в `Mods\RemoteCoop\`). Вместе не включаются
-  (`CoopInstall.CheckAlone`). Настройки игроков/устройств/блокировки ввода — только у RemoteCoop.
-- **Coop без галочки**: exe всегда помечен `NET1`, но dll ничего не перехватывает (кроме сердцебиения ввода), пока
-  нет `swh2_net.txt` (тесты) или `swh2_net_session.txt` (сетевая игра). Сессию пишет окно загрузчика
-  **Network game…** (`NetPlayForm`, `NetSession.Start`) или `swh2 nettest play host [PORT] | play join ADDR[:PORT]
-  [--name NICK] [--no-launch] [--data DIR]`: `host [адрес:]порт` / `join адрес:порт` + `name <ник>`. dll читает её один
-  раз и переименовывает в `swh2_net_session.used.txt` → следующий запуск игры одиночный. Хост = `record host`, гость =
-  `replay connect` (те же пути, что в тестах). Профиль окна (ник, режим, порт, адрес) — `swh2_coop_profile.txt`.
-- Тестовые прогоны удаляют `swh2_net.txt` после себя (`NetTest.ClearControlFiles`). Автопилот (`swh2coop.c`) включается
-  только при `swh2_net_autorun.txt` (иначе он глушил бы мышь живым игрокам).
-- **Ники**: хост пишет в лог `name host <ник>` (гость читает его из потока), гость при каждом подключении шлёт
-  `hello <ник>` (`NetTcpSetHello`), хост пишет `name guest <ник>`. Тексты с именами (`CoopMod.NameKeys` = `nameKeys`
-  в netplay.c: `coop_owner_1/2`, статус HUD) ставятся с «Host»/«Guest», у каждого есть шаблон `coop_tpl_<ключ>` с `{1}`
-  (хост) и `{2}` (гость); dll (`ApplyNames`) переписывает значения прямо в таблице строк игры: объект `*[0xe9fbe8]`,
-  карта `+0x100` (открытая адресация: ёмкость `+0x18`, управляющие байты `+0x20`, записи `+0x28` по 0x40: ключ
-  `std::string`, значение `std::string` `+0x20`), поиск `0x166110(map, std::string*) -> индекс`, длинный текст — буфер
-  из `operator new` игры `0xa05748`. В тесте: `swh2 nettest net 6 --guest-plays --names Алиса,Bob` (строка
-  `name …` в `swh2_net.txt`). Подписи на портретах (`#coop_owner_N` в ui.me) берут текст при создании слота.
-- **Портреты**: слот `0x5fa900(slot, int, std::string *persona)`, картинка `0x745de0(image, string_view*)`, дочерний
-  элемент по имени `0x7536b0`, флаг «скрыт» `+0x2c0` бит 4. Мод добавляет в шаблон `tactics_partyslot_template` скрытые
-  `coop_owner_frame_N` (тонированный фон слота) и `coop_owner_label_N`; dll показывает их владельцу (`PaintSlot`).
-  Портреты лежат в атласах (`.ktx`) — свои картинки не добавить. **На скриншотах ещё не видны** (низ окна обрезан).
-- Захват экрана для проверки UI: `swh2 nettest net … --shots` — окна уводятся за экран (не сворачиваются), каждые
-  15 с `PrintWindow` → `%APPDATA%\…\nettest_shots\host_NNN.png` / `guest_NNN.png`. HUD-счётчики на снимках видны.
-
-## Тест записи и повтора (шаг 3) — как запустить
-
-DLL мода Coop (`native/netplay.c`) перехватывает `RequestAction`, `FactionDone` и `Update` (инлайн-хуки: 14-байтовый
-`jmp`, трамплин со скопированным прологом; пролог сверяется побайтно). Источник вызова — по адресам возврата.
-**Всё по шагам делает окно загрузчика** (Coop → кнопка **Netplay test…**) или `swh2 nettest …` (`Mods/Coop/NetTest.cs`):
-0. В настройках Coop включить **Developer → Netplay test** (блокировку ввода можно выключить), Apply.
-1. Сохраниться посреди миссии (враги живы) → **Store slot as test start** (банк `nettest start`).
-2. **Record run**: банк → слот, `swh2_net.txt = record`, запуск игры. В игре: загрузить слот, сыграть пару ходов
-   (пусть враги походят), выйти. Лог `swh2_net_record.log`: `cmd` (кто, актёр `a=` и его порядковый номер `ao=`,
-   действие, цель байтами, `to=` — номер актёра-цели, флаг, ГСЧ, счётчик), `end`, `turn`, `actor <id> o=<n>`,
-   `ai` (шаги расчёта ИИ), `state` (Lua: все актёры `id@x,y#hp` после каждого завершения действий).
-3. **Replay run**: запись → `swh2_net_replay.log`, банк → слот, `swh2_net.txt = replay`, запуск. В игре загрузить
-   слот и ничего не трогать. Повтор: команды игрока — когда мир свободен 45 кадров и записанное до них уже прошло
-   (команды одного кадра записи — сразу подряд); автодействия игры за игрока (`fl=1`, перезарядка после последнего
-   выстрела) и конец хода — ждём, что игра сделает их сама, через 150 кадров — принудительно. **ИИ у гостя
-   выключен** (с 2026-11-27, раздел «ИИ гостя выключен»): команды врагов и концы ходов идут из записи в её порядке, как
-   команды игрока. Перед каждой командой/концом хода ставятся записанные ГСЧ и счётчик id (только вперёд).
-   Лог — `swh2_net_replayed.log`.
-4. **Compare** — первое расхождение по контрольным точкам (команды верхнего уровня, концы и начала ходов +
-   состояние перед ними; актёры — по порядковым номерам), где расходятся ГСЧ/счётчик, и заметки `# DIFF` повтора.
-Ограничения: одна миссия за запуск игры (счётчики не сбрасываются).
-
-## Почему это реально
-
-1. **Игра пошаговая, и действия идут через очередь.** Ход игрока (`PlayerTurnSimulator`) и ИИ (исполнитель приказов
-   `0x43be40`) не двигают ботов сами, а ставят запросы в `ActorSimulator`; выполняются они по одному. Значит, по сети
-   можно слать **команды** («бот X, действие Y, цель/угол Z»), а не состояние мира.
-2. **Один ГСЧ на всю игру**, 8 байт состояния (MWC Марсальи), указатель — глобальная переменная. Перед каждой командой
-   обе стороны записывают одинаковое состояние → одинаковые случайности.
-3. **Готовая сериализация мира**: сохранение посреди миссии (≈ раз в ход, оно же точка отката) — подключение к
-   миссии и починка рассинхрона = передать сейв и загрузить его («Продолжить» → `OnMissionResume`).
-4. **Steam P2P без своего сервера**: `steam_api64.dll` игры экспортирует flat API `SteamNetworkingMessages_v002`,
-   `SteamNetworkingSockets_v012`, лобби `SteamMatchmaking_v009`, `ISteamFriends_ActivateGameOverlayInviteDialog`.
-   Игра сама зовёт `SteamAPI_RunCallbacks` — наши колбэки (`SteamAPI_RegisterCallback`) будут обрабатываться.
-   Работает под app id игры (2396240) — Remote Play Together для этого не нужен.
-
-## Главный риск — детерминизм воспроизведения
-
-- Основная симуляция идёт с **переменным шагом**: главный цикл `0xc26c8` → `0x480a10(world, state, &dt)`, dt = время
-  кадра × масштаб `game+0x1b70`. Траектории снарядов/рикошеты/падения могут чуть отличаться на разных ПК (разный FPS).
-- Перед действием игра делает **предпросмотр исхода** (`OutcomeSimulator`, `0x4548e0` → `0x455060`): та же функция
-  мира `0x480a10` крутится с **фиксированным** шагом (`System.UpdatesPerSecond`, по умолчанию 1/60, ≤ 300 тиков) на
-  ОТДЕЛЬНОЙ копии состояния (`[sim+0x60]`). Для чего используется результат (камера/ИИ/применяется как итог) —
-  **не выяснено**. Если урон/смерти берутся из предпросмотра — детерминизм почти бесплатный.
-- Косметика (частицы, idle, реплики) тоже крутит общий ГСЧ, причём по-разному на разных ПК → состояние ГСЧ
-  **синхронизировать перед каждой командой**, а не один раз за миссию.
-
-Страховки (в порядке стоимости):
-1. **Проверка рассинхрона** после каждого действия: хэш (id, позиция с округлением, HP, модификаторы, живой) всех
-   актёров — в Lua есть `GetAllActors`, `GetEntityPosition`, `GetActorHealth`, `HasModifier`.
-2. **Мягкая коррекция**: хост шлёт итоговое состояние, клиент правит через Lua (`SetActorHealth`, `SetEntityPosition`,
-   `KillObject`, `AddModifier`/`RemoveModifier`) — эти функции уже используются модами.
-3. **Жёсткая коррекция**: сейв хоста → клиент перезагружает миссию.
-4. Если расхождения частые — патч главного цикла: в тактике кормить мир фиксированными шагами 1/60 (аккумулятор).
-
-## Предлагаемая архитектура (хост-авторитетная пересылка команд)
-
-- **Хост** — у кого кампания (его сейв). Гости получают сейв хоста перед миссией и грузят его в отдельный слот
-  (банки сохранений загрузчика уже умеют копировать слоты — `SWH2.Core/Core/SaveBanks.cs`).
-- **Владение ботами** — как в моде Coop (`Lua/coop.lua`: ручные списки + раздача). Чужих ботов локально выбирать нельзя
-  (DLL уже умеет глушить ввод; здесь — по владельцу, а не по устройству).
-- **Ход игрока**: локальная команда своего бота → перехват в DLL до постановки в очередь → отправка хосту → хост
-  рассылает всем с порядковым номером и состоянием ГСЧ → все (включая автора) выполняют в одном порядке. Одновременно
-  выполняется одно действие на всю команду (как в одиночной игре).
-- **Ход врагов**: ИИ работает **только у хоста**; его приказы (`0x43be40` → `0x38b9b0`) пересылаются как команды;
-  у гостей ИИ выключен (Lua `DisableAI` или патч). Тогда детерминизм ИИ не нужен.
-- **Скриптовые события** (Lua миссий: диалоги, подкрепления, двери) срабатывают от одинаковых событий у всех; если
-  расходятся — хост-авторитетно через те же команды (вызов Lua-функции по имени).
-- **Транспорт**: сначала простой TCP/UDP по LAN/IP (для отладки), потом Steam (лобби + приглашение через оверлей +
-  `SteamNetworkingMessages`).
-
-## Ключевые адреса (RVA оригинального exe, SHA-256 `F1C07F03…`)
-
-| Что | RVA | Примечание |
+## Key addresses (RVA of the original Steam exe, SHA-256 `F1C07F03…`)
+| What | RVA | Note |
 |---|---|---|
-| Главный цикл: обновление тактики за кадр | `0xc26c8` → `0x480a10` | `r8` = `{ float dt; double time; }` (dt переменный) |
-| Позы скелетов за кадр (вне мира) | `0xc3ad0` → `0x37c100(world+0x3f8)`, `0x57c4d0(world+0x388)` | `(sim, float dt, float x)`; `0x57c4d0` отсекает по камере `world+0x1c34` |
-| `ActorSimulator::Update` (разбор очереди) | `0x3896d0` | вызывается из `0x480a10` |
-| `ActorSimulator::RequestAction` (поставить/выполнить) | `0x38b9b0` | 20 мест вызова; сигнатура и `Target` — раздел «Команда» |
-| `ActorSimulator`: выполнить действие | `0x391e30` | шлёт событие ActionStarted (`events+0x1688`, `0x399ad0`), делает предпросмотр исхода |
-| Запросы движения (Lua `MoveActorTo` и др.) | `0x38c2c0` | «Actor does not have a movement action» |
-| ИИ: исполнитель приказов | `0x43be40` | «Unknown order type», «Could not queue move action»; сам пишет `[actor+0x90] = 0` (очки действий) |
-| Симулятор хода врагов (кадр) | `0x43ac30(ets, dt)` | из `0x480f82`; запускает расчёт ИИ, выполняет приказы, `FactionDone` |
-| Шаг расчёта ИИ | `0x4487b0` | `RequestOrders` `0x449a30`, состояние `[ai+0x210]`, актёр `[ai+0x214]` |
-| Конец хода актёра | `0x390e20(ActorSimulator, actor)` | очки действий → 0; зовут ИИ (`0x43cf9c`), `FactionDone` (для всех актёров) |
-| Менеджер ходов: «ход фракции окончен?» / переход | `0x483b40` → `0x484c60` / `0x4840a0` | из `0x480f5f`/`0x480f6d`; сам зовёт `FactionDone` (`end o=other`) |
-| `PlayerTurnSimulator` (ввод игрока) | `0x455eb0`…`0x45dxxx` | SelectActor ≈ `0x45a5xx`, SelectAction ≈ `0x45aexx`/`0x45b0xx`, по типу цели — `0x458780` (→ `0x4592b0`, `0x4595c0`, `0x4597c0`, `0x459a10`), эвакуация — `0x45bee0` |
-| `OutcomeSimulator` (предпросмотр) | `0x4548e0`, цикл `0x455060` | фикс. шаг, копия состояния `[sim+0x60]`, ≤ `0x12c` тиков |
-| ГСЧ: указатель на состояние | `[0xea1b98]` → `{u32 z, u32 w}` | шаг: `z = 36969*(z&0xffff)+(z>>16)`, `w = 18000*(w&0xffff)+(w>>16)`, выход `(z<<16)+w`; 118 инлайн-шагов в 83 функциях |
-| ГСЧ: засев (один раз при запуске) | `0x7e11a0`…`0x7e11e2` | от времени: `z = t`, `w = t*0xf4efb3` |
-| Lua `RandomInt` / `RandomFloat` | `0x5e7d00` / `0x5e7eb0` | тот же ГСЧ |
-| Диспетчер колбэков Lua | таблица имён `0xb785d8` (32 × {char*, len}), обработчики `0x4732xx`…`0x4757xx` | подписка на события: `0x470ec0` (`OnActionStarted` = `0x473410`, сигнал `+0x1688`) |
-| Загрузка нашей DLL | `0x7f8a7a` (`call [SDL_Init]`) → секция `.coop` | см. `Mods/Coop/CoopMod.cs`, `AddDllLoader` |
-| Ввод: опрос геймпадов / события SDL | `0x7f4d18` / `0x7f9520` | см. `Mods/Coop/native/swh2coop.c` |
-| Steam: импорты игры | `SteamAPI_Init`, `RunCallbacks`, `RegisterCallback`, `SteamInternal_*` | flat API для сети — экспорт `steam_api64.dll` |
-| Сохранение миссии / точка отката | `0xccc00` → `0xc6c50`; загрузка `0xc64e0` | EXE_NOTES, «Точки отката» |
+| Main loop: per-frame tactics update | `0xc26c8` → `0x480a10` | `r8` = `{ float dt; double time; }` |
+| Skeleton poses per frame (outside the world) | `0xc3ad0` → `0x37c100(world+0x3f8)`, `0x57c4d0(world+0x388)` | `(sim, float dt, float x)`; `0x57c4d0` culls by camera `world+0x1c34` |
+| `ActorSimulator::Update` (queue) | `0x3896d0` | from `0x480a10` |
+| `ActorSimulator::RequestAction` | `0x38b9b0` | 20 call sites; see "Command" |
+| `ActorSimulator`: execute action | `0x391e30` | ActionStarted event (`events+0x1688`, `0x399ad0`), outcome preview |
+| Move requests (Lua `MoveActorTo` etc.) | `0x38c2c0` | "Actor does not have a movement action" |
+| AI order executor | `0x43be40` | "Unknown order type", "Could not queue move action"; writes `[actor+0x90] = 0` (AP) itself |
+| Enemy turn simulator (frame) | `0x43ac30(ets, dt)` | from `0x480f82`; AI planning, orders, `FactionDone` |
+| AI planning step | `0x4487b0` | `RequestOrders` `0x449a30`, state `[ai+0x210]`, actor `[ai+0x214]` |
+| Actor turn end | `0x390e20(ActorSimulator, actor)` | AP → 0; called by AI (`0x43cf9c`), `FactionDone` (all actors) |
+| Turn manager: "faction done?" / switch | `0x483b40` → `0x484c60` / `0x4840a0` | from `0x480f5f`/`0x480f6d`; calls `FactionDone` (`end o=other`) |
+| Turn state `[turn+0x18]` | — | `+4` round, `+0x08..+0x18` faction name vector (32-byte `std::string`), `+0x20` current index, `+0x24` done, `+0x28..+0x30` turn's units, `+0x48` still-to-act list. Round start `0x483c00` appends living actors' factions; faction start `0x4845d0` gathers its units, skips an empty one (except the player) |
+| `PlayerTurnSimulator` (player input) | `0x455eb0`…`0x45dxxx` | SelectActor ≈ `0x45a5xx`, SelectAction ≈ `0x45aexx`/`0x45b0xx`, by target type `0x458780` (→ `0x4592b0`, `0x4595c0`, `0x4597c0`, `0x459a10`), evacuate `0x45bee0` |
+| `OutcomeSimulator` (preview) | `0x4548e0`, loop `0x455060` | fixed step, state copy `[sim+0x60]`, ≤ `0x12c` ticks |
+| RNG state pointer | `[0xea1b98]` → `{u32 z, u32 w}` | step `z = 36969*(z&0xffff)+(z>>16)`, `w = 18000*(w&0xffff)+(w>>16)`, out `(z<<16)+w`; 118 inlined steps in 83 functions |
+| RNG seeding (once at start) | `0x7e11a0`…`0x7e11e2` | from time: `z = t`, `w = t*0xf4efb3` |
+| Lua `RandomInt` / `RandomFloat` | `0x5e7d00` / `0x5e7eb0` | same RNG |
+| Lua callback dispatcher | name table `0xb785d8` (32 × {char*, len}), handlers `0x4732xx`…`0x4757xx` | event subscription `0x470ec0` (`OnActionStarted` = `0x473410`, signal `+0x1688`) |
+| Actor alert flag | `[actor+0x320]` | only alerted units join a faction turn; `SetActorAlert` → `0x393660` |
+| Loading our DLL | `0x7f8a7a` (`call [SDL_Init]`) → section `.coop` | `Mods/Coop/CoopMod.cs`, `AddDllLoader` |
+| Input: gamepad poll / SDL events | `0x7f4d18` / `0x7f9520` | `Mods/Coop/native/swh2coop.c` |
+| Steam imports | `SteamAPI_Init`, `RunCallbacks`, `RegisterCallback`, `SteamInternal_*` | flat net API exported by `steam_api64.dll` |
+| Mission save / restore point; load | `0xccc00` → `0xc6c50`; `0xc64e0` | EXE_NOTES, "Load Checkpoint restore points" |
+| Pause "quit" yes | `0x1c1660` → signal `0xcfb10(level + 0x428)` | level = battle `[GameState+0xc0]` or map `[GameState+0xe8]` (`[GameState+0x110]`: 0–1 battle, 2–3 map); handler `GameState` `0xcd030` (fade, `new MainMenuState`); `GameState::Update` `0xc2080` |
+| Main menu | `MainMenuState::Update` `0x5ee040` (vtable `0xbb5588` slot 4); "Continue" on a slot `0x5f2820` = `0x561d70(slot)` + `LoadingGame 0x5eebe0`; read slots `0x561ae0` (no args) | used for the guest's auto rejoin |
+| World map scene | `0x488bb0` | also a scene (guest waits only for the first scene) |
 
-## Следующие шаги (по порядку)
+## Next steps (original order; done items struck)
+1. ~~Decode `0x38b9b0`~~. 2. ~~Actor identity~~ — by appearance ordinal, not id.
+3. Record/replay of a whole battle incl. enemy turns — done; other-FPS run against the same record.
+4. Find out whether the preview (`OutcomeSimulator`) result is applied as the action's outcome.
+5. Transport: ~~TCP host → guest~~ → ~~guest commands, host enemy turns, desync check/correction~~ (log: "Polish before Steam").
+6. Session: ~~host save transfer~~ (the game reads slots only at startup, so the guest's LOADER fetches the save before
+   launch — first line `getsave` to the host port, reply `save <size> <name>` + bytes or `nosave <reason>` (nettcp.c); host
+   serves the file named by session line `save <path>`, rereads per request; guest puts it in the slot via `SaveBanks.Put`
+   (old → auto bank, `.backup` deleted); byte-identical on a live Steam host); ~~mod check~~ (`getinfo` → `info dll=<hash of
+   swh2coop.dll> data=<hash of mod-changed pak files, unchanged = "original": Game2.pak differs Steam/GOG> mods=<install
+   description>`; guest loader refuses to start on different dll/data, warns on a different mod list only; `swh2 nettest
+   info [addr]`); ~~reconnect~~ (guest sends `resume <own file size>` after a drop, host continues from there; partial line
+   cut; keep-alive 5 s + 1 s; test `--drop SEC`); ~~joining one mission~~: (a) waiting for both — host "held" (`HELD()`: no
+   unit selection, player commands, turn end; autoplay waits) until the guest sends `ready` from its battle world (repeat
+   ~5 s; new mission = wait again); HUD `coop_net_host_joining`. (b) joining inside the host's battle — the game writes the
+   slot during battle; the host thread watches the file and remembers the log size at that moment; `getsave` → `save <size>
+   <name> <log bytes> <turn ends> <battle|map>`; guest session `from …` → first connect = `resume <bytes>`, `endsArrived`
+   from the host, no wait for a `scene` line; on each connect the host writes `name host` and `ords <id>…` (host actor
+   numbering incl. those dead before the save). Test `--guest-plays --late`: 89/89. A correction that finds no actor kills
+   nobody.
+   **Menu and back by itself** (test `--rejoin 60`: quit → host save → slot → "Continue" → host battle, 66/67). The host
+   listens during play too; a new guest connection replaces the old. Map quit checked (`--map-quit`). Quick tests:
+   `--win SEC` (cheat `win` for both), `--next` (host: CheatMenu `mission west_caribbea_23` = Lua `ChangeMission`, guest
+   `win` → map → menu → "Continue" → host battle). The guest stops replaying the host stream when it has a new scene the
+   guest lacks (`sceneAt`). A host save made on leaving a battle is marked `battle` (world ticked < 3 s ago) — the guest drops
+   it by log byte. The dll sends quit from the `GameState::Update` hook (`NetQuitToMenu`, autopilot `quit`); the
+   `MainMenuState::Update` hook puts the host save into the guest slot, rereads slots, presses "Continue" after 1.5 s. When
+   the host is in the next battle the guest goes to the menu itself; one who quit mid-battle (hook `0xcd030`) also takes the
+   host save of that battle. Test `--rejoin SEC`.
+7. Steam: lobby, overlay invite, `SteamNetworkingMessages` (see log, Coop 2.11).
+8. (Later) multiplayer outside missions: campaign at the host, guests only missions; full world map sync not planned.
 
-1. ~~Разобрать `0x38b9b0`~~ — сделано (раздел «Команда»).
-2. ~~Как идентифицировать актёров~~ — по порядковому номеру появления (прогон 3), не по id.
-3. **Запись и повтор, прогон 4** (порядковые номера, автодействия, ИИ только «у хоста»): совпадает ли весь бой
-   (состояния после ходов врагов). Если да — прогон с другим FPS против той же записи, потом транспорт (п. 5).
-   Если команды ИИ «не нашли актёра»/ушли не туда — смотреть, держит ли игра подмену приказа ИИ.
-4. Выяснить, применяется ли итог предпросмотра (`OutcomeSimulator`) как результат действия (в логе записи видно
-   число предпросмотров, но не их роль).
-5. Транспорт: ~~TCP по IP (отладка) → пересылка команд хост → гость (гость только смотрит)~~ (сделано, «Сеть, шаг 1») →
-   ~~команды гостя → ход врагов с хоста → проверка/коррекция рассинхрона~~ (сделано 2026-11-27, «Доводка перед Steam» в журнале).
-6. Сессия: ~~передача сейва хоста~~ (сделано 2026-11-27: игра читает слоты только при старте, поэтому сейв забирает
-   ЗАГРУЗЧИК гостя до запуска игры — первая строка `getsave` на порт хоста, ответ `save <размер> <имя>` + байты или
-   `nosave <причина>` (nettcp.c); хост отдаёт файл из строки сессии `save <путь>`, читает его на каждый запрос;
-   гость кладёт его в слот через `SaveBanks.Put` (старый — в авто-банк, `.backup` удаляется); проверено на живой игре
-   Steam-хоста: байт в байт); ~~проверка модов~~ (`getinfo` → `info dll=<хеш swh2coop.dll> data=<хеш изменённых
-   модами пак-файлов, неизменённые = "original": Game2.pak у Steam и GOG разный> mods=<описание установки>`; загрузчик
-   гостя не запускает игру при другом dll/data, при другом только списке модов — предупреждение; `swh2 nettest info
-   [адрес]`); ~~повторное подключение~~ (гость после обрыва шлёт `resume <размер своего файла>`, хост шлёт дальше с
-   этого места; обрывок строки гость отрезает; keep-alive 5 с + 1 с; тест: `swh2 nettest net 6 --drop SEC`);
-   ~~вход в одну миссию~~ (2026-11-27): (а) ожидание обоих — хост «задержан» (`HELD()`: нет выбора бойцов, команд
-   игрока, конца хода; autoplay ждёт), пока гость не пришлёт `ready` из своего мира боя (повтор раз в ~5 с; новая
-   миссия = снова ждём); HUD `coop_net_host_joining`. (б) вход внутрь боя хоста — игра сама пишет слот во время боя;
-   поток хоста следит за файлом и запоминает размер лога в момент записи; `getsave` → `save <размер> <имя> <байт лога>
-   <концов хода> <battle|map>`; сессия гостя `from …` → первое подключение = `resume <байт>`, `endsArrived` с хоста,
-   без ожидания строки `scene`; при каждом подключении хост пишет `name host` и `ords <id>…` (нумерация актёров хоста:
-   он считает и погибших до сейва) — гость и Lua-коррекция берут её. Тест `swh2 nettest net 6 --guest-plays --late`:
-   89/89. Коррекция, не нашедшая ни одного актёра, больше никого не убивает. Дальше: вход гостя без перезапуска игры
-   (перечитать слоты в меню — `0x561ae0`?) и авто-«Продолжить» (QuickStart).
-   **Сам в меню и обратно (2026-11-27; тест `--rejoin 60`: выход → сейв хоста → слот → «Продолжить» → бой хоста,
-   66/67 контрольных точек, одно расхождение HP исправлено коррекцией).** Хост теперь слушает порт и во время игры
-   (раньше `getsave` от гостя висел в очереди, пока гость подключён); новое подключение гостя сменяет старое.
-   Выход с карты мира проверен (`--map-quit`). Карта мира — тоже сцена (`0x488bb0`): гость ждал строку `scene` хоста
-   до 180 с (чёрный экран); теперь ждёт только первая сцена игры. Быстрые тесты: `--win SEC` (чит `win` обоим),
-   `--next` (проверено, ~2,5 мин: хост — чит CheatMenu `mission west_caribbea_23` = Lua `ChangeMission`, гость — `win` →
-   карта → сам в меню → «Продолжить» → бой хоста). Гость перестаёт проигрывать поток хоста, когда в нём новая сцена,
-   которой у гостя нет (`sceneAt`): иначе команды следующей миссии хоста шли в его законченный бой. Загрузку
-   контрольной точки хостом гость теперь догоняет — см. «Доводка перед Steam» в журнале.
-   Сейв хоста при выходе из боя помечается `battle` (мир тикал < 3 с назад) — гость отбрасывает его по байту лога. «Да» в окне выхода паузы (`0x1c1660`) = сигнал
-   `0xcfb10(уровень + 0x428)`, уровень = бой `[GameState+0xc0]` или карта `[GameState+0xe8]` (`[GameState+0x110]`:
-   0–1 бой, 2–3 карта), обработчик у обоих — `GameState` `0xcd030` (затемнение, `new MainMenuState`). Dll шлёт его из
-   хука `GameState::Update` `0xc2080` (`NetQuitToMenu`, автопилот `quit`). «Продолжить» на занятом слоте (`0x5f2820`) =
-   `0x561d70(слот)` + `LoadingGame 0x5eebe0(MainMenuState)`; слоты читает `0x561ae0` (без аргументов). Хук
-   `MainMenuState::Update` (`0x5ee040`, слот 4 vtable `0xbb5588`) кладёт сейв хоста в слот гостя, перечитывает слоты
-   и через 1,5 с жмёт «Продолжить». Когда хост в следующем бою — гость сам уходит в меню; вышедший посреди боя
-   (хук `0xcd030`) берёт и сейв хоста из того же боя. Тест: `swh2 nettest net 6 --rejoin SEC`.
-7. Steam: лобби, приглашение через оверлей, `SteamNetworkingMessages`; UI в игре — Lua-подписи (`SpawnWorldText`),
-   окно загрузчика (как CheatMenu) для лобби/статуса.
-8. (Потом) мультиплеер вне миссий: кампания у хоста, гости — только миссии; полная синхронизация карты мира не планируется.
+## Development and checks
+- Two game instances on one PC: Steam + GOG copy (`C:\GOG Games\SteamWorld Heist 2`, no DRM, Galaxy Steam emulator; own
+  save folder `<id>`). All exe mods and the Coop dll work on GOG through the address map (`SWH2.Core/Maps/gog.map`,
+  `native/map_gog.h`, `tools/re/build_map.py`). The dll numbers instances (mutex `Local\SWH2_GameInstance_N`): first writes
+  files as before, second into `%APPDATA%\Thunderful\SteamWorld Heist II\instance2\` (Lua sees `SWH2_INSTANCE_DIR`);
+  number and build in the first line of `swh2_coop_input.log` and the netplay log header. RVAs in netplay logs (`bt=`) are
+  always Steam ones.
+- Repo rules apply: tests never touch the game folder, install = `swh2 install` by the user; exe patches only via
+  `ctx.Exe.Patch`/`AddSection`; DLL built by `Mods/Coop/native/build.cmd` (VS C++), offline tests `native/test.cmd`.
+- The game is final — hard-coded addresses OK (the dll checks IAT slots before swapping).
 
-## Разработка и проверка
-- Два экземпляра игры на одном ПК: план — Steam + GOG-копия (`C:\GOG Games\SteamWorld Heist 2`, без DRM, свой
-  Steam-эмулятор Galaxy; сохранения в своей папке `<id>`). Все exe-моды и Coop-dll работают на GOG через карту адресов
-  (`SWH2.Core/Maps/gog.map`, `native/map_gog.h`, `tools/re/build_map.py`). Coop-dll раздаёт номера экземпляров
-  (мьютекс `Local\SWH2_GameInstance_N`): первый запущенный пишет файлы как раньше, второй — в
-  `%APPDATA%\Thunderful\SteamWorld Heist II\instance2\` (Lua видит `SWH2_INSTANCE_DIR`); номер и сборка — в первой
-  строке `swh2_coop_input.log` и в заголовке лога netplay. RVA в логах netplay (`bt=`) всегда Steam-овские.
-  В игре пока не проверено. Иначе — второй ПК / ноутбук с GOG-копией.
-- Правила репозитория остаются: тесты не трогают папку игры, установка — `swh2 install` пользователем; exe-патчи только
-  через `ctx.Exe.Patch`/`AddSection` в моде; DLL собирается `Mods/Coop/native/build.cmd` (VS C++), офлайн-тесты —
-  как `Mods/Coop/native/test.cmd`.
-- Игра больше не обновляется — жёсткие адреса допустимы (DLL проверяет слоты IAT перед подменой).
+## Test stand (2026-11-28)
+`bash tools/nettest_stand.sh [SLOT] [nettest net options]` — host and guest from ONE GOG copy
+(`C:\GOG Games\SteamWorld Heist 2 copy`, in `GAME_DIRS` of build.local.cmd), `swh2 nettest net SLOT --stand`: game
+instances 8 and 9 (`SWH2_INSTANCE_FIRST` for the Coop dll; files in `instance8\` / `instance9\`), port 27115. The player's
+games (Steam / GOG, instances 1-2) may run in parallel: nettest closes only processes of the test folder. Saves — GOG
+`Save000`: host in SLOT, guest in the next; guest presses "Continue" itself (line `continue` in its `swh2_net.txt`).
+Slots 1 and 2 belong to the player — don't touch. Autoplay record — `instance8\swh2_net_record.log` (from
+`swh2_net_record_user_run6.log`). First `--guest-plays` run: 57/57 commands, battle to the end; compare stopped at facing
+(known) and e=.
 
-## Тестовый стенд (2026-11-28)
-`bash tools/nettest_stand.sh [SLOT] [опции nettest net]` — хост и гость из ОДНОЙ GOG-копии для тестов
-(`C:\GOG Games\SteamWorld Heist 2 copy`, есть в `GAME_DIRS` build.local.cmd), `swh2 nettest net SLOT --stand`:
-экземпляры игры 8 и 9 (переменная `SWH2_INSTANCE_FIRST` для Coop dll; файлы в `instance8\` / `instance9\`), порт 27115.
-Игры игрока (Steam / GOG, экземпляры 1-2) могут работать параллельно: nettest сворачивает и закрывает только процессы
-тестовой папки (раньше — ВСЕ процессы игры по имени). Сейвы — GOG `Save000`: хост в слоте SLOT, гость в следующем,
-гость сам жмёт «Продолжить» (строка `continue` в его `swh2_net.txt`). Слоты 1 и 2 — игрока, не трогать. Запись для
-автоплея — `instance8\swh2_net_record.log` (из `swh2_net_record_user_run6.log`). Первый прогон `--guest-plays`:
-57/57 команд, бой до конца; сравнение остановилось на повороте (facing, известное) и e=.
-
-## ИИ играет экипажем в тестах (2026-11-29, одиночный прогон на стенде)
-Чтобы тест играл миссию как люди (а не повторял старую запись со странными ходами), экипаж отдаётся ИИ игры.
-Включается только тестовой настройкой Coop `testAi` (`--set Coop.testAi=true`) + строкой `aicrew` в `swh2_net.txt`
-(`nettest run --ai`); на обычную игру не влияет. Запуск (стенд, одна игра, сразу в миссию с врагами):
-`swh2 nettest run 6 --stand --record --ai --mission west_caribbea_23 --timeout 300` (`--mission ID` = чит CheatMenu
-`mission ID` через 5 с после входа в первую миссию). west_caribbea_23 (Smugglers Run): при высадке тревога и
-«продержаться 13 ходов» с подкреплениями, одна реплика — бой с первого хода.
-- Установка `testAi`: шаблону `CREW` — `<AI>ai_basic_range</AI>` и действия ИИ `enemy_aim`, `enemy_open_door` (без них
-  ИИ бойцом не ходит); сущность `coop_ai_dummy` (шаблон `crew_wesley`, фракция `townsfolk`) и модификатор
+## AI plays the crew in tests (2026-11-29, stand)
+So tests play a mission like people (not replaying an old odd record), the crew is handed to the game's AI. Enabled only
+by test setting Coop `testAi` (`--set Coop.testAi=true`) + line `aicrew` in `swh2_net.txt` (`nettest run --ai`); no effect
+on normal play. Run (stand, one game, straight into a mission with enemies):
+`swh2 nettest run 6 --stand --record --ai --mission west_caribbea_23 --timeout 300` (`--mission ID` = CheatMenu
+`mission ID` 5 s after entering the first mission). west_caribbea_23 (Smugglers Run): alarm on deploy and "hold 13 turns"
+with reinforcements, one line — combat from turn one.
+- `testAi` install: template `CREW` gets `<AI>ai_basic_range</AI>` and AI actions `enemy_aim`, `enemy_open_door` (without
+  them the AI won't move a unit); entity `coop_ai_dummy` (template `crew_wesley`, faction `townsfolk`) and modifier
   `coop_ai_dummy` (`invulnerable, harmless, immaterial, hide_health_bar, ai_ignored, player_ignored, movement_disabled`).
-- Lua (`mission_hook.lua`, `aiHand`): в `OnCrewDeployed` экипаж → фракция `townsfolk` (союзники, как в кампании
-  повстанцев), во фракцию игрока — пустышка; ход игрока (в нём только пустышка) сразу `SetCurrentFactionDone`; экипаж
-  погиб → пустышка убирается, игра засчитывает поражение.
-- Очередь ходов (exe): состояние хода `[ход+0x18]`: `+4` номер раунда, `+0x08..+0x18` вектор имён фракций (MSVC
-  `std::string`, 32 байта), `+0x20` индекс текущей, `+0x24` «закончена», `+0x28..+0x30` бойцы хода. Начало раунда
-  `0x483c00` дописывает фракции живых актёров (новые — в конец), начало фракции `0x4845d0` собирает её бойцов и
-  пропускает пустую (кроме игрока). Первый раунд начинается ДО высадки, поэтому dll (`AiCrewFactions`) сама дописывает
-  `townsfolk` (вектор с ёмкостью 2 перевыделяется через `operator new` игры).
-- Найдено по дороге: пустая фракция игрока = поражение сразу; пустышка-не-экипаж не попадает в ход игрока (0 бойцов —
-  ход висит без `OnFactionTurnBegin`); `SetActorFaction` сам фракции хода не даёт; `SetCurrentFactionDone` до начала
-  первого хода игрока закрывал игру (без дампа); бойцы, переведённые после начала хода игрока, теряют ОД с его концом;
-  глобальный модуль `C` в миссии только для чтения.
-- Результат: с 1-го раунда очередь `cowbots navy townsfolk`, оба бойца каждый раунд move / enemy_aim / shoot / reload;
-  вдвоём (слот 6) против волн продержались 4 раунда, затем поражение — штатно, без ошибок.
+- Lua (`mission_hook.lua`, `aiHand`): in `OnCrewDeployed` crew → faction `townsfolk` (allies, as in the rebel campaign), the
+  dummy goes into the player faction; the player turn (only the dummy) immediately `SetCurrentFactionDone`; crew dead →
+  dummy removed, the game counts defeat.
+- The first round starts BEFORE deploy, so the dll (`AiCrewFactions`) appends `townsfolk` itself (a vector of capacity 2 is
+  reallocated with the game's `operator new`).
+- Found on the way: empty player faction = instant defeat; a non-crew dummy isn't in the player turn (0 units — turn hangs
+  without `OnFactionTurnBegin`); `SetActorFaction` doesn't add the faction to the turn order; `SetCurrentFactionDone`
+  before the first player turn closed the game (no dump); units moved after the player turn started lose AP at its end;
+  the global module `C` is read-only inside a mission.
+- Result: from round 1 order `cowbots navy townsfolk`, both units move / enemy_aim / shoot / reload each round; two units
+  (slot 6) held 4 rounds against waves, then a normal defeat.
 
-### По сети: каждая игра отдаёт ИИ только своих бойцов (2026-11-29)
-`swh2 nettest net 6 --stand --port 27115 --ai --guest-plays --timeout 300` (установка с `--set Coop.testAi=true`):
-хост в режиме записи (старая запись не автоплеится), обе игры со строкой `aicrew`. В обеих Lua переводит экипаж в
-`townsfolk`; в ход союзников (`AI_TURN`) ИИ каждой игры играет только своих бойцов:
-- список бойцов хода (`[состояние хода+0x28]`) — только свои (`AiOwnFilter`); шаг расчёта ИИ для чужого бойца сразу
-  «без приказов» (`[ai+0x210] = 0`), его `@done` не пишется в лог (иначе другая игра повторит его и обнулит ОД своему);
-- у гостя симулятор ИИ (`0x43ac30`) и шаги ИИ включены только в ход союзников и для своих, пока нет отправленной
-  команды в пути и всё из лога хоста сыграно; команды ИИ своего бойца считаются командами игрока → `gcmd` хосту
-  (хост играет их `by=guest`, гость — когда они вернутся в логе); когда у своих нет ОД — `gend`;
-- хост держит ход союзников до `gend` гостя (`AiHostHold`); держать приходится в «ход окончен?» менеджера ходов
-  (`0x484c60`, хук только при `aicrew`): переход к следующей фракции (`0x4840a0`) идёт при любом исходе FactionDone;
-  второй конец того же хода от менеджера после `gend` не пишется;
-- у гостя ходы не кончаются раньше хоста: только конец хода хоста (следующий в логе или уже применённый к этой
-  фракции, `hostEndedFa`); конец хода хоста гость применяет только в ходе той же фракции (`fa=` в строке `end`
-  хоста, только при `aicrew`) — менеджер ходов гостя начинает фракцию по таймеру баннера и отстаёт;
-- тревога: в ход фракции попадают только бойцы с `[актёр+0x320]` (тревога, `SetActorAlert` → `0x393660`), у гостя она
-  слетала — Lua ставит её союзникам каждые 30 кадров.
-Результат: 0 DIFF у обоих в первых раундах, ИИ гостя играет бойца 42 (move/shoot по сети), хост — 41; один
-перезаход гостя («1 actors of the host's state gone here») прошёл штатно за 10 с, бой до гибели экипажа (~3 раунда).
-Первый прогон после `swh2 install` часто не входит в бой (обе игры стоят в меню) — второй проходит.
-Не вышло: ИИ в ходе игрока (список «кому действовать» `+0x48` всегда пуст; планировщик вне хода своей фракции
-сразу отвечает `@done`).
+### Over the network: each game gives the AI only its own units (2026-11-29)
+`swh2 nettest net 6 --stand --port 27115 --ai --guest-plays --timeout 300` (install with `--set Coop.testAi=true`): host in
+record mode, both games with `aicrew`. Both move the crew to `townsfolk`; in the allies' turn (`AI_TURN`) each game's AI
+plays only its own units:
+- turn unit list (`[turn state+0x28]`) — own only (`AiOwnFilter`); an AI planning step for another's unit is immediately
+  "no orders" (`[ai+0x210] = 0`), its `@done` isn't logged (else the other game replays it and zeroes its own unit's AP);
+- on the guest the AI simulator (`0x43ac30`) and AI steps run only in the allies' turn, for own units, while no sent command
+  is in flight and the host log is fully played; own AI commands count as player commands → `gcmd` to the host (host plays
+  them `by=guest`, guest when they return); no AP left → `gend`;
+- the host holds the allies' turn until the guest's `gend` (`AiHostHold`), in the turn manager's "turn done?" (`0x484c60`,
+  hooked only with `aicrew`): the switch (`0x4840a0`) happens on any FactionDone outcome; the manager's second end of the
+  same turn after `gend` isn't logged;
+- the guest's turns don't end before the host's: only by the host's turn end (next in the log or already applied to this
+  faction, `hostEndedFa`), applied only in the same faction's turn (`fa=` in the host's `end` line, `aicrew` only) — the
+  guest's manager starts a faction on the banner timer and lags;
+- alert: only units with `[actor+0x320]` join a faction turn; it dropped on the guest — Lua re-sets it on allies every 30 frames.
+Result: 0 DIFF on both in early rounds, guest AI plays unit 42 (move/shoot over the net), host 41; one guest reconnect
+("1 actors of the host's state gone here") recovered in 10 s, battle until the crew died (~3 rounds). The first run after
+`swh2 install` often doesn't enter battle (both games sit in the menu) — the second works.
+Didn't work: AI in the player turn (the "to act" list `+0x48` is always empty; the planner outside its faction's turn
+answers `@done` immediately).

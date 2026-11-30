@@ -2,7 +2,7 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `MoreSlots.cs` (64) — More save slots (docs/EXE_NOTES.md, "Слоты сохранений").
+- `MoreSlots.cs` (64) — More save slots (docs/EXE_NOTES.md, "Save slots").
   14 class MoreSlotsMod · 18 Apply() · 44 CompactButtons() · 57 Set()
 - `MoreSlots.csproj` (9)
 - `mod.json` (15)

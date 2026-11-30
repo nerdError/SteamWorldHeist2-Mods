@@ -1,666 +1,569 @@
-# Мультиплеер — журнал (игры людьми, версии Coop, результаты прогонов)
+# Multiplayer — log (human play tests, Coop versions, run results)
 
-Вынесено из [../MULTIPLAYER.md](../MULTIPLAYER.md) (там устройство и справка). По времени, новое в конце. Ищите раздел по заголовкам (`grep -n "^##"`), а не читайте целиком.
+Moved out of [../MULTIPLAYER.md](../MULTIPLAYER.md) (design + reference there). Chronological, newest last. Find a section
+by headings (`grep -n "^##"`), don't read it whole. Statuses are as of each entry; "unverified" = not tested by people in game.
 
-## Доводка перед Steam (2026-11-27)
+## Polish before Steam (2026-11-27)
+- **Double turn end on the guest.** If the host AI ordered nothing in the enemy turn (enemies "asleep"), the guest closes
+  the turn itself (`FinishFaction`), and the guest's turn manager (`0x484179` ← `0x480f72`) closed the crew turn too in the
+  same frame. The host didn't → guest skipped its turn and lagged (`--late`: 8/77). Now a second turn end within 3 frames
+  after `FinishFaction` is refused (`# second turn end … refused`) unless the host record has two ends in one frame.
+  After: `--late` 76/76.
+- **Status counters from someone else's save.** Manual counters are saved with the mission, so a guest entering from the
+  host save showed the host's line. The first status update in battle removes all `coop_net_*` (`coop.lua`, `NET_COUNTERS`).
+- **Hard correction.** The same shot (same RNG and angle) killed an enemy on the guest but not the host (`--guest-plays`,
+  36/80). Soft correction can't revive. Now Lua answers `<state> <missing>` (`swh2_net_synced.txt`); if `missing > 0`
+  (alive on host, gone on guest) the guest dll (`Resync`) quits to the menu and rejoins the host battle from its last save
+  (the `--rejoin` path), then catches up via the log. Max once a minute. Test `--guest-plays --desync 40` (cheat `kill` to
+  the guest only) → `# DIFF: 2 actors … rejoining` → menu → "Continue" → 93/93. Alive on guest, dead on host — still soft
+  correction (`KillObject`).
+- **Owner visibility**: HUD "whose turn" and status visible on screenshots. Bot labels are ~1 s barks at turn start, missed
+  by 15 s shots. The portrait panel shows only with a bot selected; the test doesn't select by mouse.
+- **Checkpoint load** (2026-11-28). "Load restore point" (pause menu, fail popup) = `GameState::LoadRestorePoint
+  0xc7410(GameState)`: new `GameState` in mode 3 (`+0xb0`, ctor `0xc1390`), the battle reloads from the in-memory save
+  (`0xc64e0`), scene recreated; nothing written to disk. The host (hook `0xc7410`) logs `checkpoint` and, once the battle
+  runs again, sets `[GameState+0xb4] = 1` — deferred save (`GameState::Update`: `0xc2124` → `0xcc360` "allowed?" →
+  `0xccc00`). The guest, reaching the host's new scene after `checkpoint`, goes to the menu and joins only from a host save
+  written after that line (`needFrom`). If the guest itself loads a restore point, the load is skipped — it rejoins the host
+  battle. `GameState::Update` hook is now installed on the host too. Test `--guest-plays --checkpoint 90`. First hook
+  version didn't install (lost REX `0x40` of `push rdi`) — fixed. The save is requested only after the new scene and its
+  first ticks (`saveAfterCheckpoint` 1 → 2 in `HookSceneCreate`). **Verified on the stand**: guest took the host save from
+  byte 25302 (rollback line at 24974), then 31/31, 0 DIFF.
+- **Enemy turn end on a live guest waits 45 frames again** (`IDLE_FRAMES`, both `FinishFaction` and turn end issue): with
+  `LIVE_IDLE` (4 frames) the guest closed the enemy turn before it began (`turn navy` after the end), scripted
+  reinforcements never came, correction saw missing actors and rejoined needlessly.
+- **Tests protect the player's slots**: `NetTest.Prepare` banks each non-test slot as `nettest guard slot N <file time>`
+  (new bank only if changed). Steam Cloud once asked "cloud or local", restored `settings.xml` with last slot 3 — the
+  autopilot's "Continue" loaded the player's slot and saved over it.
+- **Guest's shot ends differently — analysis (2026-11-28).**
+  - Unit facing is now in `state` (`id@x,y#hp>L|R`, Lua `GetEntityDirection`), correction sets it (`SetEntityDirection`,
+    `fix … turned=N`), the test compares it. Facing matched before the diverging shot.
+  - **RNG always diverged during bullet flight** (from the first world step after a shot). Measured (guard page on the RNG
+    state, writer per step — debug, removed): RNG is consumed by particles (`0x797a00`, `0x7a0530`, `0x7934d0`…), sound
+    (`audiocues 0x6f46b0`, `oalsoundplayer 0x80c0a0`), music, HUD (`0x564bc0`, `0x61…`), effect entities (`0x122800`) —
+    differently per PC. Gameplay there: crit rolls (`damagesimulator` → `0x3e89c0`). **Fixed**: `CosmeticRng` redirects 22
+    RNG pointer loads in those functions to its own cell (second RNG state), net game only. Then world steps consume the
+    shared RNG identically (crit 27/27). The world RNG has its own state on fixed steps, set at sync points (`RngMark`).
+  - Aim angles (`+0xe0`/`+0xe4`) equal before the shot.
+  - Same shot (RNG, angle, position, facing, aim equal) took 1 HP on the guest, 0 on the host. **Cause — poses** (Coop
+    2.3.0). Hits are per body part (`bodyparts.xml`: head — crits, shield — 0 damage, legs — limp; hat flies off), part
+    polygons are where skeletal animation put them. Found:
+    - Skeletons move **once per frame by frame time, outside the world**: method `0xc3ad0` (vtable `0xb7ea78`, next to
+      Update `0xc2080` → `0xc26a0` → world) calls `0x37c100(world+0x3f8, dt, x)` and skeleton sim
+      `0x57c4d0(world+0x388, dt, x)` (`skinnedcharactersimulator.cpp`; dt = frame × time scale, x = `[frame+0x50]`).
+      The outcome preview calls both after each of its world steps (`0x4551e0`/`0x4551f7`, x = 1.0).
+      `AnimationSimulator` (`0x564530`, transition logic) runs inside the world, on steps.
+    - `0x57c4d0` **skips characters outside the camera** (rect `world+0x1c34`: x, y, w, h): their pose freezes until on
+      screen — each PC has its own camera. Character keeps its last update time (`+0xd0`), sim time `+0x250` (double).
+    - A new animation starts at a **random point of its cycle**: `0x56529d` (random × length), and a new animation
+      component gets a random seed (`0x563630`, at `0x563700`). Both used the cosmetic RNG — per PC.
+    - The world gets `{ float dt; double time; }`, not `float *dt` (preview passes the copy's time `+0x26a8`) and hands it
+      to its simulators. The step hook passed a bare float — `time` was stack garbage.
+    - Main: even on fixed steps a **different number of steps** passed between two commands on host and guest (waiting,
+      network, loading) — idle animation phases and all timers diverged.
+    **Done** (`netplay.c`): poses after every fixed world step (dt × time scale, x = last of the frame), the frame's calls get
+    dt 0 (return addresses `0xc3dec`/`0xc3e02`); camera = "whole world" during our calls. dt struct copied, `time` = steps ×
+    1/60. Third RNG state (`animRng`) for `0x56529d` and `0x563700`, set with the world one (`RngMark`). **Lockstep**: world
+    steps counted from the scene (`worldSteps`), host writes it in `cmd`/`end` (`w=`) and `k <steps>` lines every 6 steps;
+    the guest world holds (dt-0 updates, like pause) at the step of the host's next entry (or last known host step), `Pump`
+    issues an entry exactly at its step. Behind > 20 steps — ×3, > 600 — count from the host step. No hold during actions
+    or dialogue/camera, and after 1200 frames of waiting; ahead — count continues from the next entry (`# world steps: …
+    counted from here`). Joining from a host save — count from the host's first step after the save. Records without `w=`
+    replay as before. Residual risk: a host command could arrive mid-step; the guest issues it from
+    `ActorSimulator::Update` — subsystem order inside a step may shift by a step.
+- **Status from a net save in single-player**: such a save carried `coop_net_*` lines; now without network
+  `C.netClearStatus` removes them once per battle.
 
-- **Двойной конец хода у гостя.** Если ИИ хоста за ход врагов ничего не приказал (враги «спят»), гость закрывает ход
-  сам (`FinishFaction`), и менеджер ходов игры гостя (`0x484179` ← `0x480f72`) в том же кадре закрывал ещё и ход
-  экипажа. У хоста такого не было, гость пропускал свой ход и отставал (`--late`: 8/77). Теперь второй конец хода в
-  пределах 3 кадров после `FinishFaction` отклоняется (`# second turn end … refused`), если у хоста в записи нет двух
-  концов хода в одном кадре. После исправления: `--late` 76/76, отказ сработал 4 раза.
-- **Счётчики статуса из чужого сейва.** Ручные счётчики сохраняются вместе с миссией, поэтому гость, вошедший с сейва
-  хоста, показывал и строку хоста («Host · Guest connected»). Первое обновление статуса в бою снимает все `coop_net_*`
-  (`coop.lua`, `NET_COUNTERS`).
-- **Жёсткая коррекция.** Тот же выстрел (одинаковые ГСЧ и угол) у гостя убил врага, а у хоста нет (`--guest-plays`, 36/80).
-  Лёгкая коррекция погибшего не воскресит. Теперь Lua отвечает `<state> <missing>` (`swh2_net_synced.txt`); если `missing > 0`
-  (актёр жив у хоста, а у гостя его нет), dll гостя (`Resync`) выходит в меню и заходит в бой хоста с его последнего
-  сейва (путь `--rejoin`), дальше догоняет хоста по логу. Не чаще раза в минуту. Тест `swh2 nettest net 6 --guest-plays
-  --desync 40`: через 40 с только гостю уходит чит `kill` → `# DIFF: 2 actors … rejoining` → меню → «Продолжить» →
-  93/93 от сейва. Живой актёр у гостя, мёртвый у хоста — по-прежнему лёгкая коррекция (`KillObject`).
-- **Видимость владельца**: HUD «чей ход» и статус на снимках видны. Подписи над ботами — реплики на ~1 с в начале
-  хода, на снимки раз в 15 с не попадают. Нижняя панель с портретами появляется только при выбранном боте, а тест
-  мышью не выбирает, поэтому рамки портретов всё ещё не видели. Это проверит человек за гостем.
+## First human game: laptop + PC (2026-11-28) → Coop 2.1.0
+Guest logs came as an archive, host — `%APPDATA%\…\swh2_net_record.log` (before `nettest net` it gets overwritten from
+`swh2_net_record_user_run6.log`). Found and done:
+- **Mod check refused identical sources**: `swh2coop.dll` hash differs between MSVC versions. Now `build.cmd` embeds a
+  source id (`srcid.ps1`: SHA-256 of sources with LF; `SWH2COOP_SRC=` in the dll, export `Swh2CoopSource`), the loader
+  compares `dll=src:<id>` (`NetSession.DllId`; old dll — `file:<hash>`), `data=` per pak (`Game.pak:<hash>,
+  Game2.pak:original`), the error says what differs. Window profile saved immediately and on close.
+- **Hang #1 — guest "wait"**: the button doesn't go through `RequestAction`, but `PTS 0x45bb20` → `0x390a90` (one action) /
+  `0x390930(sim, actor, -1)` → `EndActor`. The guest's unit ended its turn only locally, the host waited forever. Now hook
+  `0x45bb20`: guest sends `gcmd … i=-2` (target = selected action index), host and guest replay do what the button does
+  (`RunWait`), logged `cmd … i=-2 n=@wait t=2:<index>`.
+- **Hang #2 — both moved, turn didn't end**: auto turn end is done by `PlayerTurnSimulator`, but net commands aren't its; if
+  the last was a guest command and the guest game didn't end the turn either — both waited. The host (`TurnWatch`) ends the
+  turn itself if the crew acted this turn, the world is quiet 120 frames and nobody in the faction has AP.
+- **Checkpoint load hook didn't install** (`ERROR: checkpoint hooks not installed` on both): lost REX `0x40` of `push rdi`
+  in the expected bytes at `0xc7410`.
+- **Guest lag** (action visible after 2–5 s): file-replay waits (45 idle frames, correction, 45 more; 150 before
+  auto-action; 90 after each camera) — for a live guest 4 / 40 / 20 frames.
+- **Two units in one cell**: the host remembers the destination node of each own unit's last move (first path node); a
+  guest move into such a node is refused with `refused ao=<n> cell` (guest clears its wait, text `coop_net_refused_cell`
+  over the unit). Other host refusals now reach the guest too (it used to wait 600 frames).
+- **Notifications**: an event (`Notify`) rides the status line (`… <seq> <name> <actor>`), Lua shows the game window
+  `TutorialPopup("coop_net_<name>", true)` (force = every time; tutorials `coop_net_*` added to `tutorials_popup.xml`,
+  texts with nicknames via templates). Host: guest left (`left` — quit to menu), link lost (5 s) → guest units under host
+  control (`guestAway`, a new battle doesn't wait for it), guest back. Guest: host left the battle (`hostleft` from the
+  host's `HookQuit`) or no link for 15 s → popup, after 6 s to the menu; the host's next battle is picked up by itself. A
+  guest who quit to the menu manually doesn't press "Continue" itself.
+- **Camera**: the dll writes `swh2_net_focus.txt` (`<seq> <id>`) on another's command when own units have no AP (on the
+  guest also on host AI commands), Lua `CameraPanToEntity` at the start and after the action; not counted as a cutscene.
+- **Labels**: world text `coop_tag_1/2` (`entities.worldtexts.xml`: attached, no drift, owner colour, fades after 12 s),
+  Lua respawns every 11 s (setting `labelAlways`, default on; short barks then not shown).
+- **Catch-up after joining from a save**: lagging ≥ 3 entries → guest world ×3 (more fixed steps per frame).
+- **The other player's aim** (Coop 2.2.0, offline test `net_test.c`): their unit raises the weapon and shows the sight line.
+  Found in the exe:
+  - Aiming = mode `TacticsTargetUI` (`tacticstargetui.cpp`, object `[game + 0x960]`): enter `0x5fd760(ui, actor, action
+    index, shot callback 0x4595c0)`, mode variant `ui+0xf0` (2 = aim); every UI frame (`0x4a1db0`) calls `0x608da0(ui,
+    float *dt, AimState *s = ui+0x20)`: `ui+0xfc` actor id, `ui+0x100` action index, `s+0x6d` angle valid, `s+0xc8` line shown.
+  - The angle lives in the actor: `+0xe4` where mouse/stick points, `+0xe0` shown (with sway), relative to facing
+    (`0x39e160` gives the world angle; Lua `GetActorAimDirection` reads `+0xe0`).
+  - The line = trace projectile, `shared_ptr` at `actor+0xf8`: `0x376e30(body, actor, weapon, action, 0.0f)` creates it if
+    absent (else returns it), `0x377290(body, actor, trace, 0.0f, angle valid)` points it by `+0xe0`, remove
+    `0x18d8f0(actor+0xf8)`. `body = 0xcdc90(0xd2580(world+0x1c48), id)`, weapon `0x11ba20(-, std::string *)` by name
+    `actor+0x288` (or `+0x268` if empty), action by name from map `0xeb07c0` (`0xbad10`). The UI does this for the selected
+    unit; modifier `ShowActorProjectileTrace` (charging enemies, `0x3ba750` on apply, `0x3bf450` on removal) for an
+    unselected one. Animation: enter `aim` = `0x565890(-, anim, string_view*, bool)`, `anim = 0xcdc90(0x27ee00(world+0x1c48), id)`.
+  - Dll: hook `0x608da0` — own aim sent ~15×/s on change (host: line `aim ao= i= a= b= s= v=` in the log; guest: `gaim …`
+    to the host, applied immediately, not logged), `aim ao=<n> off` 200 ms after leaving aim mode. The other game sets the
+    angles, `aim` entry and line only while the world is free (and the guest has played everything earlier), and removes it
+    all when any command of that actor starts. Unit facing isn't sent.
 
-- **Загрузка контрольной точки** (2026-11-28, **в игре не проверено**). «Загрузить точку отката» (меню паузы, попап
-  провала) = `GameState::LoadRestorePoint 0xc7410(GameState)`: новый `GameState` в режиме 3 (`+0xb0`, конструктор
-  `0xc1390`), бой грузится заново из сейва в памяти (`0xc64e0`), сцена создаётся заново; сейв на диск не пишется.
-  Хост (хук `0xc7410`) пишет в лог `checkpoint` и, как только бой снова идёт, ставит `[GameState+0xb4] = 1` —
-  отложенное сохранение (`GameState::Update`: `0xc2124` → `0xcc360` «можно ли» → `0xccc00`). Гость, дойдя до новой
-  сцены хоста после строки `checkpoint`, уходит в меню и заходит только с сейва хоста, записанного не раньше этой строки
-  (`needFrom`). Если точку отката грузит сам гость, его загрузка не выполняется — он перезаходит в бой хоста. Хук
-  `GameState::Update` теперь ставится и у хоста. Тест: `swh2 nettest net 6 --guest-plays --checkpoint 90` (автопилот
-  хоста, команда `checkpoint`). Первая версия хука не ставилась (потерян REX `0x40` у `push rdi`) — исправлено
-  2026-11-28. Сейв просится только после новой сцены и её первых тиков (`saveAfterCheckpoint` 1 → 2 в
-  `HookSceneCreate`): по `worldTick` старого боя он просился до загрузки. **Проверено** (2026-11-28, `--checkpoint 90`):
-  гость ушёл в меню, взял сейв хоста с байта 25302 (строка отката — 24974), после этого 31/31, 0 DIFF.
-- **Конец хода врагов у живого гостя снова ждёт 45 кадров** (`IDLE_FRAMES`, и `FinishFaction`, и выдача конца хода):
-  с ускорением `LIVE_IDLE` (4 кадра) гость закрывал ход врагов до его начала (строка `turn navy` после конца хода),
-  скриптовые подкрепления не появлялись, коррекция видела пропавших и зря перезаходила.
-- **Тест бережёт слоты игрока**: `NetTest.Prepare` перед прогоном кладёт каждый не тестовый слот в банк
-  `nettest guard slot N <время файла>` (новый — только если слот менялся). 2026-11-28 Steam Cloud при старте хоста
-  спросил «облако или локально», вернулся `settings.xml` с последним слотом 3 — «Продолжить» автопилота загрузило слот
-  игрока, тест сыграл в нём и сохранился поверх.
-- **Выстрел гостя кончается иначе — разбор (2026-11-28).**
-  - Направление бойца теперь в `state` (`id@x,y#hp>L|R`, Lua `GetEntityDirection`), коррекция ставит его
-    (`SetEntityDirection`, `fix … turned=N`), сравнение теста его проверяет. Перед расходящимся выстрелом направления
-    совпадали — причина не в нём.
-  - **ГСЧ во время полёта пули расходился всегда** (с первого шага мира после выстрела, у всех выстрелов). Замер
-    (защитная страница на состоянии ГСЧ, кто пишет на каждом шаге — отладка, удалена): ГСЧ тянут частицы
-    (`0x797a00`, `0x7a0530`, `0x7934d0`…), звук (`audiocues 0x6f46b0`, `oalsoundplayer 0x80c0a0`), музыка, HUD
-    (`0x564bc0`, `0x61…`), эффекты-сущности (`0x122800`) — по-разному на разных ПК. Игровое там — броски крита
-    (`damagesimulator` → `0x3e89c0`). **Исправлено**: `CosmeticRng` перенаправляет 22 загрузки указателя на ГСЧ в этих
-    функциях на свою ячейку рядом с exe (второе состояние ГСЧ), только в сетевой игре. После этого шаги мира тянут
-    общий ГСЧ одинаково (крит 27/27), трассы ГСЧ хоста и гостя совпадают. Плюс мировой ГСЧ: на фиксированных шагах
-    своё состояние, ставится в точках синхронизации (`RngMark`).
-  - Углы прицела бойца (`+0xe0`/`+0xe4`) у бойца гостя перед выстрелом одинаковые (0/0).
-  - Тот же выстрел гостя (ГСЧ, угол, позиция, направление, углы прицела совпадают) у гостя снимал 1 HP, у хоста — 0.
-    **Причина — позы (разбор 2026-11-28, Coop 2.3.0; в игре не проверено).** Попадание считается по частям тела
-    (`bodyparts.xml`: head — криты, shield — 0 урона, ноги — хромота; шляпа слетает), полигоны частей там, где их
-    поставила скелетная анимация. Что нашлось в exe:
-    - Скелеты двигаются **раз в кадр по времени кадра, вне мира**: метод `0xc3ad0` (vtable `0xb7ea78`, соседний с
-      Update `0xc2080` → `0xc26a0` → мир) зовёт `0x37c100(world+0x3f8, dt, x)` и симулятор скелетов
-      `0x57c4d0(world+0x388, dt, x)` (`skinnedcharactersimulator.cpp`; dt = кадр × масштаб времени, x = `[кадр+0x50]`).
-      Предпросмотр исхода зовёт те же два после каждого своего шага мира (`0x4551e0`/`0x4551f7`, x = 1.0).
-      `AnimationSimulator` (`0x564530`, логика переходов) — внутри мира, на шагах.
-    - `0x57c4d0` **пропускает персонажей вне камеры** (прямоугольник `world+0x1c34`: x, y, w, h): их поза стоит, пока
-      они не попадут в кадр, — у каждого ПК своя камера. Персонаж держит время своего последнего обновления (`+0xd0`),
-      общее время симулятора — `+0x250` (double).
-    - Новая анимация начинается со **случайной точки цикла**: `0x56529d` (случайное × длина анимации), а новый
-      компонент анимации получает случайное зерно (`0x563630`, место `0x563700`). Оба тянули косметический ГСЧ — свой
-      на каждом ПК.
-    - Мир получает не `float *dt`, а `{ float dt; double time; }` (предпросмотр кладёт время копии `+0x26a8`), мир
-      передаёт его своим симуляторам. Хук шага подсовывал голый float — `time` был мусором со стека.
-    - И главное: даже на фиксированных шагах между двумя командами у хоста и гостя проходило **разное число шагов**
-      (ожидание друг друга, сеть, загрузка) — фаза idle-анимаций и всё на таймерах расходились.
+## Second human game (2026-11-28, laptop guest) → Coop 2.3.1
+- **Guest hang at turn start.** On the host after the player turn: two auto-reloads of one unit in one frame (`fl=1`), then
+  `end o=other`; the guest game gave one, its turn end "wasn't found in the record" (script head = second reload) → guest
+  fell off the step, correction took the wrong `state` and killed a reinforcement (`actor 680 … killed`, host id 668,
+  ordinal 14) while it was spawning → guest game stuck, host "client not responding". Now: player auto-commands (`fl=1`)
+  before a recorded turn end are credited if the game ended the turn (`HookFactionDone`); Lua correction never kills an
+  actor born on the host after that `state` (`rec.born`).
+- **Camera**: instead of panning to every action of the other player — at crew turn start pan to own first unit with AP;
+  when own AP is gone, after 75 frames `SetCameraTargetEntity` on the other player's unit (last actor, status fields 8–9
+  `follow`/`own`), `ClearCameraTarget` at turn end. Enemy turn on guest — same follow of the AI command's actor.
+  **Coop 2.4.3 (4th laptop test)**: `SetCameraTargetEntity` keeps `IsCameraSequenceActive` = true until `ClearCameraTarget`
+  → the guest treated its follow as a cutscene (`# cutscene on (camera)` without `off`), `CutsceneHold` blocked replay: the
+  host's "Wait" (and whole enemy turn) never happened on the guest → desync and "hang". Same blocked `TurnWatch` on the host.
+  Now follow = own camera (`C.netFocus` → true), the cutscene file states the reason (`1 camera` / `1 conversation`), and a
+  live guest held by camera > 480 frames moves on (`# DIFF: a camera sequence held replay …`). Also: reinforcement ids on
+  the guest +2 vs host (731/732 vs 729/730) — commands use ordinals, harmless.
+- **Aim**: on the host the first attempt to show the guest's aim threw (`remote aim off`), which also disabled sending own
+  aim. Now parts are separate: angles / pose / sight line; a failing part is disabled alone (log says which step), sending
+  own aim doesn't depend on showing the other's.
+- **Guest latency** (~20 frames click → action): host stream read every frame (was every 4), no second idle wait after a
+  no-change correction (Lua writes the fix count as the 3rd number in `swh2_net_synced.txt`), `LIVE_IDLE` 4 → 2, host log
+  poll 15 → 5 ms.
+- **Turn without AP didn't end for ~2 s**: host `TurnWatch` waits 30 frames, not 120.
+- **Steam transport** (Coop 2.4.0): `native/steamnet.c` — a pipe in front of `nettcp.c`, protocol unchanged. Host: friends
+  lobby (data `swh2coop`=1, `name`, `info` = mod fingerprint), rich presence `connect` = `+connect_lobby <id>` ("Join" in the
+  Steam friends list), P2P socket (virtual port 7); each incoming connection (accepted in callback
+  `SetGlobalCallback_SteamNetConnectionStatusChanged`, lobby members only) gets its own TCP connection to `127.0.0.1:<host
+  port>`. Guest: listens on `127.0.0.1:27016`, each local connection (guest thread, save request) gets its own P2P to the
+  lobby owner. Reliable messages, 8 MB send buffer. Via Valve relays (SDR): no VPN/port forwarding. GOG has no Steam
+  (`SteamNetAvailable` = 0).
+  - Session: the host loader writes `steam host` (checkbox "Through Steam too", default on, profile `steam=1`). Guest without
+    the loader: Steam starts the game with `+connect_lobby <id>` → dll (`SteamLaunchSession`) makes a guest session `join
+    127.0.0.1:27016` + `steam join <id>`, nick from `name=` in `swh2_coop_profile.txt`, slot `guestslot=` (default 3rd) in
+    the last saving account. No loader save (`loaderSave` = 0) → `NetIdle` takes the host save in the main menu, as on
+    rejoin; before the first slot write the old file goes to bank `auto coop <time>` (`BankGuestSlot`, `SaveBanks.cs`
+    format). "Join" / invite while the game runs (callbacks 333/337 — `CCallbackBase` in C, both overloaded `Run` in one
+    function) → restart via `steam://run/2396240//+connect_lobby <id>/` (not in battle, not on the host).
+  - Checked with `native/steam_probe.c` on live Steam (no game, under the game's app id): lobby, P2P accept, callback struct
+    offsets, host and guest pipes in one process (`steam_probe <dll> <dir> both`: 4 MB round trip 93 ms, a line 2 ms). Steam
+    connects a user to itself only within one process ("Cannot create P2P connection to local identity … not listening") —
+    two processes of one account can't be tested; needs a second account.
+  - Coop 2.4.1: a Steam guest compares `dll=src:<id>` from lobby data with its `SWH2COOP_SRC`; mismatch → `# ERROR` and game
+    popup `coop_net_version` after 5 s of battle (`SteamVersionCheck`; pak data not compared). Guest nick without a loader
+    profile = Steam name if Steam is up when the dll starts (`SteamNetPersona`).
+- **Test verified (Coop 2.4.2)**: `swh2 nettest net 6 --menu-join [--guest-plays]` — guest without loader save or `from`
+  line (as via Steam): dll in the main menu takes the host save, banks the old slot file `auto coop …`, writes the slot,
+  presses "Continue", enters the host battle — 14/14, 13/13, 15/15.
+- **Other player's aim — sight line** (verified on `--aim 35 --shots` screenshots: on the guest the host unit raises the
+  weapon, line with ricochets and target highlight visible). The first arg of `0x376e30`/`0x377290` isn't an actor
+  component: the aim UI passes `0x27ec60([ui + 0x18])` (system from a container next to the world `[ui + 0x10]`), whose
+  `+0x10` is the world again (`0x3795d0` takes the entity manager from it; a wrong object crashed at `0x375c2f` /
+  `0x377bf6`). The dll searches `aimUi`, simulator and world fields for a container whose system leads to the world: in game
+  — **simulator + 0x8** (`TraceSystem`). In-game faults are logged with address (`FaultWhere`). Autopilot test command
+  `aim <ordinal> <sec>`, test option `--aim SEC`.
+- **Co-op slot in the main menu** (Coop 2.4.1): slot buttons are filled by `0x5f1610(menu, ProfileSlot *, i)` (tail of
+  `0x5f12d0`): button `[[menu+0x40]+0x3c8][i]` (16-byte entries), label `name` (`0x7536b0` → `__RTDynamicCast 0xa08489`,
+  Widget `0xe6cd90` → Label `0xe6cdb8`) gets "<captain> - <place>" via `Label::SetText 0x747ff0(label, string_view *)`;
+  by string key `0x7481f0`; current text `std::string` at `[label+0x570]+0x28`; `[slot]` = 0 → empty. The guest dll writes
+  `swh2_coop_slot.txt` (`<slot index> <host nick>`) when putting the host save in a slot and when the host nick arrives; the
+  hook (always installed, also single-player) prepends "Co-op with <nick> - " (ASCII: menu font).
 
-    **Сделано** (`netplay.c`): позы — после каждого фиксированного шага мира (dt × масштаб времени, x — последний из
-    кадра), вызовы кадра получают dt 0 (по адресам возврата `0xc3dec`/`0xc3e02`); на время наших вызовов камера —
-    «весь мир». Структура dt копируется, `time` = шаги × 1/60. Третье состояние ГСЧ (`animRng`) для `0x56529d` и
-    `0x563700`, ставится вместе с мировым (`RngMark`). **Lockstep**: счёт шагов мира от сцены (`worldSteps`), хост
-    пишет его в `cmd`/`end` (`w=`) и строками `k <шаги>` каждые 6 шагов; мир гостя держится (обновления с dt 0, как
-    пауза) на шаге следующей записи хоста (или последнем известном шаге хоста), `Pump` выдаёт запись ровно на её шаге.
-    Отстал > 20 шагов — ×3, > 600 — счёт с шага хоста. Не держится, пока идут действия или диалог/камера, и после
-    1200 кадров ожидания; ушёл вперёд — счёт продолжается от следующей записи (`# world steps: … counted from here`).
-    Вход с сейва хоста — счёт с первого шага хоста после сейва (фазы бойцов, ещё не ходивших, тогда не совпадают).
-    Старые записи без `w=` повторяются как раньше. Остаточный риск: команда хоста могла прийти внутри шага мира, гость
-    выдаёт её из `ActorSimulator::Update` — порядок подсистем внутри одного шага может дать сдвиг на шаг.
-    Проверить: `swh2 nettest run 6 --autoplay`, затем `swh2 nettest run 6` — выстрелы гостя без `FIX`, в логе повтора
-    мало строк `# world steps`.
-- **Статус из сетевого сейва в одиночной игре**: такой сейв нёс строки `coop_net_*` («Хост · ждём второго игрока») и в
-  одиночной игре — Lua их не трогал. Теперь без сети `C.netClearStatus` снимает их один раз за бой.
+## Fifth human game (2026-11-28, laptop guest) → Coop 2.5.0
+Logs: host `swh2_net_record_user_laptop3_20261128.log`, guest archive `swheist2 coop laptop logs 5.rar`.
+- **Guest hung at mission end.** On the host a reinforcement (Lua commands) came after the player turn and immediately
+  victory; on the guest mission Lua didn't grant victory, the game went to the enemy turn (`turn navy`) with guest AI off →
+  nobody moves. The host moved to later scenes while the guest's old battle kept sending `ready` every 5 s → the host thought
+  the guest was in the new battle. Now: host Lua in `OnMissionVictory` writes line `won`; the guest (`FollowVictory`), once
+  everything before it is played and the world is quiet (or after 10 s, or at once if the host is already in another scene),
+  writes `swh2_net_won.txt` = 1, guest Lua (`C.netWon`) calls `EndMissionInVictory(1.0)` — own reward screen, then map →
+  host's next battle (as in `--win --next`). No `ready` from a battle the host left (`HostMovedOn`).
+- **Cutscene letterbox on every camera pan.** `CameraPanToEntity` (Lua) builds `CameraPan` `0x120990(seq, pos *, float hold,
+  bool cinematic, uint16 mode)` with cinematic = 1 → flags `0x13` (Letterbox `0x10`, skippable); new enemy intro —
+  cinematic = 0 → flags `1`. Hook `0x120990`: a pan with hold = `0.3071` (`COOP_PAN_HOLD` / `PAN_HOLD` in coop.lua) gets no
+  letterbox.
+- **Camera (user decision)**: only the game's own camera + one pan to own first unit with AP at crew turn start. Following
+  the other player's unit (`SetCameraTargetEntity`) removed: it jumped to the ally while own unit still had an action and
+  couldn't be moved. Enemy turn on guest — pan (not follow) to each AI command's actor.
+- **Skip button** (`0x1cfc20(ui)` picks mode `[ui+0x28]`: 0 none, 1 cutscene, 2–4 "skip actions" `ui_tactics_skip_actions` —
+  move/shot jumps to the end, one game only) in a net game: modes 2–4 → 0. Cutscenes skippable (each has its own). Synced
+  skip not done.
+- **Jerky aim**: angles sent 25×/s (was 15), shown angle moves 30% per frame toward the received one (`AIM_GLIDE`).
+- **Nicks over units**: live 4 s (was 12), Lua re-sets every ~2.5 s.
+- **F8** on the host — Steam invite dialog for the lobby (`SteamNetInviteDialog`; needs the Steam overlay on — Shift+Tab).
+- **Coop 2.6.0 — where the other player moves**: tactics UI `0x5fe970` every frame with a unit selected calls
+  `0x5f9de0(cursor, node, -, -)` (`[ui+0x1b0]` = node under cursor, -1 none; cursor = `[ui+8]+0x330`, `[cursor]` = game):
+  node i = entry i (0x48 bytes) of the node vector (see 2.6.2: pointer at `[game+0x1cc8]`), position (2 floats) `+0x24` (as
+  path `0x35de50`, `tacticspathvisualizer.cpp`). The hook sends `move ao= x= y=` (host — log, guest — `gmove` to host,
+  immediate, unlogged) on cell change, `move ao= off` after 250 ms without a cursor. Selected unit `0x459c40(pts)`, `pts`
+  remembered in the `CanSelect` hook. The other game writes `swh2_net_move.txt`, Lua (`C.netMove`) does
+  `SpawnEntity("coop_move_N", pos)` — world text "[ nick ]" in owner colour, no fade — and `DestroyEntity` on change/removal
+  and on any command of that unit.
+- **"Waiting for host" popup on the map** (2.6.0): guest Lua writes `swh2_net_mapwait.txt` on victory, hook `OnEnterMap` in
+  `worldmap.lua` (`map_hook.lua`) shows `TutorialPopup("coop_net_wait_host", true)`.
+- **Coop 2.6.1 — guest auto-load at start**: if the guest loader put the host save into a slot (session line `slot`),
+  `HookMenuUpdate` on the first menu entry (before the first battle) presses Continue on that slot — same path
+  `SetProfile 0x561d70` + `LoadingGame 0x5eebe0` as later battles. Steam "Join game" already worked (save taken in menu).
 
-## Первая игра людьми: ноутбук + ПК (2026-11-28) и что исправлено
+## Sixth human game (2026-11-28, laptop guest) → Coop 2.6.2
+Host log `swh2_net_record_user_laptop4_20261128.log`. 2.6.1 auto-load worked. Found:
+- **Move preview worked for nobody**: `[game+0x1cc8]` is a pointer TO the node vector (`0x5f9e33`: `r10 = [game+0x1cc8]`,
+  `first = [r10]`, `last = [r10+8]`); 2.6.0 read it as the vector itself. Fixed; the game cursor offset
+  `[[0xea19d0]+0xc44/0xc48]` added to the position.
+- **Host "abandoned the mission" → guest hung**: leaving a mission to the map doesn't go through `0xcd030` (no `hostleft`).
+  Now a new host scene without `won` = like `hostleft` (popup, menu after 6 s, then the host's next battle). One popup per scene.
+- **Guest thrown into battle and out**: after quitting to the menu the host loaded the same save, whose log byte (9260) was
+  before the old `hostleft`; the guest replayed `hostleft` again. Now after its own quit the host requests a save as soon as
+  the next battle runs (`[GameState+0xb4]`, checkpoint path) → save byte after `hostleft`.
+- Menu pause on auto-load: 0.3 s + 0.2 s instead of 1 + 1.5 s; player input (keys, mouse, gamepad) muted while the dll
+  presses "Continue" (`NetBlockInput`, up to 40 s from start, released 0.5 s after the press).
 
-Логи гостя пользователь прислал архивом, хоста — `%APPDATA%\…\swh2_net_record.log` (запись той игры; перед
-`nettest net` её перезапишет восстановление из `swh2_net_record_user_run6.log`). Найдено и сделано (Coop 2.1.0, **в игре ещё не проверено**):
-- **Проверка модов отказывала при одинаковых исходниках**: хеш `swh2coop.dll` разный при сборке разными версиями MSVC.
-  Теперь `build.cmd` вшивает id исходников (`srcid.ps1`: SHA-256 исходников с LF; `SWH2COOP_SRC=` в dll, экспорт
-  `Swh2CoopSource`), загрузчик сравнивает `dll=src:<id>` (`NetSession.DllId`; старая dll — `file:<хеш>`), `data=` —
-  по пакам (`Game.pak:<хеш>,Game2.pak:original`), ошибка пишет, что именно отличается. Профиль окна (ник, режим,
-  адрес) сохраняется сразу и при закрытии окна (раньше — только после удачного старта).
-- **Зависание №1 — «подождать» у гостя**: кнопка идёт не через `RequestAction`, а `PTS 0x45bb20` → `0x390a90` (одно
-  действие) / `0x390930(sim, actor, -1)` → `EndActor`. У гостя боец заканчивал ход только локально, хост ждал его
-  вечно. Теперь хук `0x45bb20`: гость шлёт `gcmd … i=-2` (цель = индекс выбранного действия), хост и повтор гостя
-  делают то же, что кнопка (`RunWait`), в логе `cmd … i=-2 n=@wait t=2:<индекс>`.
-- **Зависание №2 — оба походили, ход не кончился**: автоконец хода делает `PlayerTurnSimulator`, а команды по сети не
-  его; если последней была команда гостя и игра гостя тоже не закончила ход — ждали оба. Хост (`TurnWatch`) сам
-  заканчивает ход, если экипаж в этом ходу действовал, мир тих 120 кадров и ни у кого из фракции нет AP.
-- **Хук загрузки чекпоинта не ставился** (`ERROR: checkpoint hooks not installed` у обоих): в ожидаемых байтах
-  `0xc7410` потерян REX-префикс `0x40` у `push rdi`. После загрузки чекпоинта хостом гость «терял» бой.
-- **Задержка у гостя** (действие видно через 2–5 с): ожидания файлового повтора (45 кадров простоя, коррекция,
-  ещё 45; 150 перед автодействием; 90 после каждой камеры) — для живого гостя 4 / 40 / 20 кадров.
-- **Два бойца в одной клетке**: хост помнит узел назначения последнего хода каждого своего бойца (первый узел пути),
-  ход гостя в такой узел отклоняется строкой `refused ao=<n> cell` (гость снимает ожидание команды, над бойцом —
-  текст `coop_net_refused_cell`). Другие отказы хоста теперь тоже доходят до гостя (раньше гость ждал 600 кадров).
-- **Уведомления**: событие (`Notify`) едет в строке статуса (`… <seq> <имя> <актёр>`), Lua показывает окно игры
-  `TutorialPopup("coop_net_<имя>", true)` (force — показывается каждый раз; туториалы `coop_net_*` добавлены в
-  `tutorials_popup.xml`, тексты с никами через шаблоны). Хост: гость вышел (`left` — выход в меню руками),
-  связь пропала (5 с) → бойцы гостя под управлением хоста (`guestAway`, новый бой его не ждёт), гость вернулся.
-  Гость: хост вышел из боя (строка `hostleft` из `HookQuit` хоста) или связи нет 15 с → окно и через 6 с — в меню,
-  дальше следующий бой хоста подхватывается сам. Гость, вышедший в меню сам, «Продолжить» сам не жмёт.
-- **Камера**: dll пишет `swh2_net_focus.txt` (`<seq> <id>`) при чужой команде, когда у своих нет AP (у гостя — и при
-  командах ИИ хоста), Lua `CameraPanToEntity` в начале и после конца действия; эта панорама не считается катсценой.
-- **Подписи**: world text `coop_tag_1/2` (`entities.worldtexts.xml`: прикреплён, без дрейфа, цвет владельца, гаснет
-  через 12 с), Lua спавнит заново каждые 11 с (настройка `labelAlways`, по умолчанию вкл.; короткие реплики тогда
-  не показываются).
-- **Догон после входа с сейва**: при отставании ≥ 3 записей мир гостя идёт ×3 (больше фиксированных шагов за кадр).
-- **Прицел другого игрока** (Coop 2.2.0, 2026-11-28, офлайн-тест `net_test.c`; **в игре не проверено**): его боец
-  поднимает оружие и показывает линию прицела. Что найдено в exe:
-  - Прицеливание — режим `TacticsTargetUI` (`tacticstargetui.cpp`, объект `[game + 0x960]`): вход `0x5fd760(ui, actor,
-    индекс действия, колбэк выстрела 0x4595c0)`, вариант режима `ui+0xf0` (2 = прицел); каждый кадр UI (`0x4a1db0`)
-    зовёт `0x608da0(ui, float *dt, AimState *s = ui+0x20)`: `ui+0xfc` id актёра, `ui+0x100` индекс действия,
-    `s+0x6d` угол допустим, `s+0xc8` линия показана.
-  - Угол — в самом актёре: `+0xe4` куда указывает мышь/стик, `+0xe0` показанный (с покачиванием), относительно
-    поворота (`0x39e160` даёт мировой угол; Lua `GetActorAimDirection` читает `+0xe0`).
-  - Линия — снаряд-трасса, `shared_ptr` в `actor+0xf8`: `0x376e30(body, actor, оружие, действие, 0.0f)` создаёт её, если
-    нет (иначе отдаёт ту же), `0x377290(body, actor, трасса, 0.0f, угол допустим)` направляет по `+0xe0`, снимает
-    `0x18d8f0(actor+0xf8)`. `body = 0xcdc90(0xd2580(world+0x1c48), id)`, оружие `0x11ba20(-, std::string *)` по имени
-    `actor+0x288` (или `+0x268`, если пусто), действие — по имени из карты `0xeb07c0` (`0xbad10`). Так UI делает для
-    выбранного бойца, а модификатор `ShowActorProjectileTrace` (заряжающиеся враги, `0x3ba750` при наложении,
-    `0x3bf450` при снятии) — для невыбранного. Анимация: вход `aim` = `0x565890(-, anim, string_view*, bool)`,
-    `anim = 0xcdc90(0x27ee00(world+0x1c48), id)`.
-  - Dll: хук `0x608da0` — свой прицел уходит ~15 раз в секунду при изменении (хост: строка `aim ao= i= a= b= s= v=` в
-    логе, гость читает её с ним; гость: `gaim …` хосту, тот применяет сразу, без лога), `aim ao=<n> off` через 200 мс
-    без режима прицела. Другая игра ставит углы, вход `aim` и линию, только пока мир свободен (и гость доиграл
-    присланное раньше), и снимает всё при начале любой команды этого актёра. Поворот бойца не передаётся.
+## Record/replay run results (step 3, 2026-11-27)
+**Run 1 (west_caribbea_23, 4 turns, BEFORE id counter sync):**
+- Actor ids from the save match (41, 42, 157). **Ids of enemies spawned later don't** (209 → 208, 252 → 244, 299/300 →
+  295/296): ids come from `0x742db0` = `++[entityManager+0x58]`, `entityManager = world+0x1c48`, and special effects
+  (`SpawnSpecialEffect*`) use the same counter → cosmetics shift ids. Main divergence: a melee hit on `209` hit nothing in
+  replay, enemy `208` survived and struck. Fix: sync the counter with the RNG (`e=` field).
+- **Calling `RequestAction` directly works**: move, shot, door, melee, reload, wait — positions/health match; AP spent, turn ends.
+- The game ends the player turn **itself** after the last AP (`end o=player` from `PlayerTurnSimulator`, ~0–90 frames
+  after the action). The old replay also sent its own turn end → ended the enemy turn early. Fixed.
+- A replayed shot calls `RequestAction(shoot)` **twice** (second from inside the first; manual play — once). Same result,
+  ammo may be spent twice — logged with nesting depth `d=` and nested return addresses `bt=`.
+- RNG at scripted reinforcements diverges — cosmetics; closed by sync at turn end.
+- An enemy turn may be skipped entirely if the faction has no living actors (no `turn navy`) — normal.
 
-## Вторая игра людьми (2026-11-28, ноутбук-гость) → Coop 2.3.1 (**в игре не проверено**)
+**Run 2 (with id counter sync):** reinforcement ids match (123, 175–177). Player commands up to the first enemy turn
+identical. **The first AI command diverged**: same actor/action (`enemy_aim`/`shoot`), different angle; RNG differed. AI
+orders come from a state machine `aisimulator.cpp` — `RequestOrders` `0x449a30` sets `[ai+0x210] = 1`, step `0x4487b0` runs
+every frame while state ≠ 0 (actor `[ai+0x214]`); cosmetics consume RNG between steps, sync was only at turn end. Fix: step
+hook, lines `ai … s= a= r=`; replay sets the RNG at each step. **Game crash** ("unexpected exception") near the end: after a
+divergence the replay set the id counter back (180 → 174) → new entities got ids of living ones → registry corruption. Now
+the counter only grows (`# DIFF: entity counter … ahead`).
 
-- **Зависание гостя в начале хода.** У хоста после конца хода игрока — две автоперезарядки одного бойца в одном кадре
-  (`fl=1`), потом `end o=other`; игра гостя дала одну, и её конец хода «не нашёлся в записи» (голова сценария — вторая
-  перезарядка) → гость выпал из шага, коррекция взяла не тот `state` и убила подкрепление (`actor 680 … killed`, у хоста
-  id 668, ординал 14) прямо во время его выхода → игра гостя встала, у хоста «клиент не отвечает». Теперь: автокоманды
-  игрока (`fl=1`) перед концом хода в записи засчитываются, если игра закончила ход (`HookFactionDone`); Lua-коррекция не
-  убивает актёра, родившегося у хоста после этого `state` (`rec.born`).
-- **Камера**: вместо панорамы к каждому действию другого игрока — в начале хода экипажа панорама к своему первому бойцу
-  с AP; когда свои AP кончились, через 75 кадров `SetCameraTargetEntity` на бойца другого игрока (последний, кто
-  действовал, из строки статуса: поля 8–9 `follow`/`own`), `ClearCameraTarget` в конце хода. Ход врагов у гостя — то же
-  слежение за актёром команды ИИ (`swh2_net_focus.txt`).
-  **Coop 2.4.3 (4-й тест на ноутбуке)**: `SetCameraTargetEntity` держит `IsCameraSequenceActive` = true до
-  `ClearCameraTarget` → гость считал своё слежение катсценой (`# cutscene on (camera)` без `off`), `CutsceneHold` не
-  пускал повтор: «Подождать» хоста (и весь ход врагов) у гостя так и не случились → рассинхрон и «зависание». У хоста то
-  же блокировало `TurnWatch`. Теперь слежение = своя камера (`C.netFocus` → true), файл катсцены пишет причину
-  (`1 camera` / `1 conversation`), а живой гость, которого камера держит дольше 480 кадров, идёт дальше (`# DIFF: a
-  camera sequence held replay …`). Ещё в том логе: id подкреплений у гостя +2 к хосту (731/732 против 729/730) —
-  команды идут по ординалам, так что не мешает.
-- **Прицел**: у хоста первая попытка показать прицел гостя упала по исключению (`remote aim off`), и это выключило и
-  отправку своего прицела (в логе хоста ни одной строки `aim`). Теперь части разделены: углы / поза / линия прицела,
-  упавшая часть выключается одна (в логе — на каком шаге), отправка своего прицела не зависит от показа чужого.
-- **Задержка гостя** (~20 кадров от клика до действия): поток хоста читается каждый кадр (было раз в 4), после
-  коррекции без изменений (Lua пишет третьим числом в `swh2_net_synced.txt`, сколько исправила) нет второго ожидания
-  простоя, `LIVE_IDLE` 4 → 2, опрос лога хостом 15 → 5 мс.
-- **Ход без AP не кончался ~2 с** (пользователь жал «Подождать»/Esc): `TurnWatch` хоста ждёт 30 кадров, не 120.
-- **Steam-транспорт** (п. 7, Coop 2.4.0, 2026-11-28): `native/steamnet.c` — труба перед `nettcp.c`, сам протокол не
-  менялся. Хост: лобби для друзей (данные `swh2coop`=1, `name`, `info` = отпечаток модов), rich presence `connect` =
-  `+connect_lobby <id>` (в списке друзей Steam — «Присоединиться»), P2P-сокет (виртуальный порт 7); каждое входящее
-  соединение (принимается в колбэке `SetGlobalCallback_SteamNetConnectionStatusChanged`, только участник лобби) —
-  своё TCP-соединение к `127.0.0.1:<порт хоста>`. Гость: слушает `127.0.0.1:27016`, каждое локальное соединение (поток
-  гостя, запрос сейва) — своё P2P к владельцу лобби. Байты — надёжными сообщениями, буфер отправки 8 МБ. Связь через
-  ретрансляторы Valve (SDR): VPN и проброс порта не нужны. GOG-копия Steam не имеет (`SteamNetAvailable` = 0).
-  - Сессия: загрузчик хоста пишет `steam host` (галочка «Through Steam too», по умолчанию вкл., профиль `steam=1`).
-    Гость без загрузчика: Steam запускает игру с `+connect_lobby <id>` → dll (`SteamLaunchSession`) делает сессию
-    гостя `join 127.0.0.1:27016` + `steam join <id>`, ник — `name=` из `swh2_coop_profile.txt`, слот — `guestslot=`
-    (по умолчанию 3-й) в последнем сохранявшемся аккаунте. Сейва от загрузчика нет (`loaderSave` = 0) → `NetIdle`
-    берёт сейв хоста уже в главном меню, как при перезаходе; перед первой записью в слот старый файл уходит в банк
-    `auto coop <время>` (`BankGuestSlot`, формат `SaveBanks.cs`). «Присоединиться» / приглашение при запущенной игре
-    (колбэки 333/337 — `CCallbackBase` на C, оба перегруженных `Run` в одной функции) → игра перезапускается через
-    `steam://run/2396240//+connect_lobby <id>/` (не в бою, не у хоста).
-  - Проверено `native/steam_probe.c` на живом Steam (без игры, под app id игры): лобби, приём P2P, смещения структуры
-    колбэка, хост- и гостевая трубы в одном процессе (`steam_probe <dll> <папка> both`: 4 МБ туда-обратно за 93 мс,
-    строка — 2 мс). Steam соединяет пользователя с самим собой только внутри одного процесса («Cannot create P2P
-    connection to local identity … not listening»), поэтому два процесса одного аккаунта не проверить — нужен второй
-    аккаунт. **Вход гостя без загрузчика (сейв в меню → «Продолжить») и вся игра через Steam в игре не проверены.**
-  - Coop 2.4.1: гость через Steam сравнивает `dll=src:<id>` из данных лобби со своим `SWH2COOP_SRC`; другая версия →
-    `# ERROR` в логе и окно игры `coop_net_version` через 5 с боя (`SteamVersionCheck`; данные паков не сравниваются).
-    Ник гостя без профиля загрузчика — имя Steam, если Steam уже поднят к старту dll (`SteamNetPersona`).
-- **Проверено тестом (2026-11-28, Coop 2.4.2)**: `swh2 nettest net 6 --menu-join [--guest-plays]` — гость без сейва от
-  загрузчика и без строки `from` (как при входе из Steam): dll в главном меню берёт сейв хоста, кладёт старый файл слота
-  в банк `auto coop …`, пишет слот, жмёт «Продолжить» и входит в бой хоста — 14/14, 13/13, 15/15 контрольных точек.
-- **Прицел другого игрока — линия прицела** (2026-11-28, проверено снимками `--aim 35 --shots`: у гостя боец хоста
-  поднимает оружие, видна линия с рикошетами и подсветка цели). Первый аргумент `0x376e30`/`0x377290` — не компонент
-  актёра: UI прицела передаёт `0x27ec60([ui + 0x18])` (система из контейнера рядом с миром `[ui + 0x10]`), её `+0x10` —
-  снова мир (`0x3795d0` берёт оттуда менеджер сущностей; с неверным объектом падало в `0x375c2f` / `0x377bf6`). Dll
-  ищет контейнер среди полей `aimUi`, симулятора и мира и берёт первый, чья система ведёт к миру: в игре — **simulator
-  + 0x8** (`TraceSystem`). Падение внутри игры теперь пишется с адресом (`FaultWhere`). Тестовая команда автопилота
-  `aim <ординал> <сек>` (хост пишет строки прицела), опция теста `--aim SEC`.
-- **Слот кооператива в главном меню** (Coop 2.4.1, **в игре не проверено**): кнопки слотов заполняет
-  `0x5f1610(menu, ProfileSlot *, i)` (хвост `0x5f12d0`): кнопка `[[menu+0x40]+0x3c8][i]` (записи по 16 байт), метка
-  `name` (`0x7536b0` → `__RTDynamicCast 0xa08489`, Widget `0xe6cd90` → Label `0xe6cdb8`) получает заголовок
-  «<капитан> - <место>» через `Label::SetText 0x747ff0(label, string_view *)`; ключом строки — `0x7481f0`; текущий
-  текст — `std::string` в `[label+0x570]+0x28`; `[slot]` = 0 — пустой. Dll гостя пишет `swh2_coop_slot.txt`
-  (`<индекс слота> <ник хоста>`), когда кладёт сейв хоста в слот и когда приходит ник хоста; хук (ставится всегда,
-  и в одиночной игре) дописывает в начало «Co-op with <ник> - » (ASCII: шрифт меню).
+**Run 3 (RNG on AI steps):** player auto-action (reload after the last shot, `fl=1`, ~20 frames) was issued twice — now the
+game's one is credited. **Id counter still runs ahead** (223 vs 200 next turn): effect counts differ between sync points →
+ids are useless as names → **actors by appearance ordinal** (`actor <id> o=<n>`, fields `ao=`/`to=`). **AI diverged although
+the RNG at its step matched** — the decision depends on more than RNG (world state/entity order) → **AI only on the "host"**:
+replay executes the recorded AI command of this enemy turn, extra local ones dropped. This is the network scheme.
 
-## Пятая игра людьми (2026-11-28, ноутбук-гость) → Coop 2.5.0 (**в игре не проверено**)
+**Run 4:** a player command went into the enemy turn (replay didn't wait for scripted reinforcements) → waiting now counts
+Lua commands too (`luaBefore`), timeout 900 frames; actors of one frame numbered by id; a dropped AI command made the AI
+recompute forever → when the record has nothing for this turn/actor, the local AI command runs.
 
-Логи: хост `swh2_net_record_user_laptop3_20261128.log`, гость — архив `swheist2 coop laptop logs 5.rar`.
-- **Гость завис в конце миссии.** У хоста после хода игрока пришло подкрепление (Lua-команды) и сразу победа; у гостя
-  Lua миссии победу не дал, игра ушла в ход врагов (`turn navy`), а ИИ гостя выключен → никто не ходит, «зависло».
-  Хост ушёл в следующие сцены, а старый бой гостя продолжал слать `ready` каждые 5 с → хост считал гостя в новом бою
-  (статус «подключён», ник). Теперь: Lua хоста в `OnMissionVictory` пишет строку `won`; гость (`FollowVictory`), когда
-  доиграл всё до неё и мир тих (или через 10 с, или сразу, если хост уже в другой сцене), пишет
-  `swh2_net_won.txt` = 1, Lua гостя (`C.netWon`) зовёт `EndMissionInVictory(1.0)` — у гостя свой экран наград, дальше
-  карта → новый бой хоста (как в `--win --next`). `ready` не шлётся из боя, который хост покинул (`HostMovedOn`).
-- **Рамки катсцены на каждой панораме камеры.** `CameraPanToEntity` (Lua) строит `CameraPan` `0x120990(seq, pos *,
-  float hold, bool cinematic, uint16 mode)` с cinematic = 1 → флаги `0x13` (Letterbox `0x10`, пропускаемая); показ
-  новых врагов — cinematic = 0 → флаги `1`. Хук `0x120990`: панорама с hold = `0.3071` (`COOP_PAN_HOLD` /
-  `PAN_HOLD` в coop.lua) делается без рамок.
-- **Камера (решение пользователя)**: только своя камера игры + одна панорама к своему первому бойцу с AP в начале
-  хода экипажа. Слежение за бойцом другого игрока (`SetCameraTargetEntity`) убрано: камера прыгала на союзника, пока у
-  своего было ещё действие, и её нельзя было сдвинуть. Ход врагов у гостя — панорама (не слежение) к актёру каждой
-  команды ИИ.
-- **Кнопка пропуска** (`0x1cfc20(ui)` выбирает режим `[ui+0x28]`: 0 нет, 1 катсцена, 2–4 «пропустить действия»
-  `ui_tactics_skip_actions` — ход/выстрел сразу в конец, в одной игре) в сетевой игре: режимы 2–4 → 0. Катсцены
-  пропускать можно (у каждого своя). Синхронный пропуск не сделан.
-- **Прицел** «рывками»: углы шлются 25 раз в секунду (было 15), показанный угол идёт к присланному на 30 % за кадр
-  (`AIM_GLIDE`).
-- **Ники над бойцами**: живут 4 с (было 12), Lua ставит заново каждые ~2,5 с — отставшая надпись быстро заменяется,
-  надпись погибшего гаснет за секунды.
-- **F8** у хоста — окно приглашений Steam в лобби (`SteamNetInviteDialog`; работает, только если оверлей Steam в игре
-  включён — Shift+Tab). Хоткея Shift+T в моде нет и не было.
-- **Coop 2.6.0 — куда идёт другой игрок** (в игре не проверено): UI тактики `0x5fe970` каждый кадр при выбранном бойце
-  зовёт `0x5f9de0(cursor, node, -, -)` (`[ui+0x1b0]` — узел под курсором, -1 нет; курсор = `[ui+8]+0x330`,
-  `[cursor]` = игра): узел i — запись i (0x48 байт) вектора `[game+0x1cc8]`, позиция (2 float) `+0x24` (как берёт
-  путь `0x35de50`, `tacticspathvisualizer.cpp`). Хук шлёт `move ao= x= y=` (хост — в лог, гость — `gmove` хосту, сразу,
-  без лога) при смене клетки, `move ao= off` через 250 мс без курсора. Выбранный боец — `0x459c40(pts)`, `pts`
-  запоминается в хуке `CanSelect`. Другая игра пишет `swh2_net_move.txt`, Lua (`C.netMove`) ставит
-  `SpawnEntity("coop_move_N", позиция)` — world text «[ ник ]» цвета владельца без затухания — и `DestroyEntity` при
-  смене/снятии; снимается и при любой команде этого бойца. **Проверить в игре**: что позиция узла — пол клетки
-  (лог: `# move target: first tile …`) и что world text, заспавненный как сущность, показывает `TextStringId`.
-- **Окно «ждём хоста» на карте** (2.6.0): Lua гостя при победе пишет `swh2_net_mapwait.txt`, хук `OnEnterMap` в
-  `worldmap.lua` (`map_hook.lua`) показывает `TutorialPopup("coop_net_wait_host", true)`.
-- Не сделано: синхронный пропуск.
-- **Coop 2.6.1 — автозагрузка у гостя при запуске** (в игре не проверено): если лоадер гостя положил сейв хоста в слот
-  (строка сессии `slot`), `HookMenuUpdate` при первом заходе в меню (до первого боя) жмёт Continue на этом слоте сам —
-  тот же путь `SetProfile 0x561d70` + `LoadingGame 0x5eebe0`, что и для следующих боёв (через 1 с после чтения слотов
-  + 1.5 с). Путь Steam «Join game» так уже работал (сейв берётся в меню).
+**Run 5: 29 checkpoints matched**, the whole first enemy turn = recorded AI commands. Divergence: after the 2nd enemy turn a
+third non-Lua reinforcement (`o=other`) came in the record, not in replay. Cause: reinforcement decks
+(`missionspawntabledecks.cpp`) are shuffled in the scene ctor `TacticsScene` `0x488bb0` (from `0xc4a92`, on mission
+entry/load) with the time-seeded shared RNG. Fix: line `scene r=`, replay sets that RNG before creating the scene (network:
+host sends it on mission entry). `o=other` commands now log `bt=`.
 
-## Шестая игра людьми (2026-11-28, ноутбук-гость) → Coop 2.6.2 (**в игре не проверено**)
-Лог хоста: `swh2_net_record_user_laptop4_20261128.log`. Автозагрузка 2.6.1 сработала. Найдено:
-- **Показ движения не работал ни у кого**: `[game+0x1cc8]` — указатель НА вектор узлов (`0x5f9e33`: `r10 = [game+0x1cc8]`,
-  `first = [r10]`, `last = [r10+8]`), 2.6.0 читал его как сам вектор → у гостя мусор `0.0,0.1`, у хоста узел вне
-  «вектора» (ни одной строки `move`). Исправлено; к позиции добавлено смещение курсора игры `[[0xea19d0]+0xc44/0xc48]`.
-- **Хост «прекратил миссию» → гость завис**: выход из миссии на карту не идёт через `0xcd030` (нет `hostleft`), гость
-  только писал «replay stops here». Теперь новая сцена хоста без `won` = как `hostleft` (попап, через 6 с в меню, потом
-  сам в следующий бой хоста). Попап один раз на сцену.
-- **Гостя закинуло в бой и выкинуло**: хост после выхода в меню загрузил тот же сейв, его байт лога (9260) — до старого
-  `hostleft`; гость, начав с 9260, проиграл `hostleft` снова. Теперь хост после своего выхода в меню просит сейв, как
-  только следующий бой пошёл (`[GameState+0xb4]`, путь контрольной точки) → байт сейва после `hostleft`.
-- Пауза в меню при автозагрузке: 0,3 с + 0,2 с вместо 1 + 1,5 с; ввод игрока (клавиши, мышь, геймпад) гасится, пока
-  dll сама жмёт «Продолжить» (`NetBlockInput`, до 40 с от старта, снимается через 0,5 с после нажатия).
+**Run 6: reinforcements matched.** New: **some AI moves missing from the record** — AI step present, actor moved, but no
+`move` command (actor 47 in enemy turn 1, 123 in 2–3, 242 in 4). The replay's local AI issued `move` via `RequestAction`,
+substitution "by command number" shifted (move→aim, aim→shoot, extra shoot) → HP divergence. So there's an AI move path
+**bypassing** `RequestAction` (candidates `0x43fb20` → `0x38c2c0`, branches of `0x38c2c0` without `0x38b9b0`) — later solved
+by guest AI off. Also: input lock was on during the test → mouse muted on "foreign" bots; now `netTest` disables the lock,
+and menu mode persists 0.6 s after closing (UI buttons fire on release).
 
-### Результаты прогонов
+## Seventh human game (2026-11-28) → Coop 2.6.3 (stand only)
+Host log `swh2_net_record_user_laptop5_20261128.log`; reproduced with `nettest net 6 --stand --guest-plays --start <save of
+west_caribbea_04 start>` (new option `--start FILE`) — same 5 commands, same state.
+- **Move preview**: coordinates correct since 2.6.2, but a WORLDTEXT spawned with `SpawnEntity` isn't drawn, nor
+  `SpawnWorldText` on a non-actor. Now anchor `coop_move_anchor` (`<Position/>` + `PointOfInterest hunters_mark_inactive`) —
+  pointer over the cell, **visible on stand screenshots**.
+- **Camera to the other player's unit**: the game sets it itself — `0x575bc0(camera, kind, entity id, …)` (camera target; also
+  Lua `SetCameraTargetEntity`, player turn `0x45a210`/`0x45b690`, AI). Hook: another player's unit id from the crew split →
+  skipped (nobody reads the result — all 29 call sites checked). Enemies as before.
+- **Guest rejoined — door closed again**: the host only had the mission start save. Now on the guest's `left` the host
+  requests a save as soon as the battle runs (`[GameState+0xb4]`).
+- **Hang after a cutscene**: not reproduced (after door `hatch1`: camera `fake_water_loot` + dialogue con_02, both units 2 AP,
+  nothing holds the turn; new host diagnostic `# quiet 10 s:`). Phase without enemies: no turn end, whole team must go to the
+  gather zone (`gather_01`).
 
-**Прогон 1 (2026-11-27, west_caribbea_23, 4 хода, ДО синхронизации счётчика id):**
-- (а) id актёров из сейва совпадают (41, 42, 157). **id появившихся по ходу врагов — нет** (209 → 208, 252 → 244,
-  299/300 → 295/296): номера выдаёт `0x742db0` = `++[entityManager+0x58]`, `entityManager = world+0x1c48`, и тем же
-  счётчиком нумеруются спецэффекты (`SpawnSpecialEffect*`) → косметика сдвигает id. Отсюда главное расхождение:
-  удар ближнего боя по цели `209` при повторе ушёл в пустоту, враг `208` выжил и ударил. Исправление: счётчик
-  синхронизируется вместе с ГСЧ (поле `e=` в логе). Для сети — то же: хост шлёт счётчик с каждой командой и концом
-  хода (запасной вариант — таблица «id хоста → локальный id» по порядку появления актёров).
-- (б) **Прямой вызов `RequestAction` работает**: движение, выстрел, дверь, ближний бой, перезарядка, ожидание —
-  позиции и здоровье после них совпали с записью до точки; AP тратятся, ход кончается.
-- Ход игрока игра заканчивает **сама** после последнего AP (`end o=player` из `PlayerTurnSimulator`, через ~0–90
-  кадров после действия). Старый повтор досылал ещё и свой конец хода → закончил ход врагов раньше времени. Исправлено
-  (ждём конец хода от игры).
-- Выстрел при повторе вызывает `RequestAction(shoot)` **дважды** (второй — изнутри первого; при игре руками — один раз,
-  видимо, игрок перед выстрелом уже в режиме прицела). Итог совпал (враг убит), но патроны могут тратиться дважды —
-  проверить. Теперь в логе глубина вложенности `d=` и адреса возврата `bt=` вложенных вызовов.
-- ГСЧ у скриптовых подкреплений (Lua, ~30 кадров после конца хода) расходится — ожидаемо, косметика крутит ГСЧ
-  каждый кадр; закрывается синхронизацией в конце хода.
-- Ход врага бывает пропущен целиком, если у фракции нет живых актёров (в записи нет `turn navy`) — нормально.
+## Eighth human game (2026-11-28) → Coop 2.6.4
+Host log `swh2_net_record_user_laptop6_20261128.log`.
+- **Turn didn't end (no-enemy phase, both 0 AP)**: AP (`[actor+0x90]`) is spent by the turn UI (PlayerTurnSimulator) on a
+  player command; a net command goes straight to `RequestAction` and costs nothing. In each game the OTHER player's unit kept
+  full AP → the game never ended the turn, and there's no end-turn button in that phase. Now `ApWatch`: the owner game sends
+  its units' AP on each change (host — log line `ap ao= v=`, the guest applies it after preceding entries; guest — `gap ao=
+  v=` to the host, applied at once), the other game writes `+0x90`. The stand does NOT test this (autoplay bypasses the turn UI).
+- **Move marker**: entity sprite (`<Texture>`, parser `0x4bd2b0`) with the game's own move cursor textures — `cursor_target`
+  (orange = host colour) / `cursor_target_run` (light blue = guest); `Tint` multiplies (blue on orange → green), not used.
+  Stays 1.5 s after the cursor leaves (`MOVE_OFF_MS`). Atlas `Bundle/Core/Atlases/textures-ui-targeting_0.ktx` — BC7
+  (glInternalFormat 0x8E8D), Pillow reads it via DDS DX10.
 
-**Прогон 2 (2026-11-27, та же миссия, с синхронизацией счётчика):**
-- **id подкреплений совпали** (123, 175–177) — синхронизация счётчика работает. Двойного `shoot` не было.
-- Все команды игрока до первого хода врага — один в один (позиции, здоровье, граната).
-- **Первая же команда ИИ разошлась**: тот же актёр и действие (`enemy_aim`/`shoot`), но другой угол
-  (`0x403b64c9` против `0x40390762`); ГСЧ в момент команды разный. Причина: приказы ИИ считает конечный автомат
-  `aisimulator.cpp` — `RequestOrders` `0x449a30` ставит `[ai+0x210] = 1`, шаг `0x4487b0` идёт каждый кадр, пока
-  состояние не 0 (актёр — `[ai+0x214]`); между шагами косметика крутит ГСЧ, а синхронизация была только в конце хода.
-  Исправление: хук шага, строки `ai … s= a= r=`; повтор ставит записанный ГСЧ в начале каждого шага (сопоставление по
-  актёру и состоянию, с пропуском до 64 вперёд). Для сети это вариант «ИИ считают все, ГСЧ шлёт хост» —
-  если не сойдётся, переходить на «ИИ только у хоста, гостю — готовые команды».
-- **Вылет игры** («unexpected exception») ближе к концу: после расхождения повтор опускал счётчик id назад
-  (180 → 174 по записанному концу хода) → новые сущности получали id ещё живых → порча реестра сущностей. Теперь
-  счётчик только растёт (`# DIFF: entity counter … ahead`).
+## Ninth human game (2026-11-28) → Coop 2.7.0 (stand: full battle 71/71, 0 DIFF)
+Host log `swh2_net_record_user_laptop7_20261128.log`, guest archive `swheist2 coop laptop logs 9.rar`.
+- **"Shot — see result" delays**: a live guest no longer waits for camera sequences (`CutsceneHold`): the turn-change camera
+  didn't end on the guest without the host's next turn end → `LIVE_CAMERA_MAX` (8 s) 4× per battle, plus 20 frames after each
+  camera. Only dialogue holds (Lua: from `StartConversation` while the camera runs — reason `conversation`), max
+  `LIVE_TALK_MAX` (30 s).
+- **Jerks**: lockstep no longer stops at the last known host step — guest world pace by `lag` (×0.8 at the step, ×1.15 > 12
+  steps, ×1.5 > 40, ×3 only > 120 — rejoin); `k` every 3 steps (was 6).
+- **Reaper: second shot after a kill lost** — `kill_shot` grants a recast (`GrantActionRecast` 0x390f00: `[action entry +
+  0x28]` += n), AP 0 → host `TurnWatch` ended the turn. `HasPoints` = AP > 0 or `0x2bd030(actor) >= 0` (how the game decides
+  "actor done", 0x390dd0). Recasts synced in AP lines (`rc=<index>:<n>,…`).
+- **AP flickering**: AP lines carry a turn number (`n=` = host log turn ends: host `endsLogged`, guest `EndsPlayed()`); the host
+  ignores a previous turn's `gap`.
+- **Bar / sub / shops** are tactics scenes (missions with `StartingMode Roaming`); the host "entered a new battle": the guest
+  got kicked to the menu and into the bar, was late and missed the real mission. Now a combat mission's Lua `C.Enter` writes
+  `swh2_net_combat.txt` (deleted in `HookSceneCreate`); `combatScene` (-1/0/1, "non-combat" after 180 frames). "battle"
+  saves, `HELD()`, guest `ready`, "guest out of battle" (`NetIdle`), host save requests — combat scenes only (`battleTick`,
+  `NetBattleTick` for nettcp).
+- **Self-repair of hangs**: guest replay stuck 60 s with entries ahead (`StuckWatch`) → `Rejoin`: line `wantsave` to the host
+  (it saves), the guest takes only a save newer than what it read (`needFrom`), menu → host battle. Hard correction
+  (`Resync`) uses the same path.
+- **No unit selected at turn start**: `SelectWatch` — own faction's turn, own unit has AP, nothing selected, world quiet 40
+  frames → `0x45a770(pts)` (select first available, as the game does at turn start).
+- **Phantom pointer**: move marker only for the unit whose turn it is, with AP, quiet world (`MayMove`).
+- **Guest pause menu**: hook `0x1bd130` ("System" page) hides "Load checkpoint" `[menu+0xe8]` and "Abandon mission"
+  `[menu+0xe0]` (flags +0x2c0 |= 6, `0x7535b0`).
+- **Portrait frames**: guest — `party_slot_hover` (light blue; blue × orange `party_slot_selected` gave green). Nick — style
+  `CoopOwnerLabelN` (`label_generic_small_drop`: the health bar font has digits only), above the slot
+  (`Margins="auto -50 auto auto"`, order left top right bottom).
+- **HUD flicker**: status/"whose turn" counters change only if two consecutive reads (0.5 s) agree; `shown` resets with a
+  new battle.
+- Not done: synced cutscene skip; desync on the wc_23 lift platform.
 
-**Прогон 3 (2026-11-27, та же миссия, ГСЧ на шагах ИИ):**
-- **Автодействие игрока**: после последнего выстрела игра сама даёт перезарядку (`o=player … reload fl=1`, через
-  ~20 кадров); повтор выдавал её ещё раз (`n=?`). Теперь такая команда от игры засчитывается за запись.
-- **Счётчик id всё равно уходит вперёд** (в начале следующего хода 223 против 200): спецэффекты между точками
-  синхронизации рождаются в разном количестве. Значит, id не годятся как имена → **актёры по порядковому номеру**
-  появления в списке актёров (`actor <id> o=<n>`, поля `ao=`/`to=`), счётчик — без жалоб на расхождение.
-- **ИИ разошёлся, хотя ГСЧ на его шаге совпал** (расчёт — один шаг, `s=1`, ГСЧ одинаковый): решение зависит не только
-  от ГСЧ — вероятно, от состояния мира/порядка сущностей (id другие). Поэтому **ИИ теперь только у «хоста»**: при
-  повторе выполняется записанная команда ИИ этого хода врагов (как гость получал бы её по сети), лишние локальные
-  отбрасываются. Это и будет схема сети.
+## Tenth human game (2026-11-29) → Coop 2.8.0
+Host log `swh2_net_record_user_laptop10_20261129.log`, guest archive `swheist2 coop laptop logs 10.rar`.
+- **Root cause of almost everything**: the paks of both games had Coop 2.6.x Lua while the dll was 2.7.0 (Mods\Coop updated
+  by deploy, "Apply to game" not pressed). Old Lua doesn't write `swh2_net_combat.txt` → the host treated the mission as
+  non-combat all battle (no `battleTick` → saves marked "map", `HELD`, `SelectWatch`, `StuckWatch` off; old ui.me). Now:
+  `C.dllSrc` in coop.lua = dll id at install (`CoopInstall.CoopLua(dllSrc)`), Lua writes it as the 2nd line of the combat
+  file; dll compares with `SWH2COOP_SRC` → `# ERROR` + popup `version`. No file but a `# mission script` line after scene
+  creation (`NetLogHasFrom(sceneLogAt)`) → combat anyway + same error. The loader (`NetSession.Start`) checks `C.dllSrc` in
+  Game.pak against Mods\Coop\swh2coop.dll (`LuaStale`) and Applies itself (`Pipeline.Install` with profile.json) on mismatch.
+- **Guest kicked to the menu again and again**: desync after a host shot (an extra enemy 55 died on the guest) → hard
+  correction → rejoin. The host save was "map" → `rejoinPending` not set → `ResetForJoin` not called → no host ordinal table
+  (`ords`), the guest numbered actors itself (56 = 5 instead of 8) → every correction "actor 56 (ordinal 8) not here" → new
+  rejoin. Now: rejoin takes the first save after `needFrom` even without "battle"; no `ords` within 2 s → `rejoin` again,
+  table applied when it comes (`ScanActors`); a second desync within 3 min after rejoining → the guest gives up (`gaveUp`: no
+  commands, `gend`, `ready`; doesn't select own; line `gaveup` to host; popup `desync_stop` — quit to menu and Continue).
+- **Host softlock**: guest in the menu but connected — the host waited for its unit. Now guest units become the host's: at
+  `wantsave` (popup `guest_desync`), on `gaveup`, if no `ready` from battle for 30 s (`guest_quiet`, `lastReadyAt`), and if a
+  new battle waits for a connected guest > 2 min. HUD: `host_loading` ("{2} is loading the battle, their units are yours"),
+  guest `guest_catchup` (> 6 entries ahead) and `guest_desync`.
+- **Synced cutscene skip**: the HUD hold button (`0x1cfdb0(ui, dt)`, mode `[ui+0x28]` = 1) sets the "skip requested" byte
+  `+0x18` of the sequence simulator state (`[0xd4090([ui+8]) + 0x10]`; `+0x19` = unskippable, `Sequence*` vector at
+  `+0/+8`) if the first non-Done (`+0xc` bit 18) sequence is CutsceneSkippable (bit 1). Hook: own skip → host logs `skipcut`,
+  guest sends `gskipcut` (host applies at once); the other game sets the same byte while it has a skippable cutscene, within
+  10 s. Either skips → both skip. Old `skipcut` lines (guest catch-up) ignored.
+- **Logo on auto-load**: input was blocked 40 s from start → logo unskippable. Now on auto-load the dll patches `0x279894`
+  itself (like QuickStart), input unblocked once the battle world runs. The host from the Network game window also loads its
+  shared slot itself (session line `continue`, `ContinueSlot()`; menu hook installed on the host too).
+- **Cell/door highlight flicker at turn start**: the Lua pan to own unit (camera sequence hides HUD and highlight) ran after
+  the game's own turn start — removed; unit selection by the game or `SelectWatch`.
+- **Diagnostics** (user request: catch any oddity and delay): `# timing:` — frame stall > 250 ms, guest command returned > 700
+  ms / not in 3 s, dialogue held replay > 120 frames with host entries queued, rejoin (ms from leaving to battle), catch-up
+  after joining, > 1.5 s "own unit ready but nothing selected"; `# stats 60 s:` — fps, longest frame, stall count, guest
+  world lag (avg/max steps), command round trip (avg/max ms), replay queue, pending commands, net state.
+- **Net game info in the main menu** (bottom left, like the mod list on the right): labels `coop_menu_1..4` in
+  `main_menu_start` (`CoopMod.AddMenuInfo`, a space in single-player), the dll writes them from templates `coop_menu_tpl_*`
+  ({1} host, {2} guest, {3} slot): title, role and nick, link, shared slot (`MenuInfo` from `NetIdle` and the menu hook; the
+  label takes its text when the menu is built).
+- **Stand**: in plain `--guest-plays` the host served no save (no `save` line) — guest rejoin hung in the menu. Now `save`
+  always; a guest with no known host save (`hostSaveSeen`, `loaderSave`) doesn't go to the menu but gives up at once.
+- Not done: waiting point "only by the Wait button" — unclear how the engine counts a gather zone (`OnZoneGathered`) for a
+  unit with 0 AP without "Wait" in single-player; risky to change blind.
 
-**Прогон 4:** команда игрока ушла в ход врагов (повтор не ждал скриптовых подкреплений) → ожидание теперь учитывает и
-команды Lua (`luaBefore`), с таймаутом 900 кадров; актёры одного кадра нумеруются по id (порядок в списке разный);
-отброшенная команда ИИ заставляла ИИ пересчитывать бесконечно (ход врагов не кончался — выглядело как «лимит» повтора) →
-когда в записи для хода ничего нет / актёра нет, выполняется своя команда ИИ.
+## Eleventh human game (2026-11-29) → Coop 2.9.0
+Host log `swh2_net_record_user_laptop11_20261129.log`, guest archive `swheist2 coop laptop logs 11.rar` (guest log covers the
+whole session; the guest just writes fewer lines).
+- **"Evacuate now?" on the guest.** Crew turn end: PlayerTurnSimulator update `0x456580` with `[pts+0x34]` = 0 and "turn
+  done" `0x484c60` calls `0x45bee0(pts)`: crew at the evac point (`0x3a2ba0(0x4166e0(pts))` and counters `0x3a2c90`: a > 0,
+  b >= a) → window `ui_tactics_evacnow` (Yes = evacuate = victory, No = end turn), else `FactionDone`. Hook `0x45bee0`: the
+  guest gets no window — popup `coop_net_evac_host` ("host decides"), then the host's `won` or turn end. On the host a net
+  turn end (`gend`, `TurnWatch`) at the evac point bypassed the window — now `0x45bee0` itself is called (`EvacInstead`);
+  while anyone has AP — nothing.
+- **"Guest not responding" on the reward screen**: both games idle there (no `ready`), the host declared the guest gone after
+  30 s. Now silent after `won` in this scene's log.
+- **Guest stuck in the "old" mission / dropped right after joining.** (1) The host restarted the mission while the guest
+  loaded its save: `scene` lines after the save were taken as the guest's scene. (2) Entering from the map gives two `scene`
+  lines in a row on the host: the guest took the first and treated the second as "host moved on". Now when joining from a save
+  only the scene lines right at the save byte count (the last of them); later ones are the host's next scenes. The "joined
+  inside a battle" branch only for the join itself.
+- **Kicked during dialogue, then "desync" and the guest alone.** The `ords` table on rejoin was sent only if the host world
+  ticked in the last 2 s — it stops in dialogue; plus the player pressed "Continue" before the dll put the new save in the
+  slot, an old save loaded without log rebase → corrections "killed" enemies, guest gave up. Now `ords` always in battle;
+  during rejoin menu input is muted until the dll's "Continue" (up to 90 s); the guest gives up after the 4th desync in 5 min.
+- **Guest sub/bar "freezes", not pulled into the host battle.** Guest's own scene (map, bar, sub, shop — `soloScene`): the
+  world held at the host step up to 20 s (`HOLD_MAX`), guest commands went to the host, replay played the host log into it,
+  "read" went past the byte of the host's new battle save. Now in an own scene all hooks pass calls through and the host log
+  isn't read. A guest can't start its own combat mission: the dll sees the combat file in its own scene → popup
+  `coop_net_guest_solo`, menu after 6 s. On the guest's map the day shows "Day N · <host> picks missions", the button "(only
+  <host>)" (game texts `ui_worldmap_gameday` / `ui_worldmap_start_encounter`, templates `coop_gtpl_*`, guest only).
+- **Host quit the game between missions — guest got nothing.** `WatchOther` works only in tactics; now `NetIdle` out of
+  battle: no link 15 s → guest to the main menu ("link lost"), the host's next battle by itself.
+- **One-unit missions**: the host gets popup `coop_net_solo_pick`, **F7** before the crew's first action gives the unit to
+  the guest (again — back). `ownerSwap` flips the split (`SLOT_OWNER`), line `swap N` in the host log (repeated on `rejoin`),
+  guest popup `coop_net_solo_you`; Lua reads `swh2_net_swap.txt` (host: "<mission> N", guest: "* N"). The game's yes/no
+  window (`YesNoPopup`) is unusable: the binding queues the window (`0x473c00`) and returns 0 at once.
+- **Camera during the other player's attacks**: while the other player's unit command runs (`otherActing`), camera target
+  `0x575bc0` is set only on own units (shot/melee pointed the camera at target and bullet).
+- **Guest lost the HUD in enemy turns, camera lagged**: the Lua pan (`CameraPanToEntity`) is a camera sequence that hides the
+  HUD; on the host the AI sets the camera target. Now the guest does what the order executor `0x43c218` does:
+  `0x575bc0(0x134440([pts+8]), 2, id, &0, 0, 0, -1.0f)` (`CameraToActor`; Lua pan as fallback).
+- **Facing in aim display**: direction = `(x, y)` at `+0x18` of the body component (storage `0xd2580`, as
+  `GetEntityDirection` reads); aim lines carry `d=1/-1`, the other game turns the unit before setting angles.
+- **Sight line disabled for the rest of the game** after one fault (`0x124add`, address 0x80) — now only for that aim, fully
+  after 12 faults.
+- **Synced cutscene skip didn't fire**: the other's skip was set only inside the skip button update (`0x1cfdb0`) and within 10
+  s of the host line. Now on the guest `skipcut` is tied to its log position (skip when replay reaches that line — dialogue
+  holds replay, so it's the same cutscene; 15 s for it to appear) and applied every game frame (`SkipWatch` from
+  `HookGameUpdate`, HUD from `HookSkipMode`).
+- **Cell highlight flicker at turn start and when a host unit ends its turn**: coincides with the "whose turn" counter change.
+  Now the counter changes at once on faction change and stays the whole crew turn (cause unconfirmed; alternative — `ap` lines).
+- **Doors**: after a net door/lever command, once quiet, the selected own unit in move mode (`[pts+0x30]` < 0) gets the same
+  reset as on selection, `0x458e20(pts, -1, 0)` (`PathRefresh`) — so the move zone recomputes with the door open (a guess).
+- **Click → move latency**: when the next entry is the guest's own command returned from the host, the guest world runs to
+  its step at catch-up speed (×3).
+- Not done: Reaper after a kill (recast without "cancel", 1-AP move visible) — PTS picks the recast itself (`0x456580`:
+  `RecastIndex` → `0x45ad80`), but not after a net command; broken walk animation on the guest; host crash "near the end of
+  the second mission" not in the logs; `CrashDumps` 02:49 and 07:34 — game exit, fault in unloaded Steam `crashhandler64.dll`.
 
-**Прогон 5: 29 контрольных точек совпали**, весь первый ход врагов — записанные команды ИИ (`matches`). Расхождение:
-после 2-го хода врагов в записи пришло третье подкрепление не из Lua (`o=other`), в повторе — нет. Вероятная причина:
-колоды подкреплений (`missionspawntabledecks.cpp`) тасуются в конструкторе сцены `TacticsScene` `0x488bb0` (вызов из
-`0xc4a92`, при входе/загрузке миссии) общим ГСЧ, засеянным временем. Исправление: строка `scene r=` в записи, повтор
-ставит этот ГСЧ перед созданием сцены (в сети — хост шлёт ГСЧ при входе в миссию). У команд `o=other` теперь пишется `bt=`.
+## Game with a friend over the net (2026-11-29) → Coop 2.10.0
+Host log `swh2_net_record_user_friend1_20261129.log`; no guest log (friend couldn't send it) — hence half the changes.
+- **Host and guest controlled the guest's unit at once.** The guest dropped (`the connection to the guest is gone`), the
+  host played its units; the guest came back (`guest is back`) but the host still had the guest's unit selected. Now the
+  host's `SelectWatch` with a guest unit selected (not `Mine`) selects its own (`0x45a770`), and host player commands for a
+  returned guest's units (`fl=0`) are dropped in `HookRequestAction` (auto `fl=1` aren't).
+- **Guest didn't return after a defeat.** Host: `mission over: crew lost` → "Restart" → two `scene` lines, the new battle
+  waits for the guest. The guest sent `rejoin` twice, `gap` from battle, but never `ready`. Analysis (from code): a restart
+  writes no save, and a guest in the menu after leaving a battle (`leftMid`) takes ANY host save — the lost battle's last
+  autosave; it played up to the restart's `scene` lines, then `HostMovedOn` → "host left without victory" → menu again.
+  Now: (1) the host in `HookSceneCreate` after a battle without `won` requests a save once the new battle runs
+  (`saveAfterCheckpoint`); (2) the guest in the "host left without victory" branch sets `needFrom` = byte after that scene's
+  line (`sceneByte[]`) and `rejoinAskedAt` (menu input waits for the dll's "Continue"); (3) a guest whose battle was lost
+  (`# mission over: crew lost` in its log for this scene) won't take older saves either. Also: `NetLogHasFrom("\nwon\n")`
+  never matched — Lua writes in text mode (CRLF); now `"\nwon\r\n"`.
+- **Guest log at the host.** The guest game reads its log (`swh2_net_replayed.log`) several times a second and sends `# …`
+  (and Lua) and `scene …` lines to the host: `glog <guest time> <line>`; queued while offline (file offset), sent after
+  reconnect. The host net thread (`nettcp.c Queue`) writes them to `swh2_net_guest.log` (previous —
+  `swh2_net_guest.prev.log`), not into the host log. At the start — guest loader lines (`swh2_coop_join.log` if < 30 min:
+  `# loader: …`). Guest state `gstate <battle|catchup|desync|menu|rejoin|map|base|loading>` — on change and after each
+  reconnect; the host logs `# the guest's game: …` and shows HUD `host_menu` ("guest in main menu, their units are yours")
+  and `host_lost`. The guest logs failed connects (`# net: can't reach the host … socket error N`).
+- **`getstatus`** (nettcp.c, like `getinfo`): `status place=<menu|map|battle|base|loading> guest=<none|on|in>
+  mission=<script> name=<nick>`, filled by `StateWatch` twice a second. The guest loader asks `getinfo` first (an old dll
+  would take an unknown first line for a guest and drop the real one), `getstatus` only with the same dll.
+- **Loader:** host state line under the address (poll every 3 s: unreachable / menu / map / battle — can join / another
+  player present); guest join — `JoinForm` window with steps and auto-retry every 5 s while the host is unreachable
+  (`HostUnreachableException`), after launch waits for `guest=on|in` at the host up to 3 min; button **Collect logs**
+  (`LogCollector`: `swh2_*.log|txt` of the data folder and `instance*`, except `*_user_*`, + loader profile/state + summary)
+  → zip on the desktop, Explorer with the file selected.
+- **"Guest" instead of the nick above portraits.** Label `coop_owner_label_N` (`#coop_owner_N`) text is read when the
+  portrait is built — at battle start, often before the guest's `hello`. Now `PaintSlot` sets the nick via `Label::SetText
+  0x747ff0`, `ApplyNames` in battle repaints slots; the slot list resets with each scene.
+- **Guest doesn't sit in the menu** (user: "keep trying to connect; if the host closed the game — close"). Connect retries
+  every 0.5 s anyway. A host whose game restarted now answers `resume` past its log end with `newlog` (used to close
+  silently); the guest (`GuestHostWatch`) writes session `join <addr>` + `guestslot <slot>` + `name` and restarts its game —
+  new guest, save taken in the menu (as via Steam). Steam guest: popup "join again from Steam friends" and exit (host lobby
+  is new). Nothing from the host for 3 min (5 if never) — no bytes, no `getsave` answer, no connection lasting > 5 s
+  (`NetTcpHostHeard`; the Steam bridge accepts locally without a host) — popup "host's game closed" for 12 s and exit.
 
-**Прогон 6 (2026-11-27): подкрепления совпали** (`scene r=` работает). Новое: **в записи нет части движений ИИ** —
-шаг ИИ (`ai s=1`) есть, актёр после хода стоит на новом месте, но команды `move` в логе нет (актёр 47 в 1-м ходу
-врагов, 123 во 2-м и 3-м, 242 в 4-м; записанные движения ИИ с `t=4:00000000…` при этом есть). В повторе локальный ИИ
-давал `move` через `RequestAction` (у пропавших в записи — путь с хвостом `-1.0f`, `t=4:000080bf…`), подмена
-«по номеру команды» сдвигалась (move→aim, aim→shoot, лишний shoot свой) → второй выстрел, расхождение HP, бой
-разошёлся. Значит, есть путь движения ИИ **мимо** `RequestAction` (кандидаты: `0x43fb20` → `0x38c2c0`, ветки
-`0x38c2c0` без вызова `0x38b9b0`) — не разобрано. Плюс: во время теста была включена блокировка ввода (2 игрока, kbm +
-pad1) → мышь глушилась при выбранном «чужом» боте, меню работали через раз. Теперь `netTest` выключает блокировку,
-а режим меню держится 0,6 с после закрытия (кнопки UI срабатывают на отпускании).
+## Coop 2.10.1 (2026-11-29): dialogue line by line, guest camera
+First session where the guest log reached the host by itself (`swh2_net_guest.log`).
+- **"Synced cutscene skip doesn't work".** In a session with dialogue (33 s on the guest) neither game logged `skipcut` /
+  `gskipcut`: players clicked through lines instead of holding skip — each game went at its player's pace. Exe: HUD button
+  `0x1cf520` (mode 1 — hold → byte `+0x18` of the sequence state; mode 2 — `RequestSkip 0x57bf60(seq)`: `seq+0x44` = 1 if
+  flags & 0xa). Dialogue: `SequenceConversation` (vtable `0xb802b0`, GetName = vtable[1]; first non-Done sequence,
+  `0x12ca50`), ConversationSimulator update `0x12bab0`: byte `+0x18` or `seq+0x44` → `seq+0x90` = 1 ("next") and close; line
+  state machine `0x12d000`: `+0x68` state (2 = line shown, waiting; 3 → 4 → `+0x88`++ → 1), `+0x88` line number, `+0x80`
+  dialogue (nodes vector `[+0xa0, +0xa8)`). Now `ConvWatch` (every frame, `HookGameUpdate`): a line this game passed goes to
+  the other — `conv <n> <lines> <number>` in the host log / `gconv` from the guest (n = n-th dialogue of the scene, 9999 =
+  ended); the other sets `+0x90` on the waiting line until it catches up. Anyone clicks — both advance. Holding skip — `skipcut`.
+- **Guest camera jerks when its own unit moves.** The turn code points the camera at the unit on click (`0x575bc0` from
+  `0x45b690` / `0x456580`), but the unit moves only when the command returns from the host: camera jumped to a standing unit,
+  then again. Now on the guest a turn-code (`OriginOf` = player) camera target on own unit while a command is in flight
+  (`pending`) is deferred and run in the frame the returned command (`by=guest`) starts (`CamDeferRun`; after 3 s anyway).
 
-## Седьмая игра людьми (2026-11-28) → Coop 2.6.3 (проверено на стенде, у людей нет)
-Лог хоста: `swh2_net_record_user_laptop5_20261128.log`; воспроизведение: `nettest net 6 --stand --guest-plays --start
-<сейв начала west_caribbea_04>` (новая опция `--start FILE`) — те же 5 команд, то же состояние.
-- **Показ движения**: координаты с 2.6.2 верные, но WORLDTEXT, созданный `SpawnEntity`, игра не рисует, и текст через
-  `SpawnWorldText` на не-актёре тоже. Теперь якорь `coop_move_anchor` (`<Position/>` + `PointOfInterest
-  hunters_mark_inactive`) — прицел-указатель над клеткой, **виден на скриншотах стенда** у хоста и гостя.
-- **Камера к бойцу другого игрока**: её ставит сама игра — `0x575bc0(camera, kind, entity id, …)` (цель камеры; её же
-  зовёт Lua `SetCameraTargetEntity`, ход игрока `0x45a210`/`0x45b690`, ИИ). Хук: id чужого бойца из раздела экипажа →
-  не вызываем (результат никто не читает — проверены все 29 мест вызова). Враги — как раньше.
-- **Гость перезашёл — дверь снова закрыта**: у хоста был только сейв начала миссии. Теперь по строке гостя `left` хост
-  просит сейв, как только бой идёт (`[GameState+0xb4]`), гость возвращается из него.
-- **Зависание после катсцены**: на стенде не повторилось — после двери `hatch1` (камера `fake_water_loot` + диалог
-  con_02) у обоих бойцов 2 ОД, ничто не держит ход (`# quiet 10 s:` — новая диагностика хоста). Это фаза без врагов:
-  конца хода нет, дальше — вся команда в зону сбора у люка (`gather_01`). Нужны подробности от игрока.
+## Coop 2.11.0 (2026-11-29): internet connection without manual setup
+- `Connectivity.cs`: UPnP IGD without libraries — SSDP M-SEARCH from each IPv4 interface with a gateway (and directly to the
+  gateway), device description → WANIPConnection/WANPPPConnection service, SOAP `GetExternalIPAddress` / `AddPortMapping`
+  (12 h lease; 725 → permanent; 718 → whose mapping via `GetSpecificPortMappingEntry`, own — delete and re-add) /
+  `DeletePortMapping` (714 = nothing to close). Router external address private/100.64/10 → CGNAT or double router: forwarding
+  is useless, the window suggests Steam/VPN. No third-party IP services.
+- Firewall: `HNetCfg.FwPolicy2` (read without admin) — inbound rules for the game exe (TCP/any, current profile); "Allow in
+  firewall…" — `netsh` via UAC: delete inbound rules for the exe (a block from "Cancel" in the Windows prompt) and add an allow
+  rule for all profiles. Third-party firewalls/AV invisible.
+- `NetPlayForm` (host): UPnP checkbox (profile `upnp=1`), port state + "Copy address", firewall state; the port opens when the
+  window shows, on port change and before start. CLI: `swh2 nettest port [PORT] [--close | --force]`.
+- Verified on the user's PC (TP-Link Archer C64): open/repeat/close work; router WAN 10.162.74.218 — CGNAT, so direct TCP to
+  the user's host is impossible — Steam or VPN only. Firewall UAC branch untested (user's firewall is off).
 
-## Восьмая игра людьми (2026-11-28) → Coop 2.6.4
-Лог хоста: `swh2_net_record_user_laptop6_20261128.log`.
-- **Ход не кончался (фаза без врагов, у обоих 0 ОД)**: очки действий (`[actor+0x90]`) снимает интерфейс хода
-  (PlayerTurnSimulator) при команде игрока; команда из сети идёт прямо в `RequestAction` и ничего не стоит. В каждой
-  игре боец ДРУГОГО игрока оставался с полными ОД (лог хоста: `46:0 47:2`, у гостя у 47 — 0) → игра не заканчивала ход
-  сама, а кнопки «конец хода» в этой фазе нет. Теперь `ApWatch`: игра-владелец шлёт ОД своих бойцов при каждом
-  изменении (хост — строка `ap ao= v=` в логе, гость ставит её после записей до неё; гость — `gap ao= v=` хосту,
-  ставится сразу), другая игра пишет их в `+0x90`. Стенд это НЕ проверяет: автоплей тоже идёт мимо интерфейса хода.
-- **Метка движения**: спрайт сущности (`<Texture>`, парсер `0x4bd2b0`) с текстурами курсора хода самой игры —
-  `cursor_target` (оранжевая = цвет хоста) / `cursor_target_run` (голубая = цвет гостя); `Tint` умножает (синий на
-  оранжевом → зелёный), не нужен. Держится 1,5 с после ухода курсора (`MOVE_OFF_MS`, было 0,25). Видно на скриншотах стенда.
-  Атлас: `Bundle/Core/Atlases/textures-ui-targeting_0.ktx` — BC7 (glInternalFormat 0x8E8D), читается Pillow через DDS DX10.
+## Coop 2.12.0 (2026-11-29): guest world pace, camera, jerk and animation diagnostics
+Complaints after the friend game (guest log 11:57–12:09, guest lag 6–9 steps avg): camera jerk at the start of own movement
+and again right after; grenade — camera jerks toward it and stops; own attack — camera jerks to the enemy; enemy jumps to
+its final cell at the end of a move; own unit's animation sometimes breaks on the guest (after an attack).
+- **Pace** (`HookWorldUpdate`): a frame of 0.85–1.15 steps = exactly one step (60 Hz frame time jitter gave 0 or 2 steps).
+  While an action runs (`Busy`) the guest world goes ×1 (×1.25 only if behind by more than cushion + 40); lag is absorbed
+  while the world idles (×1.5 / ×0.5 around cushion `lagWant`). Cushion: 6 steps, +2 (up to 18) each time the world stopped
+  at the host step, −1 after a minute without (`# pace:`). ×3 to own returned command only when nothing moves.
+- **World time** (`WorldDt.time`) — own counter `worldClock`, never backwards: `Pump` on "world steps: … counted from here"
+  rewinds the lockstep count (up to 178 steps = 3 s), and world time rewound with it (suspected cause of broken animations).
+- **Own command camera**: the deferred camera target (`camDefer`) is now set BEFORE the returned command starts (as in the
+  game: click, then action); it used to be after, overriding the action's own targets (grenade, shot enemy).
+- **Diagnostics** (both games, `#` lines reach the host in `swh2_net_guest.log`):
+  - `# cam f= w= <target|pan|target(host AI)|target(deferred)> k= id= own= from=<call RVA> … -> pass|defer|other|acting|deferred-run`;
+  - `# motion f=a-b: an action, N frames: x of 0 steps, y of 2+, held, off x1; camera jerks …; lag …, cushion` per action;
+    `# jerk f= …: camera <view width fraction> …; frames: <steps>:<dx>,<dy> …` — camera speed jump (world view
+    `world+0x1c34`, the one `0x57c4d0` culls by), with the last 12 frames;
+  - `swh2_net_motion.log` — per frame (steps, hold, pace, lag, action, camera), local only (in "Collect logs");
+  - `# anim f= w= id= own= L<layer> <old> -> <new>` — crew animation state changes: hook `0x564bc0(sim, component)`
+    (component update in AnimationSimulator 0x564530): `[component]` → `{int entity id}`, layers = vector
+    `[component+0x98, +0xa0)` of 0x18, `[layer]` = machine, `[machine+8]` = current state; state strings at `+0x48`, `+0x88`,
+    `+0xa8` (MSVC std::string; only some have names: `Idle`, `Talk`, `MeleeIdle|HitIdle`, `BehindCover`), `@<offset>` from
+    `[machine]` to tell unnamed ones apart. Compare host and guest lines per unit.
+- Stand (`--ai --guest-plays`): DIFF "the turn the host ended never began here" and spawn waits occur with the old dll too —
+  an AI-crew mode quirk, the guest lags 1000+ steps there, so smoothness can't be judged on the stand.
 
-## Девятая игра людьми (2026-11-28) → Coop 2.7.0 (стенд: весь бой 71/71, 0 DIFF; у людей не проверено)
-Лог хоста: `swh2_net_record_user_laptop7_20261128.log`, гостя — архив `swheist2 coop laptop logs 9.rar`.
-- **Задержки «выстрелил — вижу результат»**: живой гость не ждёт камер-последовательностей вообще (`CutsceneHold`):
-  камера смены хода у гостя не кончалась без следующего конца хода хоста → `LIVE_CAMERA_MAX` (8 с) 4 раза за бой,
-  плюс 20 кадров после каждой камеры. Держит только диалог (Lua: от `StartConversation`, пока идёт камера — причина
-  `conversation`, раньше «camera» перебивала её), не дольше `LIVE_TALK_MAX` (30 с).
-- **Рывки**: локстеп больше не стоит на последнем известном шаге хоста — темп мира гостя по отставанию `lag`
-  (×0.8 у самого шага, ×1.15 > 12 шагов, ×1.5 > 40, ×3 только при > 120 — перезаход); раньше ×3 включалось при
-  3 записях в очереди (прицел+выстрел врага). `k` каждые 3 шага (было 6).
-- **Жнец: второй выстрел после убийства пропал** — `kill_shot` даёт повтор (`GrantActionRecast` 0x390f00: `[запись
-  действия + 0x28]` += n), ОД 0 → `TurnWatch` хоста закончил ход. `HasPoints` = ОД > 0 или `0x2bd030(actor) >= 0`
-  (так игра сама решает «актёр закончил», 0x390dd0). Повторы синхронизируются в строках ОД (`rc=<индекс>:<n>,…`).
-- **ОД «то есть, то нет»**: строки ОД с номером хода (`n=` = концы ходов лога хоста: хост `endsLogged`, гость
-  `EndsPlayed()`); хост не берёт `gap` прошлого хода (раньше «0» прошлого хода гостя приходил после раздачи ОД нового).
-- **Бар / подлодка / магазины** — тактические сцены (миссии `StartingMode Roaming`), хост «входил в новый бой»:
-  гостя выкидывало в меню и в бар, он опаздывал и пропускал настоящую миссию. Теперь боевая миссия = её Lua `C.Enter`
-  пишет `swh2_net_combat.txt` (удаляется в `HookSceneCreate`); `combatScene` (-1/0/1, «не боевая» через 180 кадров).
-  Сейв «battle», `HELD()`, `ready` гостя, «гость вне боя» (`NetIdle`), запросы сейва хоста — только в боевой
-  (`battleTick`, `NetBattleTick` для nettcp).
-- **Самопочинка зависания**: повтор гостя стоит 60 с при записях впереди (`StuckWatch`) → `Rejoin`: строка
-  `wantsave` хосту (тот сохраняется), гость берёт только сейв новее прочитанного (`needFrom`), меню → бой хоста.
-  Жёсткая коррекция (`Resync`) идёт тем же путём.
-- **Боец не выбран в начале хода**: `SelectWatch` — ход своей фракции, у своего бойца есть ОД, ничего не выбрано,
-  мир тих 40 кадров → `0x45a770(pts)` (выбор первого доступного, как игра в начале хода).
-- **Фантомный указатель**: метка движения шлётся/показывается только для бойца, чей ход, с ОД, при тихом мире (`MayMove`).
-- **Меню паузы гостя**: хук `0x1bd130` (страница «Система») прячет «Загрузить контрольную точку» `[menu+0xe8]` и
-  «Прекратить задание» `[menu+0xe0]` (флаги +0x2c0 |= 6, `0x7535b0`).
-- **Рамки портретов**: гость — `party_slot_hover` (голубая рамка; синий × оранжевый `party_slot_selected` давал
-  зелёный). Ник — стиль `CoopOwnerLabelN` (`label_generic_small_drop`: у шрифта полоски здоровья только цифры —
-  у хоста «nerdError» не было видно вообще, у гостя только «228»), над слотом (`Margins="auto -50 auto auto"`,
-  порядок left top right bottom). **На скриншотах не проверено.**
-- **Мигание HUD**: счётчики статуса/«чей ход» меняются, только если два чтения подряд (0,5 с) хотят одно и то же;
-  `shown` сбрасывается с новым боем (раньше в следующем бою счётчик мог не появиться).
-- Не сделано: синхронный пропуск катсцен; рассинхрон на платформе-лифте wc_23 не разобран (нужны логи).
-
-## Десятая игра людьми (2026-11-29) → Coop 2.8.0
-Лог хоста: `swh2_net_record_user_laptop10_20261129.log`, гостя — архив `swheist2 coop laptop logs 10.rar`.
-- **Главная причина почти всего**: в паке игры хоста (и гостя) был Lua Coop 2.6.x, а dll — 2.7.0 (папка Mods\Coop
-  обновлена деплоем, «Apply to game» не нажат). Старый Lua не пишет `swh2_net_combat.txt` → хост весь бой считал
-  миссию «не боевой» (`# not a combat mission` в строке 96): нет `battleTick` → сейвы для гостя помечены «map», `HELD`,
-  `SelectWatch`, `StuckWatch` выключены; рамка гостя (старый ui.me) зелёная, надписи старые. Теперь:
-  `C.dllSrc` в coop.lua = id dll при установке (`CoopInstall.CoopLua(dllSrc)`), Lua пишет его второй строкой файла
-  боя; dll сверяет с `SWH2COOP_SRC` → `# ERROR` + попап `version`. Нет файла, но есть строка `# mission script` после
-  создания сцены (`NetLogHasFrom(sceneLogAt)`) → всё равно боевая + та же ошибка. Лоадер (`NetSession.Start`) перед
-  сетевой игрой сверяет `C.dllSrc` в Game.pak с Mods\Coop\swh2coop.dll (`LuaStale`) и сам делает Apply (`Pipeline.Install`
-  с profile.json), если не совпало.
-- **Гостя выкидывало в меню снова и снова**: рассинхрон после выстрела хоста (у гостя погиб лишний враг 55) → жёсткая
-  коррекция → перезаход. Сейв хоста был «map» → `rejoinPending` не ставился → `ResetForJoin` не вызывался → таблицы
-  порядковых номеров актёров хоста (`ords`) у гостя не было, он пронумеровал актёров сам (56 = 5 вместо 8) → каждая
-  коррекция «actor 56 (ordinal 8) not here» → новый перезаход. Теперь: перезаход берёт первый сейв после `needFrom`
-  даже без пометки «battle»; нет `ords` за 2 с → `rejoin` хосту ещё раз, таблица берётся, когда придёт
-  (`ScanActors`); второй рассинхрон в течение 3 минут после перезахода → гость сдаётся (`gaveUp`: не шлёт команды,
-  `gend`, `ready`; не выбирает своих; строка `gaveup` хосту; попап `desync_stop` — выйти в меню и Continue).
-- **Софтлок хоста**: гость в меню, но на связи — хост ждал его бойца. Теперь бойцы гостя становятся хоста: сразу по
-  `wantsave` (попап `guest_desync`), по `gaveup`, если 30 с нет `ready` из боя (`guest_quiet`, `lastReadyAt`), и если
-  новый бой ждёт подключённого гостя дольше 2 минут. Статус HUD: `host_loading` («{2} загружает бой, его бойцы у
-  тебя»), у гостя `guest_catchup` (догоняет: > 6 записей впереди) и `guest_desync`.
-- **Синхронный пропуск катсцен**: кнопка-удержание HUD (`0x1cfdb0(ui, dt)`, режим `[ui+0x28]` = 1) ставит байт
-  «пропуск запрошен» `+0x18` состояния симулятора последовательностей (`[0xd4090([ui+8]) + 0x10]`; `+0x19` =
-  непропускаемая, вектор `Sequence*` в `+0/+8`), если первая не-Done (`+0xc` бит 18) последовательность
-  CutsceneSkippable (бит 1). Хук: свой пропуск → хост пишет `skipcut` в лог, гость шлёт `gskipcut` (хост берёт сразу,
-  как `gaim`); другая игра ставит тот же байт, пока у неё идёт пропускаемая катсцена, в течение 10 с. Кто угодно из двоих
-  пропустил — пропускается у обоих. Строки `skipcut` из прошлого (догонялка гостя) не берутся. **В игре не проверено.**
-- **Заставка при автозагрузке**: ввод заблокирован 40 с с запуска (чтобы игрок не нажал ничего до Continue) → лого
-  нельзя пропустить. Теперь при автозагрузке dll сама патчит `0x279894` (как QuickStart), блок ввода снимается, как
-  только идёт мир боя. Хост из окна Network game тоже грузит свой общий слот сам (строка сессии `continue`,
-  `ContinueSlot()`; хук меню ставится и хосту).
-- **Мигание подсветки клеток/дверей в начале хода**: панорама Lua к своему бойцу (камера-последовательность прячет HUD
-  и подсветку) шла после собственного начала хода игры — убрана; выбор бойца делает игра или `SelectWatch`.
-  (Плюс у игрока был старый Lua без антимигания счётчиков 2.7.0.)
-- **Диагностика** (просьба пользователя: ловить любые странности и задержки): `# timing:` — подвисание кадра > 250 мс,
-  команда гостя вернулась от хоста > 700 мс / не вернулась за 3 с, диалог держал повтор > 120 кадров при записях хоста
-  в очереди, перезаход (мс от ухода до боя), догонялка после входа, > 1,5 с «свой боец готов, но ничего не выбрано»;
-  `# stats 60 s:` — fps, самый длинный кадр, число подвисаний, отставание мира гостя (среднее/макс шагов), круг команды
-  (среднее/макс мс), очередь повтора, ожидающие команды, состояние сети.
-- **Инфо о сетевой игре в главном меню** (слева внизу, как список модов справа): надписи `coop_menu_1..4` в
-  `main_menu_start` (`CoopMod.AddMenuInfo`, в одиночной игре — пробел), dll пишет их из шаблонов `coop_menu_tpl_*`
-  ({1} хост, {2} гость, {3} слот): заголовок, роль и ник, связь, общий слот (`MenuInfo` из `NetIdle` и хука меню;
-  надпись берёт текст при построении меню). Хук меню теперь ставится и хосту. **На скриншоте не проверено.**
-- **Стенд**: в обычном `--guest-plays` хост не раздавал сейв (строки `save` не было) — перезаход гостя висел в меню
-  вечно. Теперь `save` всегда; а гость без известного сейва хоста (`hostSaveSeen`, `loaderSave`) не уходит в меню,
-  а сразу сдаётся (`gaveUp`, хост играет его бойцами).
-- Не сделано: точка ожидания «только по кнопке Подождать» — не ясно, как движок засчитывает зону сбора (`OnZoneGathered`)
-  у бойца с 0 ОД без «Подождать» в одиночной игре; менять, не проверив, рискованно (зависание 8-й игры: ход без конца).
-
-## Одиннадцатая игра людьми (2026-11-29) → Coop 2.9.0 (**в игре не проверено**)
-Лог хоста: `swh2_net_record_user_laptop11_20261129.log`, гостя — архив `swheist2 coop laptop logs 11.rar`. Лог гостя
-не обрезан: он покрывает всю сессию (с 08:34 по часам ноутбука), гость просто пишет меньше строк, чем хост.
-- **Окно «Эвакуироваться сейчас?» у гостя.** Конец хода экипажа: апдейт PlayerTurnSimulator `0x456580` при
-  `[pts+0x34]` = 0 и «ход окончен» `0x484c60` зовёт `0x45bee0(pts)`: экипаж в точке эвакуации (`0x3a2ba0(0x4166e0(pts))`
-  и счётчики `0x3a2c90`: a > 0, b >= a) → окно `ui_tactics_evacnow` (Да = эвакуация = победа, Нет = конец хода), иначе
-  `FactionDone`. Хук `0x45bee0`: у гостя окна нет — попап `coop_net_evac_host` («хост решает»), дальше `won` хоста или его
-  конец хода. У хоста конец хода сетевым кодом (`gend` гостя, `TurnWatch`) в точке эвакуации шёл мимо окна — теперь
-  вместо него зовётся сам `0x45bee0` (`EvacInstead`), пока у кого-то есть ОД — ничего (окно спросит игра).
-- **«Гость не отвечает» на экране наград**: на экране победы обе игры стоят (нет `ready`), хост через 30 с объявлял
-  гостя пропавшим. Теперь после `won` в логе этой сцены проверка молчит.
-- **Гость застрял в «старой» миссии / вылетел сразу после входа.** (1) Хост перезапустил миссию, пока гость грузил его
-  сейв: строки `scene` после сейва гость брал за свою сцену и стоял в старом бою. (2) Вход с карты даёт у хоста две
-  строки `scene` подряд: гость, входя из сейва начала миссии, брал первую, вторую считал «хост ушёл дальше» и выходил.
-  Теперь при входе из сейва своими считаются только строки сцены сразу у байта сейва (последняя из них), строки после
-  записей — следующие сцены хоста. И ветка «вход внутри боя» — только для самого входа (раньше карта/бар после такого
-  входа тоже считались входом: «joined inside the host's mission» на карте).
-- **Выкинуло во время диалога, потом «рассинхрон» и гость один.** Таблица `ords` при перезаходе слалась, только если мир
-  хоста тикал последние 2 с — в диалоге он стоит; плюс игрок нажал «Продолжить» сам раньше, чем dll положила новый сейв в
-  слот, и загрузился старый сейв без перебазирования лога → коррекции «убили» врагов, гость сдался. Теперь `ords` в бою
-  всегда; во время перезахода dll ввод в меню гасится до её «Продолжить» (до 90 с); сдаётся гость после 4-го рассинхрона
-  за 5 минут (было: 2-й за 3 минуты).
-- **Подлодка/бар гостя «замирает», в бой хоста не забирает.** Своя сцена гостя (карта, бар, подлодка, магазин —
-  `soloScene`): мир держался на шаге хоста до 20 с (`HOLD_MAX`), команды гостя уходили хосту, повтор играл в неё лог хоста,
-  «прочитано» уходило за байт сейва нового боя хоста (`from > seen` не проходило). Теперь в своей сцене все хуки
-  пропускают вызовы как есть, лог хоста не читается. Свою боевую миссию гость начать не может: dll видит файл боя в своей
-  сцене → попап `coop_net_guest_solo` и через 6 с в меню. На карте гостя у дня — «День N · задания выбирает <хост>», у
-  кнопки — «(только <хост>)» (тексты игры `ui_worldmap_gameday` / `ui_worldmap_start_encounter`, шаблоны `coop_gtpl_*`,
-  только у гостя).
-- **Хост вышел из игры между заданиями — гостю ничего.** `WatchOther` работает только в тактике; теперь `NetIdle` вне боя:
-  связи нет 15 с → гость в главное меню (там видно «связь потеряна»), следующий бой хоста — сам.
-- **Миссии с одним бойцом**: хост получает попап `coop_net_solo_pick`, **F7** до первого действия экипажа отдаёт бойца
-  гостю (ещё раз — обратно). `ownerSwap` переворачивает раздачу (`SLOT_OWNER`), строка `swap N` в логе хоста (и снова при
-  `rejoin`), у гостя — попап `coop_net_solo_you`; Lua читает `swh2_net_swap.txt` (хост: «<миссия> N», гость: «* N»).
-  Окно игры «да/нет» (`YesNoPopup`) не годится: биндинг ставит окно в очередь (`0x473c00`) и сразу возвращает 0.
-- **Камера при атаках другого игрока**: пока идёт команда бойца другого игрока (`otherActing`), цель камеры `0x575bc0`
-  ставится только на своих бойцов (выстрел/удар наводили камеру на цель и пулю).
-- **У гостя на ходу врагов пропадал HUD, камера отставала**: панорама Lua (`CameraPanToEntity`) — последовательность
-  камеры, она прячет HUD; у хоста камеру ставит ИИ целью камеры. Теперь гость делает то же, что исполнитель приказов
-  `0x43c218`: `0x575bc0(0x134440([pts+8]), 2, id, &0, 0, 0, -1.0f)` (`CameraToActor`; Lua-панорама — запасной путь).
-- **Поворот (facing) в показе прицела**: направление — `(x, y)` в `+0x18` компонента тела (хранилище `0xd2580`, как читает
-  `GetEntityDirection`); строки прицела несут `d=1/-1`, другая игра разворачивает бойца перед углами.
-- **Линия прицела пропадала до конца игры** после одного сбоя (`0x124add`, адрес 0x80) — теперь выключается только для
-  этого прицеливания, совсем — после 12 сбоев.
-- **Синхронный пропуск катсцен не срабатывал**: чужой пропуск ставился только внутри апдейта кнопки пропуска
-  (`0x1cfdb0`) и в окне 10 с от строки хоста. Теперь у гостя `skipcut` привязан к месту в логе (пропуск, когда повтор
-  дошёл до этой строки — диалоги держат повтор, значит катсцена та же; 15 с на её появление), а применяется каждый кадр
-  игры (`SkipWatch` из `HookGameUpdate`, HUD — из `HookSkipMode`).
-- **Мигание подсветки клеток в начале хода и при конце хода бойца хоста**: совпадает по времени со сменой счётчика «чей
-  ход» (через 2 чтения по 0,5 с после смены фракции; «оба» → «ходит X», когда у одного кончались ОД). Теперь счётчик
-  меняется сразу при смене фракции и стоит весь ход экипажа. **Не проверено**, что причина именно в нём (вторая версия —
-  строки ОД `ap`).
-- **Двери**: после сетевой команды двери/рычага, когда мир затих, выбранному своему бойцу в режиме хода
-  (`[pts+0x30]` < 0) делается тот же сброс, что при выборе бойца, `0x458e20(pts, -1, 0)` (`PathRefresh`) — зона хода
-  должна пересчитаться с открытой дверью. Догадка, в логе — первая такая строка.
-- **Задержка «кликнул — пошёл»**: когда следующая запись — своя команда гостя, вернувшаяся от хоста, мир гостя идёт к её
-  шагу на скорости догонялки (×3, те же шаги).
-- Не сделано: жнец после убийства (повтор действия без кнопки «отмена», виден ход на 1 ОД) — PTS сам выбирает повтор
-  (`0x456580`: `RecastIndex` → `0x45ad80`), но после сетевой команды этого не происходит; ломающаяся анимация ходьбы у
-  гостя; вылет хоста «под конец второй миссии» в логах не найден (лог хоста один на всю сессию, перезапуска не было);
-  дампы `CrashDumps` 02:49 и 07:34 — выход из игры, падение в выгруженном `crashhandler64.dll` Steam.
-
-## Игра с другом по сети (2026-11-29) → Coop 2.10.0 (**в игре не проверено**)
-Лог хоста: `swh2_net_record_user_friend1_20261129.log`; лога гостя нет (друг не смог его прислать) — отсюда половина
-изменений.
-- **Хост и гость одновременно управляли бойцом гостя.** Гость отвалился (строка `the connection to the guest is gone`),
-  хост играл его бойцами; гость вернулся (`guest is back`), а у хоста так и остался выбран боец гостя. Теперь
-  `SelectWatch` хоста при выбранном бойце гостя (не `Mine`) выбирает своего (`0x45a770`), а команды игрока хоста для
-  бойцов вернувшегося гостя (`fl=0`) отбрасываются в `HookRequestAction` (автоматические `fl=1` — нет).
-- **После проигрыша гость не вернулся.** Хост: `mission over: crew lost` → «Начать заново» → две строки `scene`, новый
-  бой ждёт гостя. Гость прислал `rejoin` дважды (после каждого рестарта), `gap` из боя слал, но ни одного `ready`.
-  Разбор (без лога гостя, по коду): рестарт не пишет сейва, а гость в меню после выхода из боя (`leftMid`) берёт ЛЮБОЙ
-  сейв хоста — последний автосейв проигранного боя; он доигрывал его до строк `scene` рестарта, а там `HostMovedOn` →
-  «хост ушёл без победы» → снова в меню. Теперь: (1) хост в `HookSceneCreate` после боя без `won` просит сейв, как только
-  новый бой пойдёт (`saveAfterCheckpoint`, как после загрузки чекпоинта); (2) гость в ветке «хост ушёл без победы» ставит
-  `needFrom` = байт после строки той сцены (`sceneByte[]`) и `rejoinAskedAt` (ввод в меню ждёт «Продолжить» dll);
-  (3) гость, у которого бой проигран (`# mission over: crew lost` в его логе этой сцены), тоже не берёт сейвы старше.
-  Попутно: `NetLogHasFrom("\nwon\n")` никогда не находил `won` — Lua пишет в текстовом режиме (CRLF); теперь `"\nwon\r\n"`
-  (проверка «гость молчит на экране наград» не работала).
-- **Лог гостя у хоста.** Игра гостя читает свой лог (`swh2_net_replayed.log`) несколько раз в секунду и шлёт строки
-  `# …` (и Lua) и `scene …` хосту: `glog <время гостя> <строка>`; без связи копится (смещение в файле), уходит после
-  переподключения. Сетевой поток хоста (`nettcp.c Queue`) пишет их в `swh2_net_guest.log` (прошлый —
-  `swh2_net_guest.prev.log`), в лог хоста они не попадают. В начале — строки загрузчика гостя (`swh2_coop_join.log`,
-  если ему < 30 мин: `# loader: …`). Состояние гостя `gstate <battle|catchup|desync|menu|rejoin|map|base|loading>` —
-  при смене и после каждого переподключения; хост пишет `# the guest's game: …` и показывает на HUD `host_menu`
-  («гость в главном меню, его бойцы у тебя») и `host_lost` (связь с гостем потеряна, ждём). Гость логирует неудачные
-  подключения (`# net: can't reach the host … socket error N`).
-- **`getstatus`** (nettcp.c, как `getinfo`): `status place=<menu|map|battle|base|loading> guest=<none|on|in>
-  mission=<скрипт> name=<ник>`, заполняет `StateWatch` дважды в секунду. Загрузчик гостя спрашивает сначала `getinfo`
-  (старая dll приняла бы незнакомую первую строку за гостя и выкинула настоящего), `getstatus` — только при той же dll.
-- **Загрузчик:** строка состояния хоста под адресом (опрос каждые 3 с: недоступен / меню / карта / бой — можно
-  заходить / уже есть другой игрок); заход гостя — окно `JoinForm` с шагами и автоповтором каждые 5 с, пока хост
-  недоступен (`HostUnreachableException`), после запуска ждёт `guest=on|in` у хоста до 3 минут; кнопка **Collect logs**
-  (`LogCollector`: `swh2_*.log|txt` папки данных и `instance*`, кроме `*_user_*`, + profile/state загрузчика + summary)
-  → zip на рабочий стол, Проводник с выделенным файлом.
-- **Над портретами «Гость» вместо ника.** Текст метки `coop_owner_label_N` (`#coop_owner_N`) читается при сборке портрета — в начале боя, часто до `hello` гостя. Теперь `PaintSlot` ставит ник через `Label::SetText 0x747ff0` (как метка слота в меню), `ApplyNames` в бою перерисовывает слоты; список слотов сбрасывается с каждой сценой (раньше указатели старого боя оставались).
-- **Гость не стоит в меню** (просьба пользователя: «постоянно пытаться подключиться; если хост закрыл игру — закрывать»).
-  Подключение и так повторяется каждые 0,5 с. Хост, чья игра перезапущена, на `resume` за концом своего лога теперь
-  отвечает `newlog` (раньше молча закрывал — гость стучался вечно); гость (`GuestHostWatch`) пишет сессию
-  `join <адрес>` + `guestslot <слот>` (слот без «Продолжить» при старте) + `name` и перезапускает свою игру — новый
-  гость, сейв берёт в меню (как при входе из Steam). Steam-гость: окно «зайдите снова из друзей Steam» и выход (лобби
-  хоста новое). От хоста ничего 3 минуты (5, если не было ни разу) — ни байт, ни ответа на `getsave`, ни соединения
-  дольше 5 с (`NetTcpHostHeard`; мост Steam принимает локально и без хоста) — окно «игра хоста закрыта» на 12 с и выход.
-Проверено: сборка. Не проверено: в игре, стенд (нужен прогон `nettest_stand.sh` — проверка, что `glog`/`gstate` не
-ломают поток команд и перезаход после проигрыша).
-
-## Coop 2.10.1 (2026-11-29): диалоги по репликам, камера гостя (**в игре не проверено**)
-Первая сессия, где лог гостя пришёл хосту сам (`swh2_net_guest.log`, гость MotherFucker228, 09:55).
-- **«Синхронный пропуск катсцен не работает».** В сессии с диалогом (`cutscene on (conversation)`, 33 с у гостя) ни
-  одна игра не записала `skipcut` / `gskipcut`: игроки не держали кнопку пропуска, а щёлкали реплики — каждая игра шла
-  в темпе своего игрока. Разбор exe: кнопка HUD `0x1cf520` (режим 1 — удержание → байт `+0x18` состояния
-  последовательностей; режим 2 — `RequestSkip 0x57bf60(seq)`: `seq+0x44` = 1, если флаги & 0xa). Диалог:
-  `SequenceConversation` (vtable `0xb802b0`, GetName = vtable[1]; первая не-Done последовательность, `0x12ca50`),
-  апдейт ConversationSimulator `0x12bab0`: байт `+0x18` или `seq+0x44` → `seq+0x90` = 1 («дальше») и закрыть окно;
-  машина реплик `0x12d000`: `+0x68` состояние (2 = реплика показана, ждёт; 3 → 4 → `+0x88`++ → 1), `+0x88` номер
-  реплики, `+0x80` диалог (узлы — вектор `[+0xa0, +0xa8)`). Теперь `ConvWatch` (каждый кадр, `HookGameUpdate`):
-  реплика, которую эта игра прошла, уходит другой — `conv <n> <реплик> <номер>` в логе хоста / `gconv` от гостя
-  (n = n-й диалог сцены, 9999 = закончился); другая ставит `+0x90` на ждущей реплике, пока не догонит. Щёлкает кто
-  угодно — листается у обоих. Удержание кнопки (весь пропуск) — как раньше (`skipcut`).
-- **Рывки камеры у гостя при движении своего бойца.** Код хода игрока наводит камеру на бойца в момент клика
-  (`0x575bc0` из `0x45b690` / `0x456580`), а идёт боец, только когда команда вернётся от хоста: камера прыгала на
-  стоящего бойца, потом ещё раз. Теперь у гостя наводка из кода хода (`OriginOf` = player) на своего бойца, пока
-  команда в пути (`pending`), откладывается и выполняется в кадре, где вернувшаяся команда (`by=guest`) запущена
-  (`CamDeferRun`; через 3 с в любом случае). Не уверен, что второй рывок от этого же — смотреть лог гостя.
-
-## Coop 2.11.0 (2026-11-29): связь через интернет без ручной настройки (**окно в игре/GUI не проверено**)
-- `Connectivity.cs`: UPnP IGD без библиотек — SSDP M-SEARCH с каждого IPv4-интерфейса со шлюзом (и напрямую на шлюз),
-  описание устройства → сервис WANIPConnection/WANPPPConnection, SOAP `GetExternalIPAddress` / `AddPortMapping`
-  (аренда 12 ч; 725 → постоянная; 718 → чужой ли проброс по `GetSpecificPortMappingEntry`, свой — удалить и добавить) /
-  `DeletePortMapping` (714 = нечего закрывать). Внешний адрес роутера частный/100.64/10 → CGNAT или второй роутер:
-  пробрасывать бесполезно, окно советует Steam/VPN. Сторонние сервисы (узнать IP) не используются.
-- Брандмауэр: `HNetCfg.FwPolicy2` (чтение без админа) — входящие правила для exe игры (TCP/любой, текущий профиль);
-  «Allow in firewall…» — `netsh` через UAC: удалить входящие правила exe (блок от «Отмена» в вопросе Windows) и добавить
-  разрешающее для всех профилей. Сторонние файрволы/антивирусы не видны.
-- `NetPlayForm` (хост): галочка UPnP (профиль `upnp=1`), состояние порта + «Copy address», состояние брандмауэра;
-  порт открывается при показе окна, смене порта и перед стартом. CLI: `swh2 nettest port [PORT] [--close | --force]`.
-- Проверено на ПК пользователя (TP-Link Archer C64): открытие/повтор/закрытие работают; WAN роутера 10.162.74.218 —
-  CGNAT, т.е. у пользователя прямое TCP-подключение к хосту невозможно — только Steam или VPN. UAC-ветка брандмауэра не
-  проверена (брандмауэр у пользователя выключен).
-
-## Coop 2.12.0 (2026-11-29): темп мира гостя, камера, диагностика рывков и анимаций (**в игре не проверено**)
-Жалобы после игры с другом (лог гостя `swh2_net_guest.log` 11:57–12:09, отставание гостя в среднем 6–9 шагов):
-рывок камеры в начале своего движения и ещё один сразу после; граната — камера дёргается туда, куда она полетела, и
-встаёт; при своей атаке камера рывком на врага; враг в конце движения рывком на конечную клетку; анимация своего бойца
-у гостя иногда ломается (после атаки).
-- **Темп** (`HookWorldUpdate`): кадр длиной 0.85–1.15 шага = ровно один шаг (дрожь времени кадра на 60 Гц давала то 0,
-  то 2 шага). Пока идёт действие (`Busy`), мир гостя идёт ×1 (×1.25, только если отстал больше чем на подушку + 40);
-  отставание выбирается, пока мир стоит без действий (×1.5 / ×0.5 вокруг подушки `lagWant`). Раньше ×0.8 у шага хоста,
-  ×1.15 / ×1.5 при отставании — в любой момент, т.е. ходьба с кадрами по 0 и 2 шага. Подушка: 6 шагов, +2 (до 18)
-  каждый раз, когда мир встал на шаге хоста, −1 через минуту без этого (`# pace:`). Ускорение ×3 до своей вернувшейся
-  команды — только когда ничего не движется.
-- **Время мира** (`WorldDt.time`) — свой счётчик `worldClock`, не идёт назад: `Pump` при «world steps: … counted from
-  here» отматывает счёт шагов локстепа (бывало на 178 шагов = 3 с), и время мира отматывалось с ним (догадка про
-  сломанные анимации).
-- **Камера своей команды**: отложенная цель камеры (`camDefer`, клик гостя) ставится теперь ДО запуска вернувшейся
-  команды (как в игре: клик, потом действие); раньше — после, в `HookSimUpdate`, и перебивала цели самого действия
-  (граната, враг под выстрелом).
-- **Диагностика** (обе игры, `#`-строки идут хосту в `swh2_net_guest.log`):
-  - `# cam f= w= <target|pan|target(host AI)|target(deferred)> k= id= own= from=<RVA вызова> … -> pass|defer|other|acting|deferred-run`
-    — каждая цель/панорама камеры и что с ней сделал хук (повтор того же за секунду считается);
-  - `# motion f=a-b: an action, N frames: x of 0 steps, y of 2+, held, off x1; camera jerks …; lag …, cushion` — на
-    каждое действие; `# jerk f= …: camera <доля ширины вида> …; frames: <шаги>:<dx>,<dy> …` — скачок скорости камеры
-    (вид мира `world+0x1c34`, тот, что отсекает `0x57c4d0`), с последними 12 кадрами;
-  - `swh2_net_motion.log` — покадрово (шаги, удержание, темп, отставание, действие, камера), только у той игры (в
-    «Collect logs» попадает);
-  - `# anim f= w= id= own= L<слой> <было> -> <стало>` — смена состояния анимации бойцов экипажа: хук `0x564bc0(sim,
-    component)` (апдейт компонента в AnimationSimulator 0x564530): `[component]` → `{int id сущности}`, слои — вектор
-    `[component+0x98, +0xa0)` по 0x18, `[слой]` = машина, `[машина+8]` = текущее состояние; у состояния строки `+0x48`,
-    `+0x88`, `+0xa8` (MSVC std::string; имя есть не у всех: `Idle`, `Talk`, `MeleeIdle|HitIdle`, `BehindCover`),
-    `@<смещение>` от `[машина]` — чтобы различать безымянные. Сравнивать строки хоста и гостя по одному бойцу.
-- Стенд (`--ai --guest-plays`): DIFF «the turn the host ended never began here» и ожидание spawn есть и со старой dll
-  (5 DIFF против 9 и 1 в двух прогонах новой) — особенность режима ИИ-экипажа, гость там отстаёт на 1000+ шагов
-  (оба варианта), поэтому плавность на стенде не оценить; нужна игра людьми.
-
-## Двенадцатая игра людьми (2026-11-30, ноутбук-гость) → Coop 2.13.0 (**в игре не проверено**)
-Лог хоста `swh2_net_record_user_laptop12_20261130.log`, лог гостя (пришёл хосту сам) `swh2_net_guest_laptop12_20261130.log`,
-покадровый лог хоста `swh2_net_motion_host_laptop12.log` (всё в папке данных хоста).
-- **Рывки камеры у гостя в начале и в конце движения.** Апдейт камеры (camerasimulator.cpp, `0x5731b0(камера =
-  [world+0x330], WorldDt*)`: цели в `камера+0xa4`, скриптовые панорамы) зовётся внутри апдейта мира `0x480a10` с
-  невыскалированным dt шага — камера двигалась столько раз за кадр, сколько шагов сделал мир. У гостя мир делает 0/2/3
-  шага, чтобы держаться за хостом: ×3 перед своей вернувшейся командой (начало движения), ×1.5 после действия (конец),
-  `# jerk … pace 3.00 … 3:-6,5 3:-18,15` и `pace 1.50 … 2:3,0 1:8,0 2:4,0 1:7,0`. Теперь (обе игры, бой сетевой игры)
-  хук `0x5731b0` внутри шагов netplay ничего не делает (запоминает камеру), а после шагов кадра камера обновляется
-  один раз со временем кадра. Бойцы по-прежнему ходят шагами, сглаживание камеры это скрывает. Не проверено: тайминг
-  скриптовых панорам теперь по времени кадра, а не по шагам (у хоста при 60 Гц — то же самое).
-- **Гость завис, потом «рассинхрон»** (07:51, wc_23): после конца хода экипажа хост вызвал подкрепления
-  (`OnCounterChanged` таймера `survive` → `TriggerReinforcements`, актёры 508/509, Lua-ходы), у гостя их не было:
-  повтор ждал Lua-команд (`script 6/12`) 900 кадров, потом «2 actors gone» → перезаход (прошёл). В этот раз конец хода
-  `o=other` у гостя сделал `FinishFaction` (в прошлый раз, где подкрепления пришли, игра гостя закончила оба хода сама).
-  Причина не найдена — гость шлёт хосту только `#`-строки. Теперь гость шлёт и `cmd`/`end`/`turn`/`spawn`/`actor`, а
-  ожидание Lua-команд у живого гостя — 5 с вместо 15 (быстрее перезаход).
-- **Линия прицела другого игрока пропадала.** Система трасс (`TraceSystem`) искалась один раз за игру — после
-  перезахода/следующей миссии трасса строилась со старым миром: сбои `0x124add`/`0x28f8cd` (первый сразу после
-  перезахода), после 12 — линии выключены до конца. Теперь она, `aimUi`, прицелы и счётчик сбоев сбрасываются на каждой сцене.
-- **Синхронный пропуск катсцен.** У гостя за всю сессию ни строчки о пропуске: и `SkipWatch`, и `ConvWatch` молчат без
-  `skipUi`, а он ставится только апдейтом кнопки пропуска HUD; гость, вошедший из сейва прямо в начальный диалог
-  миссии, его ещё не имел. Мир HUD (`[ui+8]`) — тот же контейнер систем, что `[sim+8]` (`0xd4090` и
-  `FactionDoneObject` индексируют одну таблицу), теперь без HUD берётся бой этой сцены (`mainSimScene`). И «шлюз»
-  пропуска хоста: раньше только `scriptPos >= skipPendingAt`, теперь ещё — если идёт катсцена и до строки `skipcut`
-  остались только Lua/игровые записи (их игра даёт сама, катсцена держит повтор). Через 2.5 с без пропуска гость пишет
-  `# the host's cutscene skip waits: …` (позиция, шлюз, флаги, HUD); первая встреча HUD пишет, совпал ли его мир с боем.
-- **Жнец: после убийства можно было ходить.** PTS `0x456580` сам выбирает повтор: боец выбран и стоит
-  (`[a+0x1b4]<0`, `[a+0x1d8]=0`), режим не выбран (`[pts+0x30]<0`), `RecastIndex>=0` → `0x459ec0` (можно) → `0x38ee50`
-  (`0xd50d0([pts+8])`, флаг 1; да = пропустить → `PtsWait`) → `0x45ad80(pts, индекс, 0)` (прицел повтора с «отменой»).
-  При `RecastIndex<0` — курсор хода `0x458680`. По `gap` гостя повтор (`rc=4:1`) появляется уже после ОД 0. Теперь
-  `RecastWatch`: свой выбранный боец стоит 12 кадров с повтором, без ОД, режим не тот → те же проверки и `0x45ad80`;
-  в лог `# recast: …` с режимом и флагами PTS (почему игра не выбрала сама — смотреть там).
-- **Оружие опускается между кликом атаки и выстрелом (гость).** PTS выходит из режима прицела сразу после клика
-  (`0x458e20(pts,-1,0)` после RequestAction), выстрел начинается, когда команда вернётся от хоста. Теперь для своих
-  `shoot`/`shot` с углом поза `aim` и углы (`+0xe0/+0xe4`) держатся, пока команда в пути, и отпускаются сразу после
-  вернувшейся команды (`OwnAimHold`/`OwnAimWatch`/`OwnAimRelease`). Граната не трогается (у неё своё оружие).
-- Не сделано: граната у другого игрока показывается с основным оружием (оружие действия не передаётся); задержка
-  начала движения (подушка `lagWant` до 18 шагов + догонялка) — с камерой отдельно от шагов можно разгонять мир в
-  простое сильнее, но пока не менялось.
+## Twelfth human game (2026-11-30, laptop guest) → Coop 2.13.0
+Host log `swh2_net_record_user_laptop12_20261130.log`, guest log (arrived by itself) `swh2_net_guest_laptop12_20261130.log`,
+host per-frame log `swh2_net_motion_host_laptop12.log` (all in the host data folder).
+- **Guest camera jerks at the start and end of movement.** Camera update (camerasimulator.cpp, `0x5731b0(camera =
+  [world+0x330], WorldDt*)`: targets at `camera+0xa4`, scripted pans) is called inside the world update `0x480a10` with the
+  step's unscaled dt — the camera moved as many times per frame as the world stepped. The guest world does 0/2/3 steps to
+  follow the host: ×3 before its own returned command (move start), ×1.5 after an action (end) — `# jerk … pace 3.00 …
+  3:-6,5 3:-18,15`. Now (both games, net battle) hook `0x5731b0` does nothing inside netplay steps (remembers the camera), and
+  after the frame's steps the camera updates once with frame time. Units still move in steps; camera smoothing hides it.
+  Unverified: scripted pan timing now by frame time, not steps (same for the host at 60 Hz).
+- **Guest hung, then "desync"** (wc_23): after the crew turn end the host triggered reinforcements (`OnCounterChanged` of
+  timer `survive` → `TriggerReinforcements`, actors 508/509, Lua moves), the guest had none: replay waited for Lua commands
+  (`script 6/12`) 900 frames, then "2 actors gone" → rejoin (worked). This time the guest's `o=other` turn end was done by
+  `FinishFaction`. Cause not found — the guest sent only `#` lines. Now the guest also sends `cmd`/`end`/`turn`/`spawn`/`actor`,
+  and the live guest's Lua command wait is 5 s instead of 15.
+- **The other player's sight line disappeared.** `TraceSystem` was looked up once per game — after a rejoin/next mission the
+  trace was built with the old world: faults `0x124add`/`0x28f8cd`, after 12 — lines off for good. Now it, `aimUi`, aims and
+  the fault counter reset on every scene.
+- **Synced cutscene skip.** The guest logged nothing about skips all session: `SkipWatch` and `ConvWatch` are silent without
+  `skipUi`, set only by the HUD skip button update; a guest joining from a save straight into the mission's opening dialogue
+  didn't have it yet. The HUD world (`[ui+8]`) is the same system container as `[sim+8]` (`0xd4090` and `FactionDoneObject`
+  index one table) — now without HUD this scene's battle is used (`mainSimScene`). The host skip "gate": was only
+  `scriptPos >= skipPendingAt`, now also when a cutscene runs and only Lua/game entries remain before `skipcut` (the game gives
+  those itself, the cutscene holds replay). After 2.5 s without skipping the guest logs `# the host's cutscene skip waits: …`.
+- **Reaper: could move after a kill.** PTS `0x456580` picks the recast itself: unit selected and idle (`[a+0x1b4]<0`,
+  `[a+0x1d8]=0`), no mode (`[pts+0x30]<0`), `RecastIndex>=0` → `0x459ec0` (allowed) → `0x38ee50` (`0xd50d0([pts+8])`, flag 1;
+  yes = skip → `PtsWait`) → `0x45ad80(pts, index, 0)` (recast aim with "cancel"). With `RecastIndex<0` — move cursor
+  `0x458680`. Via the guest's `gap` the recast (`rc=4:1`) appears only after AP 0. Now `RecastWatch`: own selected unit idle
+  12 frames with a recast, no AP, wrong mode → same checks and `0x45ad80`; log `# recast: …` with PTS mode and flags.
+- **Weapon lowers between attack click and shot (guest).** PTS leaves aim mode right after the click (`0x458e20(pts,-1,0)`
+  after RequestAction), the shot starts when the command returns. Now for own `shoot`/`shot` with an angle the `aim` pose and
+  angles (`+0xe0/+0xe4`) are held while in flight and released right after the returned command
+  (`OwnAimHold`/`OwnAimWatch`/`OwnAimRelease`). Grenade untouched (own weapon).
+- Not done: the other player's grenade shows with the main weapon (action weapon not sent); move start delay (cushion
+  `lagWant` up to 18 steps + catch-up) — with the camera decoupled from steps the world could speed up more while idle.

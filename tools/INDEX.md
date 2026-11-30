@@ -8,7 +8,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   26 human() · 34 describe_xml() · 58 collect() · 78 main()
 - `make_icon.ps1` (101) — Draws the mod loader icon (brass cog on a dark steel plate) and writes SWH2.ModLoader\app.ico with 16/24/32/48/64/256 px images (PNG-compressed entri…
   13 New-RoundedRect · 24 New-Cog · 40 New-IconBitmap
-- `nettest_cycle.sh` (23) — Unattended netplay test cycle (docs/MULTIPLAYER.md, "Автоматический прогон"): checks that the built Coop dll really
-- `nettest_stand.sh` (21) — Network test on the test stand (docs/MULTIPLAYER.md, "Тестовый стенд"): host and guest are two games of ONE GOG copy
+- `nettest_cycle.sh` (23) — Unattended netplay test cycle (docs/MULTIPLAYER.md, "Automated run"): checks that the built Coop dll really
+- `nettest_stand.sh` (21) — Network test on the test stand (docs/MULTIPLAYER.md, "Test stand"): host and guest are two games of ONE GOG copy
 - `package.ps1` (291) — Builds everything into dist\: SWH2-ModPack-<ver>\ ready folder: its contents go straight into the game folder (SWH2ModLoader\ + Mods\<all mods>\ + RE…
   59 Invoke-Dotnet · 66 Get-SourceHash · 82 Get-Cached · 101 New-Zip · 215 Get-Entry · 234 Get-ProcessesIn · 239 Deploy-To

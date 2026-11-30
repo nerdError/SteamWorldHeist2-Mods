@@ -4,7 +4,7 @@ Mod loader/manager for SteamWorld Heist 2 (C#, .NET Framework 4.8 — ships with
 mods published separately on Nexus: Randomizer, Turbo (exe), Challenges, CheatMenu (Lua + tool window + CLI command),
 MoreSlots (exe), Coop (network play: Lua + exe patch loading a native C dll — building it needs the VS C++ tools),
 RemoteCoop (Parsec co-op on one game; shares Coop's Lua, dll and `Mods/Coop/CoopShared.cs`; can't be on with Coop),
-QuickStart, MapCoop (experimental). Docs are mostly in Russian.
+QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory for Claude are English (cheaper).
 
 ## Finding things cheaply (token budget — follow this)
 - **Code: open the folder's `INDEX.md` first** (generated: every file's summary + every function/class with its line
@@ -19,7 +19,8 @@ QuickStart, MapCoop (experimental). Docs are mostly in Russian.
 - Prefer `Grep` with `-n` + a path/glob over broad searches; `output_mode: files_with_matches` first when unsure.
 - Long build/test output: pipe through `tail`/`grep` (errors, summary lines), don't dump it.
 - New history (play-test results, per-version changelogs) goes to `docs/history/`, not into the reference docs;
-  reference docs keep only how things work now.
+  reference docs keep only how things work now. Write AI-facing docs, comments and memory in terse English.
+  Player-facing texts (READMEs, `docs/GUIDE_*.md`, `docs/NEXUS_LOADER.md`, `docs/nexus/*`) stay English + Russian.
 
 ## Where to look
 | Topic | Doc |

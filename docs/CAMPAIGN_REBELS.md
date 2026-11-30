@@ -1,129 +1,118 @@
-# Кампания «Разорванная цепь» (RebelCampaign)
+# Campaign "The Broken Chain" (RebelCampaign)
 
-Генератор: `tools/mods/make_rebel_campaign.py` → мод `Mods\RebelCampaign\` (loose files). Механика своей кампании
-(парковка квестов, свой бар, вступление) — как у TestCampaign, см. `docs/MODDING.md`, «Своя кампания».
-Весь контент — словари в начале генератора: `MISSIONS`, `ALLIES`, `BAR_NPCS`, `CONV`, `TALK`, `AFTER`, `LOC`.
-Строки — только русский и английский (остальные языки получают английский).
+Generator: `tools/mods/make_rebel_campaign.py` → mod `Mods\RebelCampaign\` (loose files). Own-campaign mechanics
+(parking quests, own bar, intro) — as in TestCampaign, see `docs/MODDING.md`, "Own campaign".
+All content = dicts at the top of the generator: `MISSIONS`, `ALLIES`, `BAR_NPCS`, `CONV`, `TALK`, `AFTER`, `LOC`.
+Strings: Russian and English only (other languages get English).
 
-Установка: `swh2 disable TestCampaign NewMissionTest` → `swh2 enable RebelCampaign` (+ по желанию `CheatMenu`) →
-`swh2 install`. Нужна **новая игра**. Откат: `swh2 restore` или включить обратно TestCampaign.
+Install: `swh2 disable TestCampaign NewMissionTest` → `swh2 enable RebelCampaign` (+ optionally `CheatMenu`) →
+`swh2 install`. Needs a **new game**. Undo: `swh2 restore` or re-enable TestCampaign.
 
-## Сюжет
+## Story
+East Caribbea. Lord Admiral **Piston** (the original's East boss, mission "Piston's Palace") seized power: the East fleet
+is his, dissenters go to the scrapyard. Steambot rebels are outnumbered and outgunned but hold on. Their HQ — bar
+**"The Broken Chain"** (copy of "Royal Azure", same map spot). The captain answers their signal and fights with them.
+Core theme: allies — you fight with them, rescue them, cover them.
 
-Восточные Карибы. Лорд-адмирал **Пистон** (босс востока из оригинала, миссия «Дворец Пистона») захватил власть:
-флот Востока теперь его, несогласных отправляют на свалку. Стимботы-повстанцы уступают в числе и оружии, но держатся.
-Их штаб — бар **«Разорванная цепь»** (копия «Королевской лазури», на её месте на карте). Капитан приходит на их
-сигнал и сражается вместе с ними. Главный мотив кампании — союзники: с ними идут в бой, их спасают, их прикрывают.
+Finale: palace assault with rebel leader **Vapora** — mid-battle she betrays the rebels and joins Piston ("he promised
+me the East"). The captain orders Bolton to get everyone out and holds the enemy alone; he dies, every rebel escapes.
+(Star Wars inspired.)
 
-Финал: штурм дворца вместе с лидером восстания **Вапорой** — посреди боя она предаёт повстанцев и переходит к
-Пистону («он обещал мне Восток»). Капитан приказывает Болтону уводить людей и в одиночку задерживает врага; он
-погибает, повстанцы уходят все до единого. (Вдохновлено «Звёздными войнами».)
+Between missions — HQ scenes (`AFTER`: cutscene on entering the bar while the next mission's quest is active): Vapora
+and Bolton recap and set the next task. Vapora keeps glancing at the palace (betrayal hint).
 
-Между миссиями — сценки в штабе (`AFTER`: катсцена при входе в бар, пока активен квест следующей миссии): Вапора и
-Болтон подводят итог и ставят следующую задачу. Вапора по ходу всё больше смотрит на дворец (намёк на предательство).
-
-### Персонажи
-
-| Кто | Где | Основа |
+### Characters
+| Who | Where | Base |
 |---|---|---|
-| Вапора — лидер восстания, предательница | бар (`reb_vapora`), финал (`reb_vapora_c`) | бар: модель Lady Smog; бой: модель флотского командира + шляпа `fancy02` (у Lady Smog нет боевых анимаций) |
-| Сержант Болтон — ветеран-дезертир, правая рука | бар, миссии 1, 3, 5, 6 | революционер из оригинального бара, берет, пулемёт |
-| Искра — механик | миссии 1, 2 | революционер, снайпер |
-| Ржавый, Рычаг — бойцы | бар, миссии 3, 5 (Рычаг — и 1) | матросы в беретах |
-| Манометр — связист | бар | революционер |
-| Старый Клапан — бармен | бар (конец дня) | бармен Карнелиан |
-| Повстанцы, пленные | миссии 4–6 | `reb_rebel_rifle/shotgun/sniper` |
+| Vapora — rebel leader, traitor | bar (`reb_vapora`), finale (`reb_vapora_c`) | bar: Lady Smog model; combat: navy commander model + hat `fancy02` (Lady Smog has no combat animations) |
+| Sergeant Bolton — veteran deserter, right hand | bar, missions 1, 3, 5, 6 | revolutionary from the original bar, beret, machine gun |
+| Spark — mechanic | missions 1, 2 | revolutionary, sniper |
+| Rusty, Lever — fighters | bar, missions 3, 5 (Lever also 1) | sailors in berets |
+| Gauge — signaller | bar | revolutionary |
+| Old Valve — barkeeper | bar (end of day) | barkeeper Carnelian |
+| Rebels, captives | missions 4–6 | `reb_rebel_rifle/shotgun/sniper` |
 
-## Миссии
+## Missions
+Original layouts and levels, new objectives, own scripts. **Locked doors, gather zones and consoles replicate the
+original mission's script** (without that objectives sit in closed rooms — that broke missions 1–2 in v1).
+Quest chain `reb_q1 → … → reb_q6`; the next mission is hidden and locked until the previous one is done.
 
-Старые раскладки и уровни, новые цели, свои скрипты. **Запертые двери, зоны сбора и консоли повторяют скрипт
-оригинальной миссии** (без этого цели оказываются в закрытых комнатах — так сломались миссии 1–2 в первой версии).
-Цепочка квестов `reb_q1 → … → reb_q6`, следующая миссия скрыта и заперта до прохождения предыдущей.
-
-| # | Миссия | Раскладка | Как устроена |
+| # | Mission | Layout | How it works |
 |---|---|---|---|
-| 1 | Искра (вступление) | `east_caribbea_02` (доки) | Болтон и Рычаг с вами с начала. Искра прячется в дальней арене `arena_22` (свой маркер `reb_spark_spot`; маркер `masterloot` — за запертой дверью `7`, из-за этого миссия была непроходима) (обычный NPC-заглушка `reb_spark_hiding`, неуязвимый): подошли на 5 клеток → сценка, заглушка заменяется боевой Искрой. Дальше как в оригинале: зона сбора на арене → открываются двери `7`/`8`, выходят офицеры → убить лейтенанта → эвакуация. Без тревоги |
-| 2 | Шифровки (сопровождение) | `east_caribbea_06` («Жаровни», без запертых комнат) | Искра — ИИ-союзник (не ваш боец), её гибель = поражение; забрать шифратор (главная добыча) и эвакуироваться. Без тревоги, начальных врагов больше |
-| 3 | Плечом к плечу | `east_caribbea_03` («Бал») | отряд Болтона (3 ИИ) с первого хода. Как в оригинале: зона сбора внизу → открываются двери в зал. Без тревоги и подкреплений, начальных врагов больше. «Уничтожить всех» считает скрипт по живым флотским (стандартная цель считала и наших союзников — они сделаны из вражеских сущностей) |
-| 4 | Сломанные цепи | `east_caribbea_05` («Набег на банк») | пленные заперты в хранилищах; 6 консолей оригинала: 4 открывают первое хранилище, 6 — второе; пленные встают в строй; затем начальник охраны |
-| 5 | Последний рубеж | `east_caribbea_04` (оборона) | союзники держат площадь; открыть дверь → 5 ходов с волнами (`TriggerReinforcements`), отступление в зону сбора у доков, ещё 3 хода, эвакуация |
-| 6 | Предательство (финал) | `east_caribbea_boss_01` | бой с Пистоном вместе с Вапорой и отрядом; при 40 % HP Пистона (или его смерти) Вапора `SetActorFaction(..., "navy")`, Пистон неуязвим, 4 хода продержаться, капитан погибает (`KillObject`), эпилог, `EndCredits()` |
+| 1 | Spark (intro) | `east_caribbea_02` (docks) | Bolton and Lever with you from the start. Spark hides in the far arena `arena_22` (own marker `reb_spark_spot`; the `masterloot` marker is behind locked door `7`, which made the mission unbeatable) as an invulnerable NPC stand-in `reb_spark_hiding`: within 5 tiles → scene, stand-in replaced by combat Spark. Then as original: gather zone in the arena → doors `7`/`8` open, officers come out → kill the lieutenant → evacuate. No alarm |
+| 2 | Ciphers (escort) | `east_caribbea_06` ("Braziers", no locked rooms) | Spark is an AI ally (not your unit), her death = defeat; take the cipher machine (main loot) and evacuate. No alarm, more initial enemies |
+| 3 | Shoulder to shoulder | `east_caribbea_03` ("Ball") | Bolton's squad (3 AI) from turn one. As original: gather zone below → hall doors open. No alarm/reinforcements, more initial enemies. "Kill all" counted by script over living navy (the stock objective counted our allies too — they are built from enemy entities) |
+| 4 | Broken chains | `east_caribbea_05` ("Bank raid") | captives locked in vaults; the original's 6 consoles: 4 open the first vault, 6 the second; captives join; then the security chief |
+| 5 | Last stand | `east_caribbea_04` (defence) | allies hold the square; open the door → 5 turns of waves (`TriggerReinforcements`), retreat to the dock gather zone, 3 more turns, evacuate |
+| 6 | Betrayal (finale) | `east_caribbea_boss_01` | fight Piston with Vapora and the squad; at 40% Piston HP (or his death) Vapora `SetActorFaction(..., "navy")`, Piston invulnerable, survive 4 turns, captain dies (`KillObject`), epilogue, `EndCredits()` |
 
-Новая миссия «с нуля» пока = новый сценарий на готовой раскладке. Своя раскладка из комнат — следующий шаг
-(нужен редактор раскладки, см. MODDING.md, «Дальше»).
+A "from scratch" mission is for now a new scenario on an existing layout. Own room layout is the next step (needs a
+layout editor, see MODDING.md).
 
-## Механики, на которые опирается кампания
+## Mechanics the campaign relies on
+- **AI allies:** faction `townsfolk` is friendly to the player (`factions.xml`) and acts on its own. Combat allies =
+  copies of navy sailors (`ALLIES`, in `entities.enemies.navy.xml` after own templates) with `Faction townsfolk`, their
+  template's model (plain steambot sailor; the revolutionary model has no walk/weapon animations), own weapon and AI.
+  They start like enemies "unalerted" → script wakes them with `SetActorAlert(a, true)`.
+- **Ally damage:** `ShootDamage/EnemyAmount` (and AI `AimRandomness … x`) scale with the player's difficulty settings
+  "enemy damage/accuracy" (`x` = 0–5) → on easy settings allies built from enemy entities barely hurt and missed, and East
+  armor (1–2, +1 from edict) ate the rest. Own guns `reb_w_*` (`ALLY_WEAPONS`, in `weapons.navy.xml`) with fixed damage
+  4–9 regardless of difficulty.
+  **Main cause of zero damage:** damage has fields `Amount` (int), `AmountRandom`, `EnemyAmount` (difficulty formula) and
+  `FriendlyFireAmount` (exe parser `0x1e7c80`). Enemy guns fill only `EnemyAmount`, and a player-friendly faction
+  apparently uses `Amount` = 0. So allies get both fields (and `BaseMeleeDamage` for melee).
+- **Ally AI:** `reb_ai_ally` (`ai.xml`) = copy of `ai_basic_range` + precise aim (`AimRandomness 0`, 12 tries, up to 3
+  ricochets, respects cover/guardian shields, won't shoot invulnerable-shielded targets) + sight 6000 + "too far" penalty
+  + `Approach Linear 1.5` + intent `advance` (`Move` + `FarFromStart`) instead of idling. `MoveDistance 11` (sailors 5).
+  All allies wear revolution berets (except Vapora).
+- **Start and follow (Lua, `LUA_COMMON`):** `RebDeployAllies` in `OnCrewDeployed` (M1–M3) puts allies at the frontmost
+  unit and walks them 1, 2, 3… tiles forward (`MoveActorRelative`). `RebFollow` at the end of the player turn (M1–M4,
+  `rebFollow = true`): an ally farther than 4300 (~20 tiles) from all crew is moved to the nearest unit and steps back
+  (where the unit came from — standable).
+- **Navy barks:** `OnActorAlerted` — a navy unit spotting the squad shouts one of `reb_bark_1..8` (max once per turn).
+- **NPC → combat ally swap:** `DestroyEntity(stand-in)` + `SpawnEntity(combat, stand-in position)` — no fist icon (a
+  faction-less captive gave it), no odd interactions.
+- **Captives:** `SetActorFaction(a, "")` + modifier `reb_captive` (`invulnerable, harmless, immaterial`, like
+  `cutscene_imprisoned_crewmate` from `prisonbreak.lua`); release — back to `townsfolk`. They stand in locked vaults.
+- **Betrayal:** same `SetActorFaction` — an ally turns enemy mid-battle.
+- **Alarm off** (missions 1–4): `AlarmActive False`, empty `<Alarm>`/`<Reinforcements>` (navy template has them on →
+  endless reinforcements); higher `InitialSpawnsPointMultiplier` instead.
+- **East start ("new game +"):** own outset `reb_new_game` = template of the original `east_caribbea_a` (whole crew,
+  levels, items, ship, fog, cordons — as on arriving East). `--fresh-crew` — 4 level-2 units. Captain is the original:
+  the `RoamingEntity` line "after `get_new_arm` — captain with new arm" removed from `game_constants.xml`.
+- **Bar:** level = copy of `east_caribbea_a_bar.le`; NPCs kept from layer `npcs_post_piston` (always visible, replaced
+  by ours), other story layers' NPCs removed, the mission copy has no `ToggleLayers`. Bolton moved from the closed lower
+  room to Vapora (`BAR["moves"]`). The finale icon no longer gives the detector effect (`GeigerCounterLevel` removed
+  from the Piston palace copy).
 
-- **Союзники-ИИ:** фракция `townsfolk` дружественна игроку (`factions.xml`) и ходит сама. Боевые союзники — копии
-  флотских матросов (`ALLIES`, в `entities.enemies.navy.xml` после своих шаблонов) с `Faction townsfolk`, моделью
-  своего шаблона (обычный стимбот-матрос; у модели революционера нет анимаций ходьбы/оружия), своим оружием и ИИ. Стартуют как враги «не встревоженными» → скрипт будит их
-  `SetActorAlert(a, true)`.
-- **Урон союзников:** `ShootDamage/EnemyAmount` (и `AimRandomness … x` у ИИ) масштабируются настройками сложности
-  игрока «урон/точность врагов» (`x` = 0–5) → на лёгких настройках союзники из вражеских сущностей почти не наносили
-  урона и мазали, а броня врагов Востока (1–2, +1 от эдикта) съедала остаток. Свои пушки `reb_w_*` (`ALLY_WEAPONS`,
-  в `weapons.navy.xml`) с фиксированным уроном 4–9, независимо от сложности.
-  **Главная причина нулевого урона:** у урона есть поля `Amount` (целое), `AmountRandom`, `EnemyAmount` (формула от
-  сложности) и `FriendlyFireAmount` (парсер в exe `0x1e7c80`). У вражеских пушек заполнено только `EnemyAmount`, а
-  дружественная игроку фракция, видимо, бьёт по `Amount` = 0. Поэтому союзникам прописаны оба поля (и для
-  рукопашной `BaseMeleeDamage`).
-- **ИИ союзников:** `reb_ai_ally` (в `ai.xml`) = копия `ai_basic_range` + точный прицел (`AimRandomness 0`, 12
-  попыток, рикошеты до 3, учитывает укрытия/щиты стражей, не стреляет в цели под щитом-неуязвимостью) + дальность обзора 6000 + штраф за «слишком
-  далеко» + `Approach Linear 1.5` + намерение `advance` (`Move` + `FarFromStart`) вместо простоя. Ход `MoveDistance 11`
-  (у матросов 5). Все союзники в беретах революции (кроме Вапоры).
-- **Старт и следование (Lua, `LUA_COMMON`):** `RebDeployAllies` в `OnCrewDeployed` (М1–М3) ставит союзников на место
-  самого переднего бойца и проводит на 1, 2, 3… клетки вперёд (`MoveActorRelative`). `RebFollow` в конце хода игрока
-  (М1–М4, `rebFollow = true`): союзник дальше 4300 (~20 клеток) от всего экипажа переносится к ближайшему бойцу и делает шаг назад
-  (туда, откуда боец пришёл, там можно стоять).
-- **Реплики флота:** `OnActorAlerted` — флотский, заметивший отряд, кричит одну из `reb_bark_1..8` (не чаще раза за ход).
-- **Подмена NPC боевым союзником:** `DestroyEntity(заглушка)` + `SpawnEntity(боевой, позиция заглушки)` — нет иконки
-  кулака (её давал пленный без фракции), нет непонятных интеракций.
-- **Пленные:** `SetActorFaction(a, "")` + модификатор `reb_captive` (`invulnerable, harmless, immaterial`, как
-  `cutscene_imprisoned_crewmate` из `prisonbreak.lua`); освобождение — обратно в `townsfolk`. Стоят в запертых
-  хранилищах, поэтому до них не дотянуться.
-- **Предательство:** та же `SetActorFaction` — союзник становится врагом посреди боя.
-- **Тревога выключена** (миссии 1–4): `AlarmActive False`, пустые `<Alarm>`/`<Reinforcements>` (у шаблона флота они
-  включены → бесконечные подкрепления); вместо них `InitialSpawnsPointMultiplier` выше.
-- **Старт на Востоке («новая игра +»):** свой стартовый набор `reb_new_game` = шаблон оригинального `east_caribbea_a`
-  (весь экипаж, прокачка, предметы, корабль, туман, кордоны — как при прибытии на Восток). `--fresh-crew` — 4 бойца
-  2-го уровня. Капитан — оригинальный: строка `RoamingEntity` «после `get_new_arm` — капитан с новой рукой» из
-  `game_constants.xml` убрана.
-- **Бар:** уровень — копия `east_caribbea_a_bar.le`; NPC оставлены из слоя `npcs_post_piston` (слой всегда виден,
-  NPC заменены нашими), NPC остальных сюжетных слоёв удалены, `ToggleLayers` у копии миссии нет. Болтон перенесён из
-  закрытой нижней комнаты к Вапоре (`BAR["moves"]`). Значок финала больше не даёт эффекта детектора
-  (`GeigerCounterLevel` у копии дворца Пистона убран).
+## Steambot crew (`--crew-skins`, off by default)
+Tested in game (2026-11-22): navy sailor models on the crew look odd with most weapons (different attach points/poses).
+So the crew stays original; sailor and revolutionary models are for allies and NPCs. With the flag: models, names,
+taglines (`persona_<name>_tagline` — else "Missing line" under the name), own lines and sailor radio portrait
+(`Radio/seabot`); crew portraits (`textures-ui` atlases) unchanged — would need own images.
 
-## Экипаж-стимботы (`--crew-skins`, по умолчанию выключено)
+## Test history
+- v1 (2026-11-22): bar and intro work. Problems: steambot crew with odd weapons; captain with new arm; Bolton talking
+  from a dark room; detector effect at HQ; missions 1–2 unbeatable (objectives in closed rooms); allies barely move or
+  hurt; mission 3 endless reinforcements and not counted; captives mid-room; Spark with fist icon and idle. → all fixed in v2.
+- v2: revolutionary model can't walk/hold weapons → allies are sailors again. M1 unbeatable (Spark behind a locked door);
+  ally lags from start and barely moves. → fixed in v3.
+- v3: allies move better but barely hurt armored enemies and miss; one ally in M1 too few. → v4: damage/accuracy
+  difficulty-independent, ricochets, Lever in M1.
+- v4: damage still 0 → v5: `Amount` on ally weapons (see "Ally damage").
 
-Проверено в игре (2026-11-22): модели флотских матросов на экипаже выглядят странно с большинством оружия (разные
-точки крепления/позы). Поэтому экипаж оригинальный, а модели матросов и революционеров — для союзников и NPC.
-С флагом: модели, имена, подписи (`persona_<имя>_tagline` — иначе «Missing line» под именем), свои реплики и
-радиопортрет матроса (`Radio/seabot`); портреты экипажа (атласы `textures-ui`) не меняются — нужны свои картинки.
+## Next
+- Once everything works — harder missions for "new game +" (new challenges not in the original).
+- Own ally visuals (paint) — needs model texture work; for now plain sailor models.
 
-## История тестов
-
-- v1 (2026-11-22): бар и вступление работают. Проблемы: экипаж-стимботы со странным оружием; капитан с новой рукой;
-  Болтон говорил из тёмной комнаты; эффект детектора у штаба; миссии 1–2 непроходимы (цели в закрытых комнатах);
-  союзники почти не двигаются и не наносят урона; миссия 3 — бесконечные подкрепления и не засчитывается; пленные
-  стоят посреди комнаты; Искра с иконкой кулака и без дела. → всё это исправлено в v2.
-- v4 (2026-11-22): урон всё равно 0 → v5: `Amount` у оружия союзников (см. «Урон союзников»).
-- v3 (2026-11-22): союзники ходят лучше, но почти не наносят урона бронированным и мажут; одного союзника в М1
-  мало. → v4: урон и точность не зависят от сложности, рикошеты, Рычаг в М1.
-- v2 (2026-11-22): модель революционера не умеет ходить/держать оружие → союзники снова матросы. М1
-  непроходима (Искра за запертой дверью); союзник отстаёт со старта и почти не ходит. → v3: всё это исправлено, не проверено.
-
-## Дальше
-
-- Когда всё работает — сделать миссии сложнее под «новую игру +» (новые челленджи, которых не было в оригинале).
-- Свой визуал союзников (раскраска) — нужно разбираться с текстурами моделей; пока — обычные модели матросов.
-
-## Проверить в игре (v5)
-
-1. Капитан снова оригинальный, экипаж — оригинальный с прокачкой Востока.
-2. Вступление: Болтон стоит рядом с Вапорой; после каждой миссии при входе в бар — сценка.
-3. Союзники: стимботы-матросы в беретах; стартуют перед экипажем, догоняют его (не застревают в стенах?), ходят дальше, попадают и пробивают броню (урон 4–9), оружие выглядит нормально, двигаются вперёд, наносят урон.
-4. М1: Искра в дальней левой верхней арене, до неё можно дойти; появляется в бою после сценки; зона сбора на арене выпускает офицеров; миссия проходится.
-5. М2: Искра — ИИ, шифратор доступен, нет подкреплений.
-6. М3: зона сбора открывает зал, цель «уничтожить всех» засчитывается, подкреплений нет.
-7. М4: консоли открывают хранилища, пленные выходят и сражаются.
-8. М5, М6 — как раньше (ещё не проверялись).
-9. Реплики флотских при обнаружении отряда (облачко над врагом).
+## Check in game (v5)
+1. Captain original again, crew original with East progression.
+2. Intro: Bolton next to Vapora; a scene on entering the bar after each mission.
+3. Allies: steambot sailors in berets; start ahead of the crew, keep up (don't get stuck in walls?), move farther, hit and
+   pierce armor (damage 4–9), weapons look fine, advance.
+4. M1: Spark in the far upper-left arena, reachable; appears in combat after the scene; arena gather zone releases officers; beatable.
+5. M2: Spark is AI, cipher machine reachable, no reinforcements.
+6. M3: gather zone opens the hall, "kill all" counts, no reinforcements.
+7. M4: consoles open vaults, captives come out and fight.
+8. M5, M6 — as before (not yet tested).
+9. Navy barks on spotting the squad (bubble over the enemy).

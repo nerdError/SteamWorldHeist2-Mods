@@ -8,7 +8,7 @@ namespace SWH2.Modding;
 /// Settings mods add to the game's own Options menu (category "Game", after the game's items): sliders and checkboxes
 /// bound to new keys in Definitions/settings.xml. The game saves them with its other settings
 /// (%APPDATA%\Thunderful\SteamWorld Heist II\settings.xml), so a mod's code reads them in the game — see
-/// <see cref="EmitReadFloat"/> — and the loader's value is only the starting value. docs/EXE_NOTES.md, "Меню настроек".
+/// <see cref="EmitReadFloat"/> — and the loader's value is only the starting value. docs/EXE_NOTES.md, "Options menu".
 ///
 /// How the menu is built (Steam RVAs): OptionsMenu::BuildCategory(menu, category) <see cref="BuildRva"/> switches on the
 /// category (0 = Game, 1 = Audio, 2 = Graphics, 3 = Keys, 4 = Language) and adds items with

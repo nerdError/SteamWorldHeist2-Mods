@@ -1,5 +1,5 @@
 """Builds the 'RebelCampaign' loose-file mod: "Broken Chain", a story campaign in the Eastern Caribbea
-(design: docs/CAMPAIGN_REBELS.md; mechanics: docs/MODDING.md, "Своя кампания").
+(design: docs/CAMPAIGN_REBELS.md; mechanics: docs/MODDING.md, "Own campaign").
 
 Lord Admiral Piston has seized the East. The captain joins the outnumbered steambot rebels of the Broken Chain bar and
 fights alongside them; in the finale their leader Vapora betrays them to Piston and the captain falls covering the

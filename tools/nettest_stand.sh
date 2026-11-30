@@ -1,5 +1,5 @@
 #!/bin/bash
-# Network test on the test stand (docs/MULTIPLAYER.md, "Тестовый стенд"): host and guest are two games of ONE GOG copy
+# Network test on the test stand (docs/MULTIPLAYER.md, "Test stand"): host and guest are two games of ONE GOG copy
 # kept for tests, game instances 8 and 9 — the player's own games (Steam / GOG, instance 1-2) may run meanwhile and are
 # never minimized or closed. Installs the test mod set into the copy (Coop with netTest, Turbo fast, CheatMenu, MoreSlots,
 # QuickStart), then runs `nettest net SLOT --stand` with the given options.

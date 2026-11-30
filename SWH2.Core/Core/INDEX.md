@@ -16,7 +16,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   6 record ItemDef · 9 class ItemCatalog · 42 Inherited() · 54 Get() · 55 Exists() · 56 IsKeyItem() · 57 IsResource() · 59 Display()
 - `Localization.cs` (27) — Display strings from Language/<lang>.csv (tab-separated: id, text).
   7 class Localization · 11 Load() · 25 Get()
-- `LuaPatcher.cs` (80) — Shared helpers for Lua mods (proven recipe, docs/MODDING.md "Как устроен Lua-мод").
+- `LuaPatcher.cs` (80) — Shared helpers for Lua mods (proven recipe, docs/MODDING.md "Lua mod recipe").
   7 class LuaPatcher · 16 AddGlobalModule() · 43 AppendToMissionScripts() · 61 AddStrings()
 - `SaveBanks.cs` (216) — Save banks: copies of single save slots kept outside the game, so any number of runs can be swapped into the game's slots.
   10 class SaveBanks · 35 ForGame() · 43 Accounts() · 54 record Slot · 59 record Bank · 68 Slots() · 80 Banks() · 90 ReadBank() · 107 Find() · 110 CleanName() · 119 Store() · 144 Load() · 166 Put() · 182 SlotPath() · 184 Delete() · 190 Rename()

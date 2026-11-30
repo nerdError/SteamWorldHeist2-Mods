@@ -2,7 +2,7 @@
 Mods/Turbo/Turbo.cs, Mods/Challenges/NoCheckpoints.cs). Use this only to prototype new exe patches; the
 loader restores an exe patched by this script on its next Apply.
 
-Experimental patches for SteamWorld Heist 2.exe (see docs/EXE_NOTES.md, "Скорость боя").
+Experimental patches for SteamWorld Heist 2.exe (see docs/EXE_NOTES.md, "Battle speed").
 
     python tools/re/exe_patch.py status
     python tools/re/exe_patch.py apply turbo --enemy 3 --intro 6

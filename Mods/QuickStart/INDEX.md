@@ -2,7 +2,7 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `QuickStart.cs` (31) — Faster start (docs/EXE_NOTES.md, "Быстрый старт"): - Logo movie: LogosSystemState::Update (0x279840) plays the movies of a 1-entry table (Movies/logo…
+- `QuickStart.cs` (31) — Faster start (docs/EXE_NOTES.md, "Quick start"): - Logo movie: LogosSystemState::Update (0x279840) plays the movies of a 1-entry table (Movies/logo_t…
   14 class QuickStartMod · 18 Apply()
 - `QuickStart.csproj` (9)
 - `mod.json` (15)

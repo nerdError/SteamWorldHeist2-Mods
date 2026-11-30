@@ -4,7 +4,7 @@ using SWH2.Modding;
 namespace SWH2.Mods.MapCoop;
 
 /// <summary>
-/// World map netplay (docs/MULTIPLAYER.md, "Карта мира"): a separate mod for now, next to NE Co-op (network).
+/// World map netplay (docs/MULTIPLAYER.md, "World map"): a separate mod for now, next to NE Co-op (network).
 /// The exe gets a dll loader (native/swh2map.dll does the rest). Coop's loader sits on the SDL_Init call; this one on the
 /// one call of SDL_CreateWindow (after SDL_Init, before the game loop), so both can be on. The stub keeps the four
 /// argument registers and the stack exactly as they were: SDL_CreateWindow has stack arguments.

@@ -1,283 +1,246 @@
-# SteamWorld Heist 2 — карта файлов игры
+# SteamWorld Heist 2 — game file map
 
-Обзор «что где лежит и за что отвечает». Предназначен и для людей, и для нейросетей.
-Полный автоматический список всех ~3800 файлов — в [FILE_INDEX.md](FILE_INDEX.md)
-(перегенерировать: `python tools/gen_file_index.py`).
+What lives where and what it controls. Full machine-made list of all ~3800 files — [FILE_INDEX.md](FILE_INDEX.md)
+(regenerate: `python tools/gen_file_index.py`; grep it, don't read it).
+Game version: Steam build of 2025-08-25 (`Game.pak` file date).
 
-Версия игры, по которой составлено: Steam-сборка от 2025-08-25 (дата файлов `Game.pak`).
-
----
-
-## 1. Папка игры
+## 1. Game folder
 
 ```
 SteamWorld Heist 2/
-├─ SteamWorld Heist 2.exe        движок Image & Form / Thunderful (C++, SDL2, OpenAL)
+├─ SteamWorld Heist 2.exe        Image & Form / Thunderful engine (C++, SDL2, OpenAL)
 ├─ SDL2.dll, OpenAL32.dll, steam_api64.dll
-├─ Bundle/Core/                  ВЕСЬ контент игры
-│  ├─ Game.pak       (9.7 MB)    ZIP: данные — XML-определения, Lua, уровни, локализация, UI
-│  ├─ Game2.pak      (45 MB)     ZIP: часть ассетов — атласы, звуки, шейдеры, шрифты, текстуры
+├─ Bundle/Core/                  ALL game content
+│  ├─ Game.pak       (9.7 MB)    ZIP: data — XML definitions, Lua, levels, localization, UI
+│  ├─ Game2.pak      (45 MB)     ZIP: some assets — atlases, sounds, shaders, fonts, textures
 │  ├─ Atlases/ Audio/ Characters/ Effects/ Fonts/ Movies/ Textures/ WorldMap/
-│  │                             «рыхлые» (loose) файлы: тяжёлые ассеты (музыка .ogg, .ktx, .isc2, .webm)
-│  └─ GamePaks/                  НЕ игровая папка — ручные распаковки паков (созданы пользователем)
-├─ Mods/                         моды (Mods/<Id>/mod.json …)
-└─ SWH2ModLoader/                загрузчик: бэкапы, state/profile.json, отчёты (раньше SWH2Randomizer/)
+│  │                             loose files: heavy assets (music .ogg, .ktx, .isc2, .webm)
+│  └─ GamePaks/                  NOT a game folder — the user's manual pak extractions
+├─ Mods/                         mods (Mods/<Id>/mod.json …)
+└─ SWH2ModLoader/                loader: backups, state/profile.json, reports (formerly SWH2Randomizer/)
 ```
 
-Сохранения и настройки: `%APPDATA%\Thunderful\SteamWorld Heist II\<SteamID>\`.
+Saves and settings: `%APPDATA%\Thunderful\SteamWorld Heist II\<SteamID>\`.
 
-### Как движок грузит файлы
+### How the engine loads files
+- At startup **all `*.pak` in `Bundle/Core`** are mounted (exe strings `*.pak`, `Loaded {} zip entries from {}`).
+  `.pak` = plain ZIP (deflate, no encryption), paths like `Definitions/weapons.xml`.
+- Loose folders in `Bundle/Core` **don't overlap** pak contents (checked: 0 shared paths of 1502) — separate assets.
+- So a mod = **rebuild `Game.pak`** with changed files (our tool does that, original kept in `SWH2ModLoader/Backup`).
+- The exe has a mod/DLC system (`DLC/Mods`, `Mounting mod {} at location {} as bundle {}`, `Definitions/dlc.xml`,
+  "Override definitions…"), tied to Steam DLC definitions (`dlc.xml` empty) — unusable for user mods.
+- Paths in code: `Core:Lua/System/system.lua` — prefix `Core:` = bundle `Bundle/Core`.
 
-- При старте монтируются **все `*.pak` в `Bundle/Core`** (в exe строки `*.pak`, `Loaded {} zip entries from {}`).
-  `.pak` — обычный ZIP (deflate, без шифрования). Внутри пути вида `Definitions/weapons.xml`.
-- Рыхлые папки в `Bundle/Core` **не пересекаются** с содержимым паков (проверено: 0 общих путей из 1502).
-  Это отдельные ассеты, а не распакованные копии.
-- Поэтому мод = **пересобрать `Game.pak`** с изменёнными файлами (наш инструмент так и делает,
-  храня оригинал в `SWH2ModLoader/Backup`).
-- В exe есть система модов/DLC (`DLC/Mods`, `Mounting mod {} at location {} as bundle {}`,
-  `Definitions/dlc.xml`, «Override definitions…»), но она завязана на DLC-определения Steam
-  (`dlc.xml` пуст) — для пользовательских модов не годится.
-- Пути в коде: `Core:Lua/System/system.lua` — префикс `Core:` = бандл `Bundle/Core`.
+## 2. File formats
 
----
-
-## 2. Форматы файлов
-
-| Расширение | Что это | Чем открыть |
+| Ext | What | Tool |
 |---|---|---|
-| `.xml` | Определения игровых сущностей (основной объект моддинга) | любой текстовый редактор |
-| `.de` | Тоже XML, но редактируется во внутреннем «Definition Editor» (`missions*.de`, `rooms*.de`, `spawn_*.de`, `mission_rules.de`) | текстовый редактор |
-| `.le` | XML уровня из Level Editor (`Patchsets/**`): комнаты, объекты, маркеры | текстовый редактор |
-| `.me` | XML интерфейса из Menu Editor (`UI/ui.me` — весь UI) | текстовый редактор |
-| `.pe` | XML частиц/эффектов (`Effects/*.pe`) | текстовый редактор |
-| `.tmx` / `.tsx` / `.tx` | Карта мира в формате **Tiled** (`WorldMap/Maps/WorldMap.tmx`, 8.6 MB) + тайлсеты/шаблоны | [Tiled](https://www.mapeditor.org/) |
-| `.lua` | Скрипты миссий, интерлюдий, карты мира | текстовый редактор |
-| `.csv` | Локализация: `ключ<TAB>текст` | текстовый редактор / таблица |
-| `.cfg` | Управление по умолчанию (`Controls/`) | текстовый редактор |
-| `.isc2` | Бинарная скелетная модель персонажа/оружия/шляпы (сигнатура `ISC`) | — |
-| `.ktx` | Текстуры (атласы `_d` diffuse, `_n` normal, `_s` specular) | KTX-тулзы |
-| `Atlases/*.txt` | Разметка атласов (какой спрайт где) | текстовый редактор |
-| `.wav` / `.ogg` | Звуки (`Audio/Sounds`) / музыка (`Audio/Music`, только loose) | аудиоредактор |
-| `.webm` + `.srt` | Ролики и субтитры (`Movies/`) | плеер |
-| `.dxbc` / `.spv` | Скомпилированные шейдеры DX11 / Vulkan | — |
-| `.fgen` | Описания генерации шрифтов (`Fonts/`) | — |
+| `.xml` | Game entity definitions (main modding target) | text |
+| `.de` | XML too, edited in the internal "Definition Editor" (`missions*.de`, `rooms*.de`, `spawn_*.de`, `mission_rules.de`) | text |
+| `.le` | Level Editor level XML (`Patchsets/**`): rooms, objects, markers | text |
+| `.me` | Menu Editor UI XML (`UI/ui.me` — whole UI) | text |
+| `.pe` | Particle/effect XML (`Effects/*.pe`) | text |
+| `.tmx` / `.tsx` / `.tx` | World map in **Tiled** format (`WorldMap/Maps/WorldMap.tmx`, 8.6 MB) + tilesets/templates | Tiled |
+| `.lua` | Mission, intermission, world map scripts | text |
+| `.csv` | Localization: `key<TAB>text` | text |
+| `.cfg` | Default controls (`Controls/`) | text |
+| `.isc2` | Binary skeletal model of character/weapon/hat (signature `ISC`) | — |
+| `.ktx` | Textures (atlases `_d` diffuse, `_n` normal, `_s` specular) | KTX tools |
+| `Atlases/*.txt` | Atlas layout | text |
+| `.wav` / `.ogg` | Sounds (`Audio/Sounds`) / music (`Audio/Music`, loose only) | audio |
+| `.webm` + `.srt` | Movies and subtitles (`Movies/`) | player |
+| `.dxbc` / `.spv` | Compiled DX11 / Vulkan shaders | — |
+| `.fgen` | Font generation descriptions (`Fonts/`) | — |
 
----
-
-## 3. Общие правила XML-определений
-
-Почти все файлы в `Definitions/` устроены одинаково:
+## 3. XML definition rules
 
 ```xml
-<WeaponDefinitions>                       <!-- корень = таблица определений -->
+<WeaponDefinitions>                       <!-- root = definition table -->
   <Weapon Name="SNIPER" Template="PLAYER_WEAPON_BASE" Abstract="1"> … </Weapon>
   <Weapon Name="sniper_01" Template="SNIPER"> … </Weapon>
 </WeaponDefinitions>
 ```
+- **`Name`** — definition id, referenced by other files and Lua.
+- **`Template="X"`** — inheritance: all fields of X, overridden by own.
+- **`Abstract="1"`** — template, never appears in game (usually CAPS_NAMES or `BASE`).
+- **`Inherit="false"`** on a list (`<MasterLoot Inherit="false">`) — replace the template's list instead of extending.
+- **Formulas with `x`**: `0.04*x`, `1.15 + 0.05*x + 0.012*x^2` — `x` = threat level/tier/day (by context).
+- **Per-level lists**: `<HitPoints>2,3,3,3,3,4</HitPoints>` — value per threat step.
+- **Header docs**: many files start with a big `<!-- … -->` describing all fields (`weapons.xml`, `outsets.xml`,
+  `worldmap_regions.xml`, `spawn_tables.de`, `key_items.xml`, `personas.xml`, `special_items.xml`, `loot_tables.xml` …).
+  **Read the header first.**
+- **Localization**: item name = key in `Language/<lang>.csv`. Defaults: weapon `weapon_<Name>`, others `<Name>`, mission
+  `mission_<Name>`, region `region_<Name>`, character `persona_<Name>`. Explicit: `<LocalizedNameId>`.
 
-- **`Name`** — ID определения, на него ссылаются другие файлы и Lua.
-- **`Template="X"`** — наследование: берутся все поля X, перекрываются своими.
-- **`Abstract="1"`** — шаблон, сам в игре не появляется (обычно ИМЕНА_КАПСОМ или `BASE`).
-- **`Inherit="false"`** на списке (`<MasterLoot Inherit="false">`) — не дополнять, а заменить список шаблона.
-- **Формулы с `x`**: `0.04*x`, `1.15 + 0.05*x + 0.012*x^2` — `x` = уровень угрозы/тир/день (по контексту).
-- **Списки по уровням**: `<HitPoints>2,3,3,3,3,4</HitPoints>` — значение для каждой ступени угрозы.
-- **Документация в шапке**: многие файлы начинаются с большого `<!-- … -->`, описывающего все поля
-  (`weapons.xml`, `outsets.xml`, `worldmap_regions.xml`, `spawn_tables.de`, `key_items.xml`,
-  `personas.xml`, `special_items.xml`, `loot_tables.xml` …). **Читайте шапку первой.**
-- **Локализация**: имя предмета = ключ из `Language/<язык>.csv`. По умолчанию
-  оружие `weapon_<Name>`, остальное `<Name>`, миссия `mission_<Name>`, регион `region_<Name>`,
-  персонаж `persona_<Name>`. Явно задаётся `<LocalizedNameId>`.
+## 4. `Definitions/` by topic
 
----
-
-## 4. `Definitions/` — по темам
-
-### Предметы и лут
-
-| Файл | Что внутри | Ключевые поля |
+### Items and loot
+| File | Contents | Key fields |
 |---|---|---|
-| `weapons.xml` | 103 оружия игрока (sniper, smg/crossbow, shotgun, handgun, hammer, rpg/launcher…). В шапке — подробное описание механики выстрела | `Job`, `ShootDamage/Amount`, `CritAmount`, `ShotCount`, `RapidFire`, `Spread`, `Rarity Tier/Type`, `LootCost`, `LootTables` |
-| `weapons.navy.xml` / `.pirates.xml` / `.atomics.xml` | оружие врагов | то же |
-| `utilities.xml` | 68 утилит (ремкомплекты, гранаты, sidearm, амулеты, шарф…) | `Action`, `Rarity`, `LootCost`, `LootTables` |
-| `hats.xml` | 102 шляпы (косметика) | |
-| `ship_equipment.xml` | 49 модулей подлодки (торпеды, пулемёты, лазеры, броня, ускорители) | `WeaponMounts`, `Rarity`, `LootTables` |
-| `ship_weapons.xml` / `ship_weapons.enemies.xml` | оружие подлодок (игрока / врагов) на карте мира | |
-| `ship_upgrades.xml` | 62 улучшения подлодки (дерево апгрейдов), часть требует `KeyItem` | `KeyItem`, стоимость |
-| `key_items.xml` | 30 сюжетных ключевых предметов (таран, щит, бустер, светящиеся стержни, шестерни, ключи хейстов) | не продаются, не занимают место |
-| `special_items.xml` | виртуальные предметы: `loot_money` (галлоны), `loot_fragments`, `loot_random_weapon[_tierN]`, контейнеры | `SpecialItemType` |
-| `loot_tables.xml` | «колоды» случайного лута (`LootGroup` → `Deck` → `Entry`): что падает в бою, на карте, в наградах. **Изменение сбрасывает колоды в сейвах** | |
-| `forge_recipes.xml` | рецепты кузницы | |
-| `treasure.xml` | пусто (старый пример) | |
+| `weapons.xml` | 103 player weapons (sniper, smg/crossbow, shotgun, handgun, hammer, rpg/launcher…). Header documents shot mechanics | `Job`, `ShootDamage/Amount`, `CritAmount`, `ShotCount`, `RapidFire`, `Spread`, `Rarity Tier/Type`, `LootCost`, `LootTables` |
+| `weapons.navy.xml` / `.pirates.xml` / `.atomics.xml` | enemy weapons | same |
+| `utilities.xml` | 68 utilities (repair kits, grenades, sidearm, amulets, scarf…) | `Action`, `Rarity`, `LootCost`, `LootTables` |
+| `hats.xml` | 102 hats (cosmetic) | |
+| `ship_equipment.xml` | 49 sub modules (torpedoes, guns, lasers, armor, boosters) | `WeaponMounts`, `Rarity`, `LootTables` |
+| `ship_weapons.xml` / `ship_weapons.enemies.xml` | sub weapons (player / enemy) on the world map | |
+| `ship_upgrades.xml` | 62 sub upgrades (upgrade tree), some need a `KeyItem` | `KeyItem`, cost |
+| `key_items.xml` | 30 story key items (ram, shield, booster, glow rods, cogs, heist keys) | not sold, no space |
+| `special_items.xml` | virtual items: `loot_money` (gallons), `loot_fragments`, `loot_random_weapon[_tierN]`, containers | `SpecialItemType` |
+| `loot_tables.xml` | random loot "decks" (`LootGroup` → `Deck` → `Entry`): combat, map, rewards. **Changing it resets decks in saves** | |
+| `forge_recipes.xml` | forge recipes (cut mechanic) | |
+| `treasure.xml` | empty (old example) | |
 
-Связь «предмет ↔ таблица»: сам предмет перечисляет `<LootTables><Table Name="combat_utility" TierMin="2"/>`;
-таблицы используются группами из `loot_tables.xml`, а магазины тянут ассортимент из тех же таблиц
-(с учётом `RequiredReputation`).
+Item ↔ table: the item lists `<LootTables><Table Name="combat_utility" TierMin="2"/>`; tables are used by groups in
+`loot_tables.xml`; shops pull stock from the same tables (respecting `RequiredReputation`).
 
-### Миссии и уровни
-
-| Файл | Что внутри |
+### Missions and levels
+| File | Contents |
 |---|---|
-| `missions.de`, `missions.west_caribbea.de`, `missions.east_caribbea.de`, `missions.arctica.de`, `missions.atomics.de`, `missions.industrial.de` | ~150 миссий: шаблон (`base`), уровень (`Patchset` → `Patchsets/*.le`), Lua-скрипт (`Script`), окружение, **фиксированная награда `MasterLoot/Item@Definition`**, множители лута/опыта, спаун врагов, музыка, слои по квестам (`ToggleLayers`) |
-| `mission_rules.de` | правила/цели конкретных миссий (`MissionObjective`) |
-| `mission_objectives.xml` | типы целей (kill_all_enemies, evacuate, destroy_generators …) |
-| `rooms.*.de` | процедурные «комнаты» по стилям (atomic/industrial/navy/pirate): порталы-двери, крыши, заполнители |
-| `spawn_tables.de` | **какие враги спаунятся** (начальные + подкрепления по тирам): `Entry Name ThreatMin/Max Deck DeckCount RequireSlot` |
-| `spawn_groups.de` | группы врагов (`Entries` спаунятся все, из `Deck` — один) |
-| `environments.xml` | освещение/фон/небо для окружений миссий |
-| `tutorials.xml`, `tutorials_popup.xml` | обучение |
+| `missions.de`, `missions.{west_caribbea,east_caribbea,arctica,atomics,industrial}.de` | ~150 missions: template (`base`), level (`Patchset` → `Patchsets/*.le`), Lua script (`Script`), environment, **fixed reward `MasterLoot/Item@Definition`**, loot/xp multipliers, enemy spawns, music, quest layers (`ToggleLayers`) |
+| `mission_rules.de` | per-mission rules/objectives (`MissionObjective`) |
+| `mission_objectives.xml` | objective types (kill_all_enemies, evacuate, destroy_generators …) |
+| `rooms.*.de` | procedural "rooms" per style (atomic/industrial/navy/pirate): door portals, roofs, fillers |
+| `spawn_tables.de` | **which enemies spawn** (initial + reinforcements by tier): `Entry Name ThreatMin/Max Deck DeckCount RequireSlot` |
+| `spawn_groups.de` | enemy groups (`Entries` all spawn, one from `Deck`) |
+| `environments.xml` | lighting/background/sky of mission environments |
+| `tutorials.xml`, `tutorials_popup.xml` | tutorial |
 
-Уровни сами по себе — в `Patchsets/<Стиль>/*.le` (Level Editor), миссия ссылается на них через `<Patchset>`.
+Levels themselves — `Patchsets/<Style>/*.le`, referenced by the mission's `<Patchset>`.
 
-### Враги, экипаж, ИИ, бой
-
-| Файл | Что внутри |
+### Enemies, crew, AI, combat
+| File | Contents |
 |---|---|
-| `entities.enemies.xml` | базовые абстрактные шаблоны врагов (`ENEMY_BASE`, `ENEMY_RANGED`, `ENEMY_BASE_FLYING`, `ENEMY_TURRET`) |
-| `entities.enemies.navy.xml` / `.pirates.xml` / `.atomics.xml` | 170+ врагов по фракциям, включая боссов (`*_boss`, мехи) | 
-| `entities.crew.xml` | сущности членов экипажа в бою |
-| `personas.xml` | **персонажи экипажа**: найм (`Recruit Cost`), базовые статы, личные апгрейды, личные диалоги |
-| `jobs.xml` | 6 профессий (tank, boomer, engineer, sniper, hunter, flanker) и опыт до уровня |
-| `job_upgrades.xml`, `job_upgrades.personal.xml` | перки профессий / личные перки |
-| `actions.xml` | 183 действия (ход, выстрел, способности, использование утилит) |
-| `modifiers.xml` | 339 баффов/дебаффов/статусов |
-| `ai.xml`, `behaviors.xml` | ИИ врагов в бою / поведение кораблей на карте |
-| `edicts.xml` | «эдикты» (глобальные модификаторы врагов) |
+| `entities.enemies.xml` | abstract enemy bases (`ENEMY_BASE`, `ENEMY_RANGED`, `ENEMY_BASE_FLYING`, `ENEMY_TURRET`) |
+| `entities.enemies.navy.xml` / `.pirates.xml` / `.atomics.xml` | 170+ enemies per faction incl. bosses (`*_boss`, mechs) |
+| `entities.crew.xml` | crew member combat entities |
+| `personas.xml` | **crew characters**: hiring (`Recruit Cost`), base stats, personal upgrades, personal dialogue |
+| `jobs.xml` | 6 jobs (tank, boomer, engineer, sniper, hunter, flanker) and xp per level |
+| `job_upgrades.xml`, `job_upgrades.personal.xml` | job perks / personal perks |
+| `actions.xml` | 183 actions (move, shoot, abilities, utility use) |
+| `modifiers.xml` | 339 buffs/debuffs/statuses |
+| `ai.xml`, `behaviors.xml` | enemy combat AI / ship behaviour on the map |
+| `edicts.xml` | "edicts" (global enemy modifiers) |
 | `difficulty_presets.xml` | casual … veryhard |
-| `entities.projectiles.xml`, `materials.xml` | снаряды; реакция материалов на попадания |
-| `entities.pickups.xml` | подбираемые объекты (`pickup_master_loot`, `pickup_timed_loot` …) |
-| `entities.xml`, `entities.rigids.xml`, `entities.editor.xml` | укрытия, двери, физобъекты, служебные объекты редактора |
-| `factions.xml` | фракции (cowbots = игрок, navy, pirates, atomics …) |
+| `entities.projectiles.xml`, `materials.xml` | projectiles; material hit reactions |
+| `entities.pickups.xml` | pickups (`pickup_master_loot`, `pickup_timed_loot` …) |
+| `entities.xml`, `entities.rigids.xml`, `entities.editor.xml` | cover, doors, physics objects, editor helpers |
+| `factions.xml` | factions (cowbots = player, navy, pirates, atomics …) |
 
-### Карта мира, регионы, прогрессия
-
-| Файл | Что внутри |
+### World map, regions, progression
+| File | Contents |
 |---|---|
-| `worldmap_regions.xml` | 17 регионов: угроза, **таблица наград за репутацию (`Bounties/Bounty Cost Item Count`)**, ежедневные спауны с предметами (`ReputationSpawns/Spawn/Item`, артефакты и флагманы), музыка |
-| `worldmap_spawns.xml` | случайные встречи на карте |
-| `entities.worldmap.xml` | 195 объектов карты мира: подлодка игрока, враги, магазины (`wm_*_shop`), бары, лут |
-| `pointsofinterest.xml` | метки/указатели на карте |
-| `worldmap_water.xml`, `worldmap_shipwakes.xml` | вода, следы |
-| `WorldMap/Maps/WorldMap.tmx` | сама карта (Tiled): тайлы, объекты с свойствами `Mission`, `Item`, `DialogTrigger`, `ScriptTrigger` … |
-| `outsets.xml` | **стартовые состояния**: `new_game` (обычный старт), `new_game_skip_tutorial` и ~30 отладочных точек сюжета — деньги, предметы, экипаж, пройденные миссии |
-| `game_constants.xml` | глобальные константы (камера, бой, экономика, `NewGameOutset`) |
+| `worldmap_regions.xml` | 17 regions: threat, **reputation reward table (`Bounties/Bounty Cost Item Count`)**, daily spawns with items (`ReputationSpawns/Spawn/Item`, artifacts and flagships), music |
+| `worldmap_spawns.xml` | random map encounters |
+| `entities.worldmap.xml` | 195 map objects: player sub, enemies, shops (`wm_*_shop`), bars, loot |
+| `pointsofinterest.xml` | map markers |
+| `worldmap_water.xml`, `worldmap_shipwakes.xml` | water, wakes |
+| `WorldMap/Maps/WorldMap.tmx` | the map (Tiled): tiles, objects with properties `Mission`, `Item`, `DialogTrigger`, `ScriptTrigger` … |
+| `outsets.xml` | **start states**: `new_game`, `new_game_skip_tutorial` and ~30 debug story points — money, items, crew, completed missions |
+| `game_constants.xml` | global constants (camera, combat, economy, `NewGameOutset`) |
 
-### Сюжет, квесты, диалоги
-
-| Файл | Что внутри |
+### Story, quests, dialogue
+| File | Contents |
 |---|---|
-| `quests.xml` | 223 квеста: условия (`Condition` + `Parameter`), цепочки (`UnlockedBy`), **награды `ItemRewards/Item`** |
-| `conversations.xml` | 699 диалогов (1 MB) — реплики ссылаются на ключи в `Language/*_conversations.csv` |
-| `speakers.xml` | говорящие персонажи (портреты, голоса) |
-| `barks.xml` | короткие реплики в бою/на карте |
-| `intermission_cutscenes.xml` | интерлюдии между миссиями (+ скрипт в `Lua/Intermissions/`) |
-| `counters.xml`, `banners.xml` | счётчики (тревога, таймер лута) и баннеры UI |
+| `quests.xml` | 223 quests: conditions (`Condition` + `Parameter`), chains (`UnlockedBy`), **rewards `ItemRewards/Item`** |
+| `conversations.xml` | 699 dialogues (1 MB) — lines reference keys in `Language/*_conversations.csv` |
+| `speakers.xml` | speakers (portraits, voices) |
+| `barks.xml` | short combat/map lines |
+| `intermission_cutscenes.xml` | intermissions between missions (+ script in `Lua/Intermissions/`) |
+| `counters.xml`, `banners.xml` | counters (alarm, loot timer) and UI banners |
 
-### Звук, визуал, UI, движок
+### Sound, visuals, UI, engine
+`sounds.xml` (all audio events), `music_lists.xml`, `specialeffects.xml` (410 effects → `Effects/*.pe`), `screenshakes.xml`,
+`rumbles.xml`, `animations.xml`, `assetsets.xml` (what loads at start/per environment), `hulldecals.xml`, `fringesets.xml`,
+`wedges*.xml`, `platforms.xml`, `ladders.xml`, `brushes.xml`, `windobjects.xml` (level geometry/decor), `textsettings.xml`,
+`textstyles.xml`, `textitems.xml`, `indicators.xml` (button icons), `mousecursors.xml`, `languages.xml`, `settings*.xml`
+(menu options), `framework_constants*.xml`, `achievements.dat` (Game2.pak).
 
-`sounds.xml` (все аудио-события), `music_lists.xml`, `specialeffects.xml` (410 эффектов → `Effects/*.pe`),
-`screenshakes.xml`, `rumbles.xml` (вибрация), `animations.xml`, `assetsets.xml` (что грузить при старте/в каком окружении),
-`hulldecals.xml`, `fringesets.xml`, `wedges*.xml`, `platforms.xml`, `ladders.xml`, `brushes.xml`, `windobjects.xml`
-(геометрия/декор уровней), `textsettings.xml`, `textstyles.xml`, `textitems.xml`, `indicators.xml` (иконки кнопок),
-`mousecursors.xml`, `languages.xml`, `settings*.xml` (опции меню), `framework_constants*.xml`, `achievements.dat` (в Game2.pak).
-
----
-
-## 5. Остальное содержимое паков
-
-| Путь | Где | Что |
+## 5. Other pak contents
+| Path | Pak | What |
 |---|---|---|
-| `Lua/System/` | Game.pak | базовая библиотека: `system.lua` (классы), `tactics_common.lua`, `worldmap_common.lua`, `vector.lua` |
-| `Lua/Missions/` | Game.pak | 115 скриптов миссий (`<Script>` в миссии) |
-| `Lua/Intermissions/` | Game.pak | 62 скрипта интерлюдий — тут выдаются сюжетные предметы (`GiveItem("keyitem_ship_ram")`) |
-| `Lua/WorldMap/worldmap.lua` | Game.pak | логика карты мира |
-| `Language/` | Game.pak | 12 языков × 3 файла: `<lang>.csv` (UI/предметы), `<lang>_conversations.csv`, `<lang>_speakers.csv`; `credits.en.xml` |
-| `Patchsets/` | Game.pak | уровни Level Editor `.le` по стилям: Atomic, Industrial, Navy, Pirate, Skybox, Trash |
-| `Tilesets/` | Game.pak | тайлсеты уровней |
-| `UI/ui.me` | Game.pak | весь интерфейс; `debug*.me` — отладочные меню |
-| `Effects/*.pe` | Game.pak | частицы |
-| `Controls/*.cfg` | Game.pak | раскладки управления |
-| `Movies/*.srt` | Game.pak | субтитры роликов (сами ролики `.webm` — loose) |
-| `WorldMap/` | оба | карта (Game.pak) + геометрия тайлсетов `*.Geometry.xml` (Game2.pak) |
-| `Atlases/`, `Characters/`, `Audio/Sounds/`, `Fonts/`, `Shaders/`, `Textures/`, `MouseCursors/`, `DecalSprites/` | Game2.pak | ассеты |
+| `Lua/System/` | Game | base library: `system.lua` (classes), `tactics_common.lua`, `worldmap_common.lua`, `vector.lua` |
+| `Lua/Missions/` | Game | 115 mission scripts (mission `<Script>`) |
+| `Lua/Intermissions/` | Game | 62 intermission scripts — story items given here (`GiveItem("keyitem_ship_ram")`) |
+| `Lua/WorldMap/worldmap.lua` | Game | world map logic |
+| `Language/` | Game | 12 languages × 3 files: `<lang>.csv` (UI/items), `<lang>_conversations.csv`, `<lang>_speakers.csv`; `credits.en.xml` |
+| `Patchsets/` | Game | Level Editor `.le` levels by style: Atomic, Industrial, Navy, Pirate, Skybox, Trash |
+| `Tilesets/` | Game | level tilesets |
+| `UI/ui.me` | Game | whole UI; `debug*.me` — debug menus |
+| `Effects/*.pe` | Game | particles |
+| `Controls/*.cfg` | Game | control layouts |
+| `Movies/*.srt` | Game | movie subtitles (`.webm` movies are loose) |
+| `WorldMap/` | both | map (Game.pak) + tileset geometry `*.Geometry.xml` (Game2.pak) |
+| `Atlases/`, `Characters/`, `Audio/Sounds/`, `Fonts/`, `Shaders/`, `Textures/`, `MouseCursors/`, `DecalSprites/` | Game2 | assets |
 
-### Lua: что доступно скриптам
+### Lua: what scripts get
+Callbacks: `Init`, `Run`, `OnMissionStart`, `OnCrewDeployed`, `OnFactionTurnBegin/End(faction)`,
+`OnEntityKilled(entity, context)`, `OnActorAlerted(actor)`, `OnDoorOpened`, `OnEntityPickedUp`, `OnZoneGathered`,
+`OnCounterChanged/Removed`, `OnObjectiveComplete`, `OnActionFinished`, `OnMissionVictory`.
 
-Колбэки (движок вызывает): `Init`, `Run`, `OnMissionStart`, `OnCrewDeployed`, `OnFactionTurnBegin/End(faction)`,
-`OnEntityKilled(entity, context)`, `OnActorAlerted(actor)`, `OnDoorOpened`, `OnEntityPickedUp`,
-`OnZoneGathered`, `OnCounterChanged/Removed`, `OnObjectiveComplete`, `OnActionFinished`, `OnMissionVictory`.
+Common API: `StartConversation`, `TutorialPopup`, `GiveItem`, `RemoveItem`, `CompleteQuest`, `SpawnEntity`,
+`DestroyEntity`, `FindEntityWithName`, `EntityIsNamed`, `IsActorHostile`, `TriggerReinforcements`,
+`EnableEntranceReinforcements`, `SetAlarmActive`, `OpenNamedDoor`/`LockNamedDoor`/`UnlockNamedDoor`, `NewObjective`,
+`CompleteNamedObjective`, `ProgressNamedObjective`, `AddModifier`/`RemoveModifier`, `CameraPanToNamed`, `HoldCamera`,
+`PlayMusic`, `Wait`, `MoveActorToNamed`, `RelocateTeam`, `MoveWorldMapActorTo`. Full list: `LUA_API.md`.
 
-Частые функции API: `StartConversation`, `TutorialPopup`, `GiveItem`, `RemoveItem`, `CompleteQuest`,
-`SpawnEntity`, `DestroyEntity`, `FindEntityWithName`, `EntityIsNamed`, `IsActorHostile`, `TriggerReinforcements`,
-`EnableEntranceReinforcements`, `SetAlarmActive`, `OpenNamedDoor`/`LockNamedDoor`/`UnlockNamedDoor`,
-`NewObjective`, `CompleteNamedObjective`, `ProgressNamedObjective`, `AddModifier`/`RemoveModifier`,
-`CameraPanToNamed`, `HoldCamera`, `PlayMusic`, `Wait`, `MoveActorToNamed`, `RelocateTeam`, `MoveWorldMapActorTo`.
-
----
-
-## 6. «Где поменять X?» — шпаргалка
-
-| Хочу изменить | Файл → место |
+## 6. "Where do I change X?"
+| Change | File → place |
 |---|---|
-| урон оружия | `weapons.xml` → `<Weapon>` → `ShootDamage/Amount` (+ `ExplosiveDamage`, `CritAmount`) |
-| цену предмета | `LootCost` в weapons/utilities/ship_equipment/hats.xml; продажа — `SellValueFactor` |
-| что лежит в миссии как главный приз | `missions*.de` → `<Mission>` → `<MasterLoot><Item Definition=…>` |
-| награды за репутацию региона | `worldmap_regions.xml` → `<Region>` → `<Bounties><Bounty Cost Item Count>` |
-| артефакты/флагманы на карте | `worldmap_regions.xml` → `<ReputationSpawns><Spawn><Item Definition>` |
-| награду за квест | `quests.xml` → `<Quest>` → `<ItemRewards><Item Name Count>` |
-| состав случайного лута / магазинов | `loot_tables.xml` + `LootTables` у предметов |
-| врагов в миссиях | `spawn_tables.de` / `spawn_groups.de`; миссия выбирает таблицу; размещённые вручную — в `Patchsets/*.le` |
-| HP/характеристики врага | `entities.enemies.<фракция>.xml` → `Health/HitPoints`, `Actor/Weapon`, `SpawnCost` |
-| стартовые деньги/экипаж/предметы | `outsets.xml` → `new_game` (`NewGameOutset` в `game_constants.xml`) |
-| цену найма и статы персонажей | `personas.xml` |
-| перки профессий | `job_upgrades.xml` |
-| улучшения подлодки | `ship_upgrades.xml` |
-| тексты/названия | `Language/<lang>.csv` |
-| сюжетную выдачу предметов | `Lua/Intermissions/*.lua` (`GiveItem`) и `quests.xml` |
+| weapon damage | `weapons.xml` → `<Weapon>` → `ShootDamage/Amount` (+ `ExplosiveDamage`, `CritAmount`) |
+| item price | `LootCost` in weapons/utilities/ship_equipment/hats.xml; selling — `SellValueFactor` |
+| mission main prize | `missions*.de` → `<Mission>` → `<MasterLoot><Item Definition=…>` |
+| region reputation rewards | `worldmap_regions.xml` → `<Region>` → `<Bounties><Bounty Cost Item Count>` |
+| map artifacts/flagships | `worldmap_regions.xml` → `<ReputationSpawns><Spawn><Item Definition>` |
+| quest reward | `quests.xml` → `<Quest>` → `<ItemRewards><Item Name Count>` |
+| random loot / shop stock | `loot_tables.xml` + items' `LootTables` |
+| mission enemies | `spawn_tables.de` / `spawn_groups.de`; the mission picks a table; hand-placed ones in `Patchsets/*.le` |
+| enemy HP/stats | `entities.enemies.<faction>.xml` → `Health/HitPoints`, `Actor/Weapon`, `SpawnCost` |
+| starting money/crew/items | `outsets.xml` → `new_game` (`NewGameOutset` in `game_constants.xml`) |
+| hire cost and character stats | `personas.xml` |
+| job perks | `job_upgrades.xml` |
+| sub upgrades | `ship_upgrades.xml` |
+| texts/names | `Language/<lang>.csv` |
+| story item grants | `Lua/Intermissions/*.lua` (`GiveItem`) and `quests.xml` |
 
----
-
-## 7. Что трогает рандомизатор
-
-| Модуль | Файлы |
+## 7. What the randomizer touches
+| Module | Files |
 |---|---|
-| Миссии на карте | `WorldMap/Maps/WorldMap.tmx` — значение свойства `Mission` у объектов-меток (сами метки, их имя и слой не трогаются) |
-| Перемешивание фиксированных наград (+ логика ключевых предметов) | `missions*.de` (MasterLoot), `worldmap_regions.xml` (Bounties, ReputationSpawns), `quests.xml` (ItemRewards); таймлайн сюжета — из `outsets.xml` |
-| Магазины | `Patchsets/*.le` — `CustomEntity` с `<Definition>itemshop</Definition>`, свойства `Item`/`OneTime` (подиумы в барах, на лодках-магазинах, в Atomic City) |
-| Враги | `spawn_tables.de` |
-| Шапки врагов | `entities.enemies.*.xml` → `Actor/Hat`, `Actor/RareHat` |
-| Характеристики оружия | `weapons.xml` (`ShootDamage`/`ExplosiveDamage`: `Amount`, `CritAmount`, `AmountRandom`, `DamageRadius`) |
-| Перки классов | `jobs.xml` → `Job/Upgrades/Upgrade` (уровень 0 не трогается) |
-| Реплики / выкрики | `conversations.xml` (`Speak@Text`), `barks.xml` (`String`) — меняются ключи строк, тексты в `Language/*.csv` не трогаются |
-| Внешность NPC | `entities.npc.xml` → `SkinnedCharacter/File` |
-| Характеристики утилит | `utilities.xml` → `Stats/*` (пассивные) и их `Action` в `actions.xml` (`ExplosiveDamage/Amount`, `DamageRadius`, `Property@HealAmount`, `StartingCharges`, `Cooldown`); balanced меняет и `LootCost` |
-| Характеристики способностей | `job_upgrades.xml`, `job_upgrades.personal.xml` → `CogCost` и их `Action` в `actions.xml` (`Cooldown`, `StartingCharges`, урон, `NavRange`, `Property@HealAmount/Points`); действия, которые есть у врагов, не трогаются |
-| Шапки экипажа | `entities.crew.xml` → `crew_*/Actor/Hat`, синхронно `outsets.xml` → `Crew/Hat` |
-| Характеристики экипажа | `personas.xml` → `BaseStats` (`HitPoints`, `CogCapacity`; у всех наследуются от `CREW`), `entities.crew.xml` → `Actor/MoveDistance` (база 6 в сущности `CREW`) |
-| Модели оружия / снаряды | `weapons.xml` → `Character` + `Portrait` / `Projectile` (снаряд = скорость, дальность, дуга из `entities.projectiles.xml`) |
-| Музыка | `missions*.de` → `Music`, `worldmap_regions.xml` → `Region/Music`, `music_lists.xml` → `Entry@MusicCue` (песни бар-групп) |
-| Освещение миссий | `missions*.de` → `Environment` (см. `environments.xml`) |
-| Названия | `Language/<lang>.csv` — меняются местами тексты ключей названий (`weapon_<имя>` / `LocalizedNameId` / имя предмета, `NameStringId` врагов) |
-| Цены | `weapons.xml`, `utilities.xml`, `ship_equipment.xml`, `hats.xml`, `special_items.xml`, `key_items.xml` |
-| Оружие / ИИ врагов | `entities.enemies*.xml` → `Actor/Weapon` / `Actor/AI` (боссы и «машины» не трогаются) |
-| Взрывные укрытия | `missions*.de` → `Placeholders/Placeholder@ReplaceWith` (`ph_explosive_cover*`, `ph_hanging_explosive`, `ph_cover_weak_low`, `ph_hanging_cover`) |
-| Звуки / эффекты / голоса | `weapons*.xml` (`ShootSound`, `AimSound`, `CancelAimSound`, `ReloadSound`, `ShootEffects/Effect@Name`), `HurtSound` / `DeathEffect` врагов и экипажа, `entities.projectiles.xml` (`ProjectileEffect`, `MuzzleEffect`, `EffectOnEnd`), `speakers.xml` (`Voice@Cue/Speed`, `Portrait`, `RadioPortrait`) |
-| Профессии / личные способности | `personas.xml` → `DefaultWeapon` (+ `outsets.xml` `Crew/Jobs/Job/JobName`), `PersonalUpgrade1/2`, `ReplacePersonalUpgrade` |
-| Случайный старт | `outsets.xml` → `new_game`, `new_game_skip_tutorial` (`Resources`, `Items`) |
-| Подлодка / колоды лута | `ship_equipment.xml` → `WeaponMounts/Mount@Weapon`, `entities.worldmap.xml` → `wm_enemy_*` `WeaponMounts`, `ship_upgrades.xml` → `CostFragments`; `loot_tables.xml` → `Entry@Count` |
-| Карта мира | `WorldMap.tmx` (только слои `Entities`): водовороты — свойство `Destination`; лут (`wm_loot`, `wm_loot_big`, `wm_loot_fragments`) — `x`/`y`; враги и мины (`wm_enemyspawn`, вид = тайл `gid` → `Entities.tsx` `EnemyDefinition`) и скалы (`wm_spike_rocks`) — `gid` + `width`/`height` (масштаб сохраняется). Слои — группы `0`..`9` (0 — поверхность, 6–9 — Atomic City); регион — полигон `Region` того же слоя; порядок регионов — по `outsets.xml` (`VisitedRegions`/`MissionRegion`). Бродячие спауны — `worldmap_spawns.xml` → `SpawnEntry@Name` |
-| Загадочные предметы | `Language/<lang>.csv` — имя, `_description`, `_flavor` оружия и утилит → `???` |
-| Хаос в миссиях (Lua) | `Lua/Mod/swh2_randomizer.lua` + хук в конце `Lua/Missions/*.lua`; процедурным боевым миссиям — `<Script>` `Lua/Missions/swh2_rnd_<миссия>.lua`; свои `modifiers.xml` (`swh2_mut_*`, `swh2_evt_*`, `swh2_golden`, `swh2_issue_*`), `edicts.xml` (`swh2_<эдикт>_<фракция>`), строки в `Language/<lang>_mod.csv`; регион миссии — полигон `Region` в `WorldMap.tmx`, где стоит её метка |
-| Челлендж «без гринда» | `quests.xml` (+2 скрытых квеста на миссию: `nogrind_won_*` → `nogrind_lock_*` с `LockMissions`), `worldmap_regions.xml` (`RespawnIfAchievedReputation`, лут `worldmap_ghost`), `worldmap_spawns.xml` (спауны `wm_loot`), `entities.worldmap.xml` (`LootEntity` кораблей) |
+| Map missions | `WorldMap/Maps/WorldMap.tmx` — `Mission` property of marker objects (markers, their name and layer untouched) |
+| Fixed reward shuffle (+ key item logic) | `missions*.de` (MasterLoot), `worldmap_regions.xml` (Bounties, ReputationSpawns), `quests.xml` (ItemRewards); story timeline from `outsets.xml` |
+| Shops | `Patchsets/*.le` — `CustomEntity` with `<Definition>itemshop</Definition>`, properties `Item`/`OneTime` (bar podiums, shop boats, Atomic City) |
+| Enemies | `spawn_tables.de` |
+| Enemy hats | `entities.enemies.*.xml` → `Actor/Hat`, `Actor/RareHat` |
+| Weapon stats | `weapons.xml` (`ShootDamage`/`ExplosiveDamage`: `Amount`, `CritAmount`, `AmountRandom`, `DamageRadius`) |
+| Job perks | `jobs.xml` → `Job/Upgrades/Upgrade` (level 0 untouched) |
+| Lines / barks | `conversations.xml` (`Speak@Text`), `barks.xml` (`String`) — string keys swapped, `Language/*.csv` untouched |
+| NPC looks | `entities.npc.xml` → `SkinnedCharacter/File` |
+| Utility stats | `utilities.xml` → `Stats/*` (passive) and their `Action` in `actions.xml` (`ExplosiveDamage/Amount`, `DamageRadius`, `Property@HealAmount`, `StartingCharges`, `Cooldown`); balanced also changes `LootCost` |
+| Ability stats | `job_upgrades.xml`, `job_upgrades.personal.xml` → `CogCost` and their `Action` in `actions.xml` (`Cooldown`, `StartingCharges`, damage, `NavRange`, `Property@HealAmount/Points`); actions enemies also have are untouched |
+| Crew hats | `entities.crew.xml` → `crew_*/Actor/Hat`, in sync with `outsets.xml` → `Crew/Hat` |
+| Crew stats | `personas.xml` → `BaseStats` (`HitPoints`, `CogCapacity`; all inherit from `CREW`), `entities.crew.xml` → `Actor/MoveDistance` (base 6 in entity `CREW`) |
+| Weapon models / projectiles | `weapons.xml` → `Character` + `Portrait` / `Projectile` (speed, range, arc from `entities.projectiles.xml`) |
+| Music | `missions*.de` → `Music`, `worldmap_regions.xml` → `Region/Music`, `music_lists.xml` → `Entry@MusicCue` (bar band songs) |
+| Mission lighting | `missions*.de` → `Environment` (see `environments.xml`) |
+| Names | `Language/<lang>.csv` — texts of name keys swapped (`weapon_<name>` / `LocalizedNameId` / item name, enemies' `NameStringId`) |
+| Prices | `weapons.xml`, `utilities.xml`, `ship_equipment.xml`, `hats.xml`, `special_items.xml`, `key_items.xml` |
+| Enemy weapons / AI | `entities.enemies*.xml` → `Actor/Weapon` / `Actor/AI` (bosses and "machines" untouched) |
+| Explosive cover | `missions*.de` → `Placeholders/Placeholder@ReplaceWith` (`ph_explosive_cover*`, `ph_hanging_explosive`, `ph_cover_weak_low`, `ph_hanging_cover`) |
+| Sounds / effects / voices | `weapons*.xml` (`ShootSound`, `AimSound`, `CancelAimSound`, `ReloadSound`, `ShootEffects/Effect@Name`), enemy/crew `HurtSound` / `DeathEffect`, `entities.projectiles.xml` (`ProjectileEffect`, `MuzzleEffect`, `EffectOnEnd`), `speakers.xml` (`Voice@Cue/Speed`, `Portrait`, `RadioPortrait`) |
+| Jobs / personal abilities | `personas.xml` → `DefaultWeapon` (+ `outsets.xml` `Crew/Jobs/Job/JobName`), `PersonalUpgrade1/2`, `ReplacePersonalUpgrade` |
+| Random start | `outsets.xml` → `new_game`, `new_game_skip_tutorial` (`Resources`, `Items`) |
+| Sub / loot decks | `ship_equipment.xml` → `WeaponMounts/Mount@Weapon`, `entities.worldmap.xml` → `wm_enemy_*` `WeaponMounts`, `ship_upgrades.xml` → `CostFragments`; `loot_tables.xml` → `Entry@Count` |
+| World map | `WorldMap.tmx` (`Entities` layers only): whirlpools — `Destination` property; loot (`wm_loot`, `wm_loot_big`, `wm_loot_fragments`) — `x`/`y`; enemies and mines (`wm_enemyspawn`, kind = tile `gid` → `Entities.tsx` `EnemyDefinition`) and rocks (`wm_spike_rocks`) — `gid` + `width`/`height` (scale kept). Layers = groups `0`..`9` (0 surface, 6–9 Atomic City); region = `Region` polygon of the same layer; region order from `outsets.xml` (`VisitedRegions`/`MissionRegion`). Roaming spawns — `worldmap_spawns.xml` → `SpawnEntry@Name` |
+| Mystery items | `Language/<lang>.csv` — weapon/utility name, `_description`, `_flavor` → `???` |
+| Mission chaos (Lua) | `Lua/Mod/swh2_randomizer.lua` + hook at the end of `Lua/Missions/*.lua`; procedural combat missions get `<Script>` `Lua/Missions/swh2_rnd_<mission>.lua`; own `modifiers.xml` (`swh2_mut_*`, `swh2_evt_*`, `swh2_golden`, `swh2_issue_*`), `edicts.xml` (`swh2_<edict>_<faction>`), strings in `Language/<lang>_mod.csv`; mission region = `Region` polygon in `WorldMap.tmx` containing its marker |
+| "No grind" challenge | `quests.xml` (+2 hidden quests per mission: `nogrind_won_*` → `nogrind_lock_*` with `LockMissions`), `worldmap_regions.xml` (`RespawnIfAchievedReputation`, loot `worldmap_ghost`), `worldmap_spawns.xml` (`wm_loot` spawns), `entities.worldmap.xml` (ships' `LootEntity`) |
 
-Не перемещаются: ключевые предметы (`key_items.xml`), предметы, упомянутые в условиях квестов
-(`quests.xml` `<Parameter>`) и в строках Lua — от них зависит сюжет. Тестовые и ни откуда не
-используемые миссии исключены.
+Never moved: key items (`key_items.xml`), items in quest conditions (`quests.xml` `<Parameter>`) and Lua strings — the
+story depends on them. Test and unreferenced missions are excluded.
 
-Опция «ключевые предметы»: ключевой предмет переносится только в место, которое сюжет (по `outsets.xml` —
-отладочные точки старта, цепочка через `Template`, со списками пройденных квестов/миссий и предметов) проходит
-РАНЬШЕ, чем предмет впервые появляется. Предметы, которые выдаёт Lua (`GiveItem`) или которые лежат ещё где-то
-(`.le`, `.tmx`, `entities.worldmap.xml`), и места с неизвестным временем (bounty, спауны карты, перемещённые миссии,
-всё пройденное в старте «skip tutorial») не участвуют.
+"Key items" option: a key item moves only to a place the story (per `outsets.xml` — debug start points, chained via
+`Template`, with lists of completed quests/missions and items) reaches EARLIER than the item first appears. Items given
+by Lua (`GiveItem`) or also placed elsewhere (`.le`, `.tmx`, `entities.worldmap.xml`), and places with unknown timing
+(bounties, map spawns, moved missions, anything done in the "skip tutorial" start) don't take part.
 
-Важно для миссий: условие квеста `mission` засчитывается, только если квест активен в момент победы
-(`mission_static` — в любое время). Поэтому миссии, нужные сюжету, не перемещаются (`Story.ProgressionMissions`).
+Missions: a quest's `mission` condition counts only if the quest is active at the moment of victory (`mission_static` —
+any time). So missions the story needs are never moved (`Story.ProgressionMissions`).

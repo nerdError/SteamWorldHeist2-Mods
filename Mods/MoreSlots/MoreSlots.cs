@@ -5,7 +5,7 @@ using SWH2.Modding;
 namespace SWH2.Mods.MoreSlots;
 
 /// <summary>
-/// More save slots (docs/EXE_NOTES.md, "Слоты сохранений"). The game keeps its slots in a std::vector of 0x108-byte
+/// More save slots (docs/EXE_NOTES.md, "Save slots"). The game keeps its slots in a std::vector of 0x108-byte
 /// profiles that is allocated once with 3 elements; save files are named by index (savegame_{:03d}.dat), the
 /// current slot is the session int Session.CurrentProfile, and everything else indexes into the vector. Only the
 /// allocation and three loops hard-code the 3. The main menu instantiates one main_menu_profile_slot template per
