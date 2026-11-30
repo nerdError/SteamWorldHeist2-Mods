@@ -24,6 +24,8 @@ do
 		give = function(item) GiveItem(item, true) end,
 		-- The game's own way from one mission into another (marooned_mother.lua): this one ends, that one loads.
 		mission = function(id) ChangeMission(id) end,
+		-- Out of a bar/ship/shop (roaming scene) or a mission straight to the world map (QuitForfeits uses it too).
+		map = function() ExitMissionToWorldMap() end,
 	}
 
 	run(function() C.Enter(cheatScript) end)

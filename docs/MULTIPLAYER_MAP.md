@@ -141,8 +141,11 @@ Depth via SetEntityDepth `0x6bcf10` (actors when the line's depth changes; sub f
 OnPlayerDepthChanged not fired). Day only compared (probe log `day host H me G`; save sync repairs). Stand self-test
 (probe on, host): 20 s on the map spawns a copy of the first actor's definition 2500 units off the sub, 28 s depth 1,
 36 s destroy. Stand gate: guest made 2 (test + a real `wm_enemy_ship_loot`), destroyed 2 (test + real id 3524), 1 depth
-set, final sums of 702 actors equal. Not seen yet: sub depth change (autopilot E at the start area did not dive), day
-change, an adoption. Not mirrored: enemy HP/projectiles, encounter popups (P3).
+set, final sums of 702 actors equal. Dive run (Coop 2.17.1, `--dive --start <nettest_starts/map_dive_endgame.dat>` = the
+player's finished-game save, loads ON the map by a dive spot; E/Q dive/rise only work at such spots): host depth 0->1->0->1,
+guest sub depth follows (`sub depth host H me G`), spawn made 1 destroyed 1, final sums of 420 actors equal. Not seen
+yet: day change, an adoption. Autopilot `cheat <cmd> [arg]` writes a CheatMenu command (CheatMenu 1.2 `map` =
+ExitMissionToWorldMap). Not mirrored: enemy HP/projectiles, encounter popups (P3).
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is

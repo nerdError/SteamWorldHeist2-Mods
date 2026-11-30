@@ -204,7 +204,7 @@ public static class NetTest
     /// the pause menu's Load checkpoint): its dll asks for a save, the guest's is to quit and join from it.</param>
     /// <param name="rejoinSec">The guest quits to the main menu this long into its battle (autopilot "quit"); its dll is to
     /// take the host's latest save of the battle, Continue by itself and replay on from there (compared from that save).</param>
-    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0, bool talkKeys = true, bool sail = false)
+    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0, bool talkKeys = true, bool sail = false, bool dive = false)
     {
         differs = true;
         stand = string.Equals(Path.GetFullPath(host.Root), Path.GetFullPath(guest.Root), StringComparison.OrdinalIgnoreCase);
@@ -235,6 +235,11 @@ public static class NetTest
         string[] sailing = { "wait 8000", "hold d 4000", "wait 1000", "hold s 3000", "wait 1000", "hold a 4000", "wait 1000", "hold w 3000",
                              "key e", "wait 3000", "hold d 6000", "hold shift 2000", "key q", "wait 4000" };
         if (mapQuit && sail) hostScript.AddRange(sailing);
+        // --dive (with --start <a save on the world map by a dive spot>, e.g. the player's own late-game save): the host dives
+        // and rises a few times (sub depth mirror), sails a bit, then both quit.
+        string[] diveHost = { "wait 25000", "key e", "wait 5000", "hold d 2000", "wait 2000", "key e", "wait 5000",
+                              "key q", "wait 4000", "hold a 2000", "key q", "wait 5000", "key e", "wait 16000", "quit" };
+        if (dive) hostScript.AddRange(diveHost);
         if (checkpointSec > 0) hostScript.AddRange(new[] { $"wait {checkpointSec * 1000}", "checkpoint" });
         // --aim SEC: that long in, the host's 1st crewmate "aims" for 40 s (aim lines; the guest is to show it, --shots).
         if (aimSec > 0) hostScript.AddRange(new[] { $"wait {aimSec * 1000}", "aim 1 40" });
@@ -269,6 +274,7 @@ public static class NetTest
         // muted while it follows the host's sub.
         string[] guestMap = sail ? new[] { "wait 8000", "key return", "wait 2000", "hold a 4000", "wait 1000", "hold w 3000", "hold shift 2000", "wait 40000", "quit" } : new[] { "wait 30000", "quit" };
         if (mapQuit) guestScript.AddRange(toMap.Concat(guestMap));
+        if (dive) guestScript.AddRange(new[] { "wait 50000", "hold e 1000", "wait 50000", "quit" });   // e muted while following
         if (!talkKeys) { guestScript.Remove("cutscenes on"); guestScript.Insert(0, "mouse on"); }
         File.WriteAllLines(Path.Combine(GuestDir, "swh2_net_autorun.txt"), guestScript);
         if (stand) sb.AppendLine($"Test stand: {host.Root}, host = game instance {StandHostInstance} ({HostDir}), guest = instance {StandHostInstance + 1} ({GuestDir}).");

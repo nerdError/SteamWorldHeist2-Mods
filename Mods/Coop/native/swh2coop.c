@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "netplay.h"
 #include "steamnet.h"
 
@@ -304,9 +305,11 @@ static short __cdecl HookGetAxis(void *gc, int axis)
  *   popups on|off    confirm tutorial popups (return) 1.5 s after they are shown
  *   cutscenes on|off click through dialogue: return once a second while the mission Lua says one is on
  *                    (swh2_net_cutscene.txt = 1, coop.lua C.netCutscene)
+ *   cheat <cmd> [arg] CheatMenu command (swh2_cheats_cmd.txt in the instance dir; runs in a mission/bar script, e.g.
+ *                    "map" = ExitMissionToWorldMap)
  * Every command run is logged to swh2_coop_input.log ("auto: ...").
  */
-static wchar_t autoPath[MAX_PATH], cutscenePath[MAX_PATH];
+static wchar_t autoPath[MAX_PATH], cutscenePath[MAX_PATH], cheatPath[MAX_PATH];
 static int autoCutscenes, autoEnterMs, autoOver;   /* autoOver: "over" waits for the mission's end in the netplay log */
 static ULONGLONG autoEnterPressed, autoEnterSince;   /* "enter": a battle that runs after the command (not the last one) */
 static ULONGLONG autoCutPolled, autoCutPressed;
@@ -400,6 +403,12 @@ static void AutoStep(void)
         }
         if (strcmp(cmd, "checkpoint") == 0) { NetLoadCheckpoint(); continue; }
         if (strcmp(cmd, "aim") == 0) { int o = 1, sec = 20; sscanf(line, "%*s %d %d", &o, &sec); NetTestAim(o, sec); continue; }
+        if (strcmp(cmd, "cheat") == 0)
+        {
+            FILE *c = _wfopen(cheatPath, L"a");
+            if (c) { fprintf(c, "auto%llu %lld %s", now, (long long)time(NULL), line + 6); if (!strchr(line, '\n')) fputc('\n', c); fclose(c); }
+            continue;
+        }
         if (strcmp(cmd, "mouse") == 0) { autoMouse = strcmp(arg, "on") == 0; continue; }
         if (strcmp(cmd, "cutscenes") == 0) { autoCutscenes = strcmp(arg, "on") == 0; continue; }
         if (strcmp(cmd, "popups") == 0) { autoPopups = strcmp(arg, "on") == 0; autoPopupSeen = NetPopupTick(); continue; }
@@ -647,6 +656,7 @@ static void Install(void)
         wchar_t autorun[MAX_PATH];
         _snwprintf(autoPath, MAX_PATH, L"%s\\swh2_net_auto.txt", dir);
         _snwprintf(cutscenePath, MAX_PATH, L"%s\\swh2_net_cutscene.txt", dir);
+        _snwprintf(cheatPath, MAX_PATH, L"%s\\swh2_cheats_cmd.txt", dir);
         DeleteFileW(cutscenePath);
         _snwprintf(autorun, MAX_PATH, L"%s\\swh2_net_autorun.txt", dir);
         if (MoveFileExW(autorun, autoPath, MOVEFILE_REPLACE_EXISTING)) autoOn = 1;
