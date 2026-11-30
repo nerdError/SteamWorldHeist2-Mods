@@ -217,7 +217,12 @@ public static class NetSession
                 step?.Invoke("save");
                 var got = FetchSave(host, port);
                 var (data, hostFile) = (got.Data, got.HostFile);
+                // This PC's copy of the same campaign is newer (the host plays an older copy): say so before replacing it.
+                if (got.Campaign.Length > 0 && CoopCampaign.NewerCopy(saves, got.Campaign, got.Stamp) is { } newer)
+                    sb.AppendLine($"NOTE: your slot {newer.Slot + 1} has a newer copy of this co-op campaign ({newer.Copy.Saved:yyyy-MM-dd HH:mm}) than the host's " +
+                                  $"({DateTime.FromFileTimeUtc((long)got.Stamp).ToLocalTime():yyyy-MM-dd HH:mm}): to go on from yours, host it yourself from that slot.");
                 var kept = saves.Put(p.GuestSlot, data);
+                if (got.Campaign.Length > 0) new CoopCampaign(got.Campaign, "guest", got.HostNick, name, got.Stamp).Write(saves.SlotPath(p.GuestSlot));
                 // A save from inside the host's mission: the game takes the host's battle from where it was saved.
                 if (got.LogFrom > 0) lines.Add($"from {got.LogFrom} {got.TurnEnds} {(got.InBattle ? "battle" : "map")}");
                 lines.Add($"slot {saves.SlotPath(p.GuestSlot)}");   // the game puts the host's next battles there itself
@@ -256,14 +261,27 @@ public static class NetSession
     /// "save &lt;size&gt; &lt;file name&gt; &lt;log bytes&gt; &lt;turn ends&gt;" + the bytes, or "nosave &lt;reason&gt;". Log bytes &gt; 0:
     /// the save was written inside the host's mission, when its log was that long.
     /// </summary>
-    public sealed record Fetched(byte[] Data, string HostFile, long LogFrom, int TurnEnds, bool InBattle);
+    public sealed record Fetched(byte[] Data, string HostFile, long LogFrom, int TurnEnds, bool InBattle, string Campaign = "", ulong Stamp = 0, string HostNick = "");
 
     public static Fetched FetchSave(string host, int port, int timeoutMs = 8000)
     {
         using var client = Connect(host, port, timeoutMs);
         var stream = client.GetStream();
-        string line = Ask(stream, "getsave", host, port);
+        // "getsave 2 0": "save2 <size> <log bytes> <turn ends> <battle|map> <stamp> <campaign> <host nick>	<file>" (nettcp.c)
+        string line = Ask(stream, "getsave 2 0", host, port);
         if (line.StartsWith("nosave ", StringComparison.Ordinal)) throw new InvalidOperationException("The host has no save to give: " + line.Substring(7));
+        string v2File = "", campaign = "", hostNick = "";
+        ulong stamp = 0;
+        if (line.StartsWith("save2 ", StringComparison.Ordinal))
+        {
+            int tab = line.IndexOf('	');
+            var f = (tab > 0 ? line.Substring(0, tab) : line).Split(' ');
+            if (f.Length < 8 || !ulong.TryParse(f[5], out stamp)) throw new InvalidOperationException($"Unexpected answer from the host: {line}");
+            v2File = tab > 0 ? line.Substring(tab + 1) : "save";
+            campaign = f[6] == "-" ? "" : f[6];
+            hostNick = f[7] == "-" ? "" : f[7];
+            line = $"save {f[1]} {v2File} {f[2]} {f[3]} {f[4]}";
+        }
         var parts = line.Split(' ');
         if (parts.Length < 2 || parts[0] != "save" || !int.TryParse(parts[1], out int size) || size <= 0 || size > 64 << 20)
             throw new InvalidOperationException($"Unexpected answer from the host: {line}");
@@ -283,7 +301,7 @@ public static class NetSession
         if (!withLog) { from = 0; ends = 0; }
         bool battle = withLog && parts[parts.Length - 1] == "battle" && from > 0;
         string file = string.Join(" ", parts.Skip(2).Take(parts.Length - 2 - (withLog ? 3 : 0)));
-        return new Fetched(data, file.Length > 0 ? file : "save", from, ends, battle);
+        return new Fetched(data, file.Length > 0 ? file : "save", from, ends, battle, campaign, stamp, hostNick);
     }
 
     static TcpClient Connect(string host, int port, int timeoutMs)

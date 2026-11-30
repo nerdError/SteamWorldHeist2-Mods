@@ -70,6 +70,10 @@ int NetTcpRebase(long long to);
  * 0 still running / nothing started). */
 int NetTcpFetchStart(void);
 int NetTcpFetchTake(char **data, int *len, long long *from, int *ends, int *battle);
+/* Guest, after a take: the host save's stamp (its write time, FILETIME), campaign id and host nick ("save2"). */
+void NetTcpFetchInfo(unsigned long long *stamp, char *campaign, int campaignMax, char *nick, int nickMax);
+/* Host: what "save2" answers carry (the campaign id of the shared slot, the host's nick). */
+void NetTcpSetCampaign(const char *id, const char *nick);
 /* Guest, called by swh2coop.c from the main loop (every frame, menus too): the next battle without a restart. */
 /* Guest: why the last fetch failed (the host's answer or what went wrong). */
 const char *NetTcpFetchError(void);

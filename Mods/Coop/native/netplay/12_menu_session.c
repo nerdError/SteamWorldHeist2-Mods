@@ -473,11 +473,15 @@ static void GuestHostWatch(void)
     }
 }
 
+static void CampaignWatch(void);
+static void CampaignStore(const char *data, int len);
+
 void NetIdle(void)
 {
     MenuInfo();   /* before the main menu is built too: its labels read the texts then */
     if (me) { StateWatch(); GuestLogFlush(); }
     if (me == 2 && live) GuestHostWatch();
+    CampaignWatch();
     if (me != 1 && SteamNetAvailable()) SteamJoinWatch();
     if (me == 2) SteamVersionCheck();
     if (me != 2 || !live || !guestSlotPath[0]) return;
@@ -516,6 +520,7 @@ void NetIdle(void)
     if (took == 1)
     {
         hostSaveSeen = 1;
+        CampaignStore(data, len);
         long long seen = NetTcpBase() + scriptOffset;   /* host log bytes this guest has played */
         if (from != loggedFrom)
         {

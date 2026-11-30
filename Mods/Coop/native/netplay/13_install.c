@@ -182,11 +182,14 @@ static void SetFrom(const char *text)
 }
 
 /* "save <path>" (UTF-8): the save file the host gives a guest's loader. */
+static wchar_t hostSavePath[MAX_PATH];   /* host: the shared slot file (14_campaign.c) */
+static void CampaignStart(void);
 static void SetSharedSave(const char *utf8)
 {
     wchar_t path[MAX_PATH];
     if (!MultiByteToWideChar(CP_UTF8, 0, utf8, -1, path, MAX_PATH)) return;
     NetTcpSetSave(path);
+    wcscpy(hostSavePath, path);
     const wchar_t *p = wcsstr(path, L"savegame_");
     if (!p || swscanf(p + 9, L"%d", &hostSlotIndex) != 1) hostSlotIndex = -1;
 }
@@ -474,6 +477,7 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         else DeleteFileW(ai);
     }
 
+    CampaignStart();
     if (hostPort > 0)
         NetLog(NetTcpHost(bindAddr, hostPort, outPath) ? "# host: guests connect to %s port %d" : "# ERROR: host on %s port %d not started",
                bindAddr[0] ? bindAddr : "any address,", hostPort);

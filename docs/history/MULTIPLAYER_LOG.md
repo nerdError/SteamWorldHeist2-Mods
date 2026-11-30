@@ -661,3 +661,9 @@ Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_2026
   no Lua spawn (`waited … script 6/12`), actors 364/365 missing → rejoin. The aicrew-only rule "a host turn end only
   once that faction's turn is on here" (`fa=` in the end line) now holds for every guest; the host always logs `fa=`.
   FinishFaction line shows both factions. Stand `--guest-plays`: guest 0 DIFF. Unverified that the banner was the cause.
+
+## Coop 2.14.0 — P1 shared campaign save (2026-11-30, stand only)
+- Guest copies every new host save into its co-op slot (`getsave 2`, `14_campaign.c`), own saving off (`0xea27f1`),
+  side file `<slot>.coop.txt`. Stand `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --after 40 --names Hosty,Guesty`:
+  0 DIFF, host's post-mission map save (18:04:07) in the guest slot 4 s later, byte-identical, side files agree.
+- Not tested: role swap (guest hosts its copy: same campaign id), 2 missions in a row, real players.

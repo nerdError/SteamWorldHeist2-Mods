@@ -86,3 +86,4 @@ typedef void *(*ActorStorage_t)(void *components, void *out);
 #include "netplay/11_scene.c"
 #include "netplay/12_menu_session.c"
 #include "netplay/13_install.c"
+#include "netplay/14_campaign.c"

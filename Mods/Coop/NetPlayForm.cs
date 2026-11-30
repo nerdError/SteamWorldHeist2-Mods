@@ -64,7 +64,12 @@ public sealed class NetPlayForm : Form
         List<SaveBanks.Slot> slots = _game == null ? [] : SaveBanks.ForGame(_game)?.Slots() ?? [];
         _share.Items.Add(new ShareItem(NetSession.NewGameShare, "a new game (first mission)"));
         _share.Items.Add(new ShareItem(-1, "the most recently saved slot"));
-        foreach (var s in slots.Where(s => s.Used)) _share.Items.Add(new ShareItem(s.Index, $"slot {s.Index + 1} — saved {s.Modified:yyyy-MM-dd HH:mm}"));
+        var saves = _game == null ? null : SaveBanks.ForGame(_game);
+        foreach (var s in slots.Where(s => s.Used))
+        {
+            string coop = saves == null ? "" : CoopCampaign.Label(saves.SlotPath(s.Index));
+            _share.Items.Add(new ShareItem(s.Index, $"slot {s.Index + 1} — " + (coop.Length > 0 ? coop : $"saved {s.Modified:yyyy-MM-dd HH:mm}")));
+        }
         _share.SelectedItem = _share.Items.Cast<ShareItem>().FirstOrDefault(i => i.Slot == p.ShareSlot) ?? _share.Items[0];
         _getSave.Checked = p.GetSave;
         _steam.Checked = p.Steam;

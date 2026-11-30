@@ -18,8 +18,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   7 class Localization · 11 Load() · 25 Get()
 - `LuaPatcher.cs` (80) — Shared helpers for Lua mods (proven recipe, docs/MODDING.md "Lua mod recipe").
   7 class LuaPatcher · 16 AddGlobalModule() · 43 AppendToMissionScripts() · 61 AddStrings()
-- `SaveBanks.cs` (216) — Save banks: copies of single save slots kept outside the game, so any number of runs can be swapped into the game's slots.
-  10 class SaveBanks · 35 ForGame() · 43 Accounts() · 54 record Slot · 59 record Bank · 68 Slots() · 80 Banks() · 90 ReadBank() · 107 Find() · 110 CleanName() · 119 Store() · 144 Load() · 166 Put() · 182 SlotPath() · 184 Delete() · 190 Rename()
+- `SaveBanks.cs` (224) — Save banks: copies of single save slots kept outside the game, so any number of runs can be swapped into the game's slots.
+  10 class SaveBanks · 37 ForGame() · 45 Accounts() · 56 record Slot · 61 record Bank · 71 Slots() · 83 Banks() · 93 ReadBank() · 110 Find() · 113 CleanName() · 122 Store() · 148 Load() · 173 Put() · 190 SlotPath() · 192 Delete() · 198 Rename()
 - `X64.cs` (89) — Tiny x64 emitter for code generated at install time (stubs whose content depends on the mods, e.g.
   10 class X64 · 20 Bytes() · 21 Label() · 22 Address() · 29 Call() · 30 Jmp() · 31 Jmp() · 32 Je() · 33 Jne() · 36 LeaRax() · 38 MovRspRax() · 40 MovRspImm() · 42 MovRaxImm64() · 44 LeaRsp() · 45 Disp8() · 47 MovRcxRipQword() · 48 XorEdxEdx() · 49 MovRcxRsi() · 51 CmpByte() · 53 MovByte() · 55 SeteByte() · 56 SubRsp() · 57 AddRsp() · 59 SaveXmm() · 60 LoadXmm() · 64 MulssXmm0() · 65 AddssXmm0() · 66 StoreXmm0() · 67 StoreXmm0() · 69 PushVolatile() · 70 PopVolatile() · 72 Float() · 73 Ascii() · 74 Align() · 76 ToArray() · 87 enum Reg
 - `XmlDoc.cs` (232) — An XML/.de/.me file loaded for editing.

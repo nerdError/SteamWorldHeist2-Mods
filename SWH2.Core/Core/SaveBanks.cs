@@ -10,7 +10,9 @@ namespace SWH2.Core;
 public sealed class SaveBanks
 {
     public const int GameSlots = 3;
-    const string Dat = "savegame.dat", Backup = "savegame.dat.backup", Info = "bank.txt";
+    const string Dat = "savegame.dat", Backup = "savegame.dat.backup", Info = "bank.txt", Coop = "savegame.dat.coop.txt";
+    /// <summary>Next to a slot file: NE Co-op's shared-campaign side file (Mods/Coop/CoopCampaign.cs); moves with the slot.</summary>
+    public const string CoopSuffix = ".coop.txt";
     const string AutoPrefix = "auto ";
     const int KeepAuto = 20;
 
@@ -63,6 +65,7 @@ public sealed class SaveBanks
 
     string SlotFile(int slot) => Path.Combine(SaveDir, $"savegame_{slot:000}.dat");
     string SlotBackup(int slot) => SlotFile(slot) + ".backup";
+    string SlotCoop(int slot) => SlotFile(slot) + CoopSuffix;
 
     /// <summary>Slots 0..count-1, plus any higher slot that has a file (e.g. from More Save Slots).</summary>
     public List<Slot> Slots(int count = GameSlots)
@@ -132,6 +135,7 @@ public sealed class SaveBanks
         Directory.CreateDirectory(tmp);
         File.Copy(SlotFile(slot), Path.Combine(tmp, Dat));
         if (File.Exists(SlotBackup(slot))) File.Copy(SlotBackup(slot), Path.Combine(tmp, Backup));
+        if (File.Exists(SlotCoop(slot))) File.Copy(SlotCoop(slot), Path.Combine(tmp, Coop));
         File.WriteAllLines(Path.Combine(tmp, Info), [$"slot={slot}", $"saved={DateTime.UtcNow:o}"]);
         Directory.Move(tmp, dir);
         return ReadBank(dir);
@@ -156,6 +160,9 @@ public sealed class SaveBanks
         var bak = Path.Combine(bank.Dir, Backup);
         if (File.Exists(bak)) File.Copy(bak, SlotBackup(slot), true);
         else File.Delete(SlotBackup(slot));
+        var coop = Path.Combine(bank.Dir, Coop);
+        if (File.Exists(coop)) File.Copy(coop, SlotCoop(slot), true);
+        else File.Delete(SlotCoop(slot));
         return auto;
     }
 
@@ -176,6 +183,7 @@ public sealed class SaveBanks
         File.Copy(SlotFile(slot) + ".tmp", SlotFile(slot), true);
         File.Delete(SlotFile(slot) + ".tmp");
         File.Delete(SlotBackup(slot));
+        File.Delete(SlotCoop(slot));   // the caller writes the new one, if any
         return auto;
     }
 

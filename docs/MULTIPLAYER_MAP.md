@@ -11,7 +11,7 @@ to the whole game. Write test/version results into the log, keep this file = pla
 - **Guest decides for itself**: equipment of its own crewmates (loadout), shop purchases (shared money/inventory),
   jobs/perks/personal upgrades of its own crewmates, ship upgrades.
 
-## Current state (Coop 2.13.7)
+## Current state (Coop 2.13.8; P1 in 2.14.0)
 - Missions: host-authoritative command log, guest replays; crew split alternately by appearance order.
 - Outside missions the guest is passive: after a win it sits on **its own** copy of the map (popup "waiting for host",
   `map_hook.lua`), bars/sub/shops of the host are not followed (`soloScene`), and it enters the host's next battle via
@@ -83,7 +83,14 @@ save: bank `mapcoop start` made on the stand (cheat `win` in slot 6 → map → 
    (shop/job/upgrade UIs) and which interactions are story (quest NPCs, dialogues) → host only.
 Output: section "World map internals" below filled with addresses; GOG map regenerated if new RVAs are hooked.
 
-**P1 — Shared campaign save (independent of P0, low risk).** Host pushes each new save (debounced 2 s, only when
+**P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
+already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
+unchanged, else "save2 … <stamp> <campaign> <nick>"), every new host save goes byte-for-byte into the guest's co-op slot
+(tmp + rename, `netplay/14_campaign.c` `CampaignStore`); guest saving off via the disableSave flag byte `0xea27f1`
+(CanSave `0xcc640` false; nothing in the release writes it). Side file `<slot>.coop.txt` (`campaign/role/host/partner/
+stamp`; `Mods/Coop/CoopCampaign.cs`) — host dll writes it on each own save, guest dll/loader on each copy; SaveBanks
+moves it with the slot. Loader: host slot list shows "co-op with X, as of …"; join warns when this PC has a newer copy of
+the same campaign. Not done: a separate "Co-op campaigns" list. Original plan text: Host pushes each new save (debounced 2 s, only when
 complete) as a logged `savepush <gen> <size> <sha>` + bytes over the existing channel; guest writes it to its co-op slot
 atomically (tmp + rename; game reads slots only at startup). Guest saving disabled in session. Side file with campaign
 id/generation. Loader: "Co-op campaigns" list (partner, last played, newest copy here / at partner) → Host from it.

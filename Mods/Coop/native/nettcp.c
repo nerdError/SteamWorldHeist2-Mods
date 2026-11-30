@@ -35,6 +35,11 @@
  * in a battle (NetTcpFetchStart, own thread), netplay.c writes it into the guest's slot when the main menu opens, and
  * when that save's battle loads the replay file is rebased (NetTcpRebase): it then starts at that byte of the host's
  * log, as if the guest had joined there.
+ *
+ * Shared campaign (docs/MULTIPLAYER_MAP.md, P1): the guest's game asks "getsave 2 <stamp it has>" (stamp = the save's
+ * last write time, FILETIME); the host answers "same <stamp> <log bytes> <turn ends> <battle|map>" when the file has
+ * not been written since (the guest reuses its copy), else "save2 <size> <log bytes> <turn ends> <battle|map> <stamp>
+ * <campaign id> <host nick>\t<file name>" + the bytes. Plain "getsave" keeps the old answer.
  */
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
@@ -70,7 +75,14 @@ static char shareInfo[1024];
 static long long fromOffset;                /* guest side: where in the host's log its save was made (session "from") */
 static long long saveAtLog;                 /* host side: the log's size when the shared save was last written */
 static FILETIME saveTime;                   /* host side: that save's write time */
-static int saveInBattle;                    /* host side: the tactics world was running when it was written */                 /* host side: what "getinfo" answers (session "info <text>") */
+static int saveInBattle;                    /* host side: the tactics world was running when it was written */
+static char campaignId[40], hostNick[64];   /* host side: "save2" fields (netplay 14_campaign.c, before the thread) */
+void NetTcpSetCampaign(const char *id, const char *nick)
+{
+    strncpy(campaignId, id, sizeof campaignId - 1);
+    strncpy(hostNick, nick, sizeof hostNick - 1);
+    for (char *c = hostNick; *c; c++) if (*c == '\t' || *c == ' ') *c = '_';
+}
 
 void NetTcpSetHello(const char *line) { strncpy(hello, line, sizeof hello - 2); }
 void NetTcpSetSave(const wchar_t *path) { wcsncpy(sharedSave, path, MAX_PATH - 1); }
@@ -330,8 +342,9 @@ static int EndsBefore(const wchar_t *path, long long bytes)
     return ends;
 }
 
-/* Answers a loader's "getsave": the shared save file, then the connection is closed by the caller. */
-static void SendSave(SOCKET s)
+/* Answers a loader's "getsave" (v2 = "getsave 2 <known stamp>", see the top): the shared save file, then the
+ * connection is closed by the caller. */
+static void SendSave(SOCKET s, int v2, unsigned long long known)
 {
     char head[MAX_PATH * 3 + 64];
     HANDLE f = sharedSave[0] ? CreateFileW(sharedSave, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL)
@@ -342,6 +355,17 @@ static void SendSave(SOCKET s)
         if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
         const char *why = sharedSave[0] ? "nosave the host's save file can't be read\n" : "nosave the host shares no save\n";
         SendAll(s, why, (int)strlen(why));
+        return;
+    }
+    FILETIME written;
+    unsigned long long stamp = GetFileTime(f, NULL, NULL, &written) ? ((unsigned long long)written.dwHighDateTime << 32) | written.dwLowDateTime : 0;
+    if (v2 && stamp && stamp == known)
+    {
+        CloseHandle(f);
+        WatchSave();
+        sprintf(head, "same %llu %lld %d %s\n", stamp, saveAtLog, EndsBefore(hostJob.path, saveAtLog), saveInBattle ? "battle" : "map");
+        SendAll(s, head, (int)strlen(head));
+        shutdown(s, SD_SEND);
         return;
     }
     char *data = (char *)malloc((size_t)size.QuadPart);
@@ -355,7 +379,10 @@ static void SendSave(SOCKET s)
         if (!WideCharToMultiByte(CP_UTF8, 0, name ? name + 1 : sharedSave, -1, utf8, sizeof utf8, NULL, NULL)) strcpy(utf8, "savegame.dat");
         WatchSave();
         long long from = saveAtLog;
-        sprintf(head, "save %lu %s %lld %d %s\n", (unsigned long)got, utf8, from, EndsBefore(hostJob.path, from), saveInBattle ? "battle" : "map");
+        if (v2)
+            _snprintf(head, sizeof head - 1, "save2 %lu %lld %d %s %llu %s %s\t%s\n", (unsigned long)got, from, EndsBefore(hostJob.path, from),
+                      saveInBattle ? "battle" : "map", stamp, campaignId[0] ? campaignId : "-", hostNick[0] ? hostNick : "-", utf8);
+        else sprintf(head, "save %lu %s %lld %d %s\n", (unsigned long)got, utf8, from, EndsBefore(hostJob.path, from), saveInBattle ? "battle" : "map");
         ok = SendAll(s, head, (int)strlen(head)) && SendAll(s, data, (int)got);
     }
     else SendAll(s, "nosave the host's save file can't be read\n", 42);
@@ -388,7 +415,12 @@ static SOCKET AcceptOne(SOCKET ls, int ms, char *buf, int *len, char *first, int
     *len = 0;
     first[0] = 0;
     *ok = FirstLine(s, buf, len, CHUNK, first, firstMax, 3000);
-    if (*ok && strcmp(first, "getsave") == 0) { SendSave(s); closesocket(s); return INVALID_SOCKET; }
+    if (*ok && (strcmp(first, "getsave") == 0 || strncmp(first, "getsave 2 ", 10) == 0))
+    {
+        SendSave(s, first[7] != 0, first[7] ? _strtoui64(first + 10, NULL, 10) : 0);
+        closesocket(s);
+        return INVALID_SOCKET;
+    }
     if (*ok && strcmp(first, "getstatus") == 0)
     {
         char line[sizeof statusText + 16];
@@ -686,11 +718,25 @@ int NetTcpRebase(long long to)
     return ok;
 }
 
-/* Guest: the host's save, fetched in the background (the same "getsave" as the loader's). */
+/* Guest: the host's save, fetched in the background ("getsave 2": the last one received is kept, an unchanged file
+ * is not sent again). */
 static volatile LONG fetchState;   /* 0 idle, 1 running, 2 done, 3 failed */
 static char *fetchData;
 static int fetchLen, fetchEnds, fetchBattle;
 static long long fetchFrom;
+static char *keptData;             /* fetch thread only, between fetches */
+static int keptLen;
+static unsigned long long fetchStamp;
+static char fetchCampaign[40], fetchNick[64];
+
+void NetTcpFetchInfo(unsigned long long *stamp, char *campaign, int campaignMax, char *nick, int nickMax)
+{
+    *stamp = fetchStamp;
+    strncpy(campaign, fetchCampaign, campaignMax - 1);
+    campaign[campaignMax - 1] = 0;
+    strncpy(nick, fetchNick, nickMax - 1);
+    nick[nickMax - 1] = 0;
+}
 
 static int RecvAll(SOCKET s, char *p, int n)
 {
@@ -729,27 +775,51 @@ static DWORD WINAPI FetchThread(LPVOID unused)
         DWORD ms = 15000;
         setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&ms, sizeof ms);
         int n = 0;
-        if (SendAll(s, "getsave\n", 8))
+        char ask[48];
+        sprintf(ask, "getsave 2 %llu\n", keptData ? fetchStamp : 0ull);
+        if (SendAll(s, ask, (int)strlen(ask)))
             while (n < (int)sizeof head - 1 && recv(s, head + n, 1, 0) == 1 && head[n] != '\n') n++;
         head[n] = 0;
         if (n) { _snprintf(fetchError, sizeof fetchError - 1, "answer: %.150s", head); InterlockedExchange64(&heardAt, (LONGLONG)GetTickCount64()); }
         unsigned long size = 0;
-        char name[MAX_PATH], where[16] = "";
+        unsigned long long stamp = 0;
+        char where[16] = "", campaign[40] = "", nick[64] = "";
         long long from = 0;
         int ends = 0;
-        if (sscanf(head, "save %lu %259s %lld %d %15s", &size, name, &from, &ends, where) == 5 && size > 0 && size <= 64u * 1024 * 1024)
+        if (sscanf(head, "same %llu %lld %d %15s", &stamp, &from, &ends, where) == 4 && keptData && stamp == fetchStamp)
         {
-            char *data = (char *)malloc(size);
-            if (data && RecvAll(s, data, (int)size) && memcmp(data, "SWH2", 4) == 0)
+            char *data = (char *)malloc(keptLen);
+            if (data)
             {
+                memcpy(data, keptData, keptLen);
+                size = (unsigned long)keptLen;
                 fetchData = data;
-                fetchLen = (int)size;
-                fetchFrom = from;
-                fetchEnds = ends;
-                fetchBattle = strcmp(where, "battle") == 0;
-                ok = 1;
             }
-            else free(data);
+        }
+        else if (sscanf(head, "save2 %lu %lld %d %15s %llu %39s %63[^\t]", &size, &from, &ends, where, &stamp, campaign, nick) == 7
+                 && size > 0 && size <= 64u * 1024 * 1024)
+        {
+            char *data = (char *)malloc(size), *copy = (char *)malloc(size);
+            if (data && copy && RecvAll(s, data, (int)size) && memcmp(data, "SWH2", 4) == 0)
+            {
+                memcpy(copy, data, size);
+                free(keptData);
+                keptData = copy;
+                keptLen = (int)size;
+                fetchStamp = stamp;
+                strcpy(fetchCampaign, campaign);
+                strcpy(fetchNick, nick);
+                fetchData = data;
+            }
+            else { free(data); free(copy); }
+        }
+        if (fetchData)
+        {
+            fetchLen = (int)size;
+            fetchFrom = from;
+            fetchEnds = ends;
+            fetchBattle = strcmp(where, "battle") == 0;
+            ok = 1;
         }
         closesocket(s);
     }
