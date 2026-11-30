@@ -132,6 +132,18 @@ id with `MapPlace` (same as its sub) for 1.5 s after the last line. Probe log ev
 missing, script/enemy/move/behavior skipped every guest frame. Not mirrored yet: spawns/despawns (only counted; 0 in the
 stand run), enemy HP/projectiles, depth, day clock, encounter popups (P3).
 
+**P2 step 3 BUILT (Coop 2.17.0, `netplay/20_map_spawn.c`):** host `mapnew id def x y depth hx hy` / `mapgone id`, actor
+depth as the 8th field of each `mapen` entry, `mapsnap ... d=<sub depth> day=<day>`. Guest keeps host id -> own id
+(`EnemySlot.local`): identity for actors present at its map entry; on `mapnew` it adopts its own new actor of the same
+definition within 600 units (own new actors found by a 200 ms scan) or spawns one (`0x6bcec0`, definition by name);
+`mapgone` destroys the mapped one (`0x5716b0`); own new actors not adopted within 3 s are destroyed while following.
+Depth via SetEntityDepth `0x6bcf10` (actors when the line's depth changes; sub from `d=`, also writes scene `+0x1078`,
+OnPlayerDepthChanged not fired). Day only compared (probe log `day host H me G`; save sync repairs). Stand self-test
+(probe on, host): 20 s on the map spawns a copy of the first actor's definition 2500 units off the sub, 28 s depth 1,
+36 s destroy. Stand gate: guest made 2 (test + a real `wm_enemy_ship_loot`), destroyed 2 (test + real id 3524), 1 depth
+set, final sums of 702 actors equal. Not seen yet: sub depth change (autopilot E at the start area did not dive), day
+change, an adoption. Not mirrored: enemy HP/projectiles, encounter popups (P3).
+
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
 unchanged, else "save2 … <stamp> <campaign> <nick>"), every new host save goes byte-for-byte into the guest's co-op slot
@@ -211,6 +223,10 @@ guest" first.
 | Mission info UI | `0x6e7180` | "No mission for encounter {}" |
 | Player simulator / start position | `0x6c8240` → `0x6c90b0` | outset start, bar fallback |
 | Map sub-simulators (members of WorldMapSimulator, ctor `0x6d1c50`; update fn called from `0x6d3350`) | `+0x308` Position, `+0x320` Camera (`0x5731b0`), `+0x328` Sequence (`0x57bb10`), `+0x330` BaseEntity (`0x743480`), `+0x338` WorldMapPlayer (`0x6c5ab0`), `+0x340` WorldMapEncounter (`0x69c3e0`), `+0x358` Day (`0x13a3d0`), `+0x360` Fow, `+0x370` WorldText (`0x5868a0`), `+0x378` Quest (`0x1475b0`), `+0x388` Audio (`0x569110`), `+0x398` Conversation (`0x12bab0`), `+0x3a0` TutorialPopUp (`0x152bd0`), `+0x3a8` WorldMapScript (`0x6cdc00`), `+0x3b0` Cordon (inline), `+0x3b8` WorldMapEnemy (`0x6a6ec0`), `+0x3c0` WorldMapMovement (`0x6bdc10`), `+0x3c8` RigidPhysics (`0x3e7b40`), `+0x3d8` WorldMapBehavior (`0x695620`), `+0x3e0` WorldMapDeath, `+0x3e8` ShipAudio (`0x6d0360`), `+0x3f0` Music (`0x6c3d70`), `+0x400` Tutorial (`0x6d3bb0`), `+0x408` Whirlpool (`0x6d3eb0`), `+0x410` Bark (`0x122490`) | `0x6a8240` (old "EnemySim") is NOT the enemy simulator update; `0x6c2060` is called inside the movement sim. Table getter for RigidPhysicsComponent `0x371160(store)` (same shape as Position `0xd2580`), generic find `0xcdc90(table, id)` |
+| Map entity spawn / destroy (WorldMapEntitySimulator = `[mapSim+0x330]`) | `0x6bcec0(entSim, u32* outId, EntityDefinition*, vec2* pos, int depth, vec2* dir)` create + activate (`0x6bcdc0` create only → `0x570f80` → EntityStore::Create `0x742db0`, id = `++[scene+0xce8]`, never reused); destroy `0x5716b0(entSim, id)` deferred (flushed by `0x743480` at the start of the map update); exists `0x7433e0(store, id)` | spawners: map load `0x6bc4c0`, enemy respawn `0x6a8240` (Lua RespawnSpawned, day begin), SpawnOnDeath `0x6b1c30`, reputation `0x6b5190`, encounters `0x69f3b0`/`0x69fc90`/`0x6a1290`, cordon `0x697d90`, player `0x6c8240`, quest `0x1475b0` |
+| Definition by name | `0xbad10(0xeb3560, string_view*)` → slot (== capacity `[map+0x18]` = none); index = int at `[map+0x28] + slot*0x28 + 0x20`; def = `*([0xeb3548] + index*16)` | global, filled at data load |
+| Depth | WorldMapDepthComponent (table `0xd51f0`) `+0x10` int; set `0x6bcf10(entSim, id, depth)` (moves the body to that depth's Box2D world, children too); sub depth also scene `+0x1078` (player sim `0x6c5f40` on Q/E), then signal `0xcfb10(scene+0xae8)` → Lua OnPlayerDepthChanged | |
+| Day | int GameState `+0x1fc` (GameState = `[DaySim(mapSim+0x358) + 0x10]`, persistent); `0x13a3d0` increments when DaySim `+0x39` set; BeginDay `0x13bae0` (respawn `0x6a8240`, Lua OnDayBegan) | no time-of-day clock |
 | Map Lua load | `0x6cd4e0` (`Lua/WorldMap/worldmap.lua`) | registrar `0x6735e0` (LUA_API.md) |
 | Region entered | `0x6c5ab0` | `worldmap_enter_region`; runs every frame (check, not event) |
 | Quest rewards | `0x149320(questSim, …)` → `0x14afe0` → GiveQuestRewards `0x14b220` | callers: map `0x6d31a8`, `0x4807af`, `0xcfc31`, quest sim `0x146e25`, master loot `0x3ae8bd` |

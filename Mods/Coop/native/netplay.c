@@ -92,3 +92,4 @@ typedef void *(*ActorStorage_t)(void *components, void *out);
 #include "netplay/17_map_watch.c"
 #include "netplay/18_map_follow.c"
 #include "netplay/19_map_enemies.c"
+#include "netplay/20_map_spawn.c"

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -230,10 +230,10 @@ public static class NetTest
         string[] toMap = winSec > 0 ? new[] { "over", "cutscenes off", "popups off", "wait 6000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return" }
                                     : new[] { "over", "cutscenes off", "popups off", "wait 8000", "key down", "wait 800", "key return" };
         if (mapQuit) hostScript.AddRange(toMap);
-        // --sail (with --map-quit): the host steers its sub on the world map (WASD held) ~40 s — map probe: does the clock /
+        // --sail (with --map-quit): the host steers its sub on the world map (WASD held, one dive E / rise Q) ~40 s — map probe: does the clock /
         // do enemies run only while sailing.
         string[] sailing = { "wait 8000", "hold d 4000", "wait 1000", "hold s 3000", "wait 1000", "hold a 4000", "wait 1000", "hold w 3000",
-                             "wait 3000", "hold d 6000", "hold shift 2000", "wait 4000" };
+                             "key e", "wait 3000", "hold d 6000", "hold shift 2000", "key q", "wait 4000" };
         if (mapQuit && sail) hostScript.AddRange(sailing);
         if (checkpointSec > 0) hostScript.AddRange(new[] { $"wait {checkpointSec * 1000}", "checkpoint" });
         // --aim SEC: that long in, the host's 1st crewmate "aims" for 40 s (aim lines; the guest is to show it, --shots).

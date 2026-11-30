@@ -36,7 +36,9 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   29 MapRead() · 38 MapClassOf() · 51 MapPos() · 64 MapDefName() · 75 MapHex() · 88 MapDump() · 144 HookMapUpdate() · 171 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (255) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  30 MapTableOf() · 46 MapEachIn() · 63 MapFindFn() · 72 MapComponentOf() · 80 FollowScene() · 89 FollowStart() · 102 FollowFromLine() · 112 FollowRead() · 134 FollowDist() · 144 MapPlace() · 175 MapExtrapolate() · 188 FollowWrite() · 199 FollowTick() · 250 NetMapFollow()
-- `19_map_enemies.c` (247) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
-  33 EnemySlotOf() · 50 MapFindIn() · 57 MapTableCall() · 65 EnemyStart() · 82 EnemyFlush() · 90 EnemyScanFn() · 130 EnemyScan() · 153 EnemyLine() · 173 EnemyApply() · 193 EnemySumFn() · 207 EnemyReport() · 220 MapQuiet() · 225 QuietCall() · 236 EnemyInstall()
+- `18_map_follow.c` (271) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  36 MapTableOf() · 52 MapEachIn() · 69 MapFindFn() · 78 MapComponentOf() · 86 FollowScene() · 95 FollowStart() · 108 FollowFromLine() · 120 FollowRead() · 142 FollowDist() · 152 MapPlace() · 183 MapExtrapolate() · 196 FollowWrite() · 207 FollowTick() · 266 NetMapFollow()
+- `19_map_enemies.c` (270) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
+  43 EnemySlotOf() · 60 MapFindIn() · 67 MapTableCall() · 75 EnemyStart() · 94 EnemyFlush() · 102 EnemyScanFn() · 144 EnemyScan() · 168 EnemyLine() · 190 EnemyApply() · 214 EnemySumFn() · 228 EnemyReport() · 242 MapQuiet() · 247 QuietCall() · 258 EnemyInstall()
+- `20_map_spawn.c` (312) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
+  46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 170 SpawnScanFn() · 188 SpawnTick() · 213 SpawnSetDepth() · 222 SpawnPlayerDepth() · 232 SpawnPickFn() · 246 SpawnSelfTest() · 279 MapDay() · 289 SpawnReport() · 300 SpawnInstall()

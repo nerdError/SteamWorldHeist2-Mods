@@ -3,7 +3,7 @@
  * FOLLOW_MS logs the actors (WorldMapActorComponent entities except its sub) whose motion left the dead reckoning of their
  * last line ("mapen t= |id x y hx hy vx vy|..."), and actors that appeared / are gone ("mapnew id def x y" / "mapgone
  * id"). Guest: puts the latest state of each into its entity with the same id (ids are equal after loading the same
- * save) like its sub (MapPlace). New / gone actors are not mirrored yet, only counted (probe log, every 5 s). */
+ * save) like its sub (MapPlace); new / gone actors and depth: 20_map_spawn.c. Probe log every 5 s: counts + sums. */
 
 typedef void *(*MapTableOf_t)(void *store);
 #define RVA_MapRigidTable 0x371160      /* RigidPhysicsComponent table of an entity store */
@@ -19,7 +19,9 @@ typedef void *(*MapTableOf_t)(void *store);
 #define ENEMY_PER_LINE 24
 #define ENEMY_REPORT_MS 5000
 
-typedef struct { int key, gen; MapSnap s; } EnemySlot;   /* key = id + 1 (0 = free); gen -1 = gone (host) */
+/* key = host id + 1 (0 = free); gen -1 = gone (host); local = guest's own id + 1 (0 = not mapped); depthSet: guest must
+ * apply s.depth */
+typedef struct { int key, gen, local, depthSet; MapSnap s; } EnemySlot;
 static EnemySlot enemies[ENEMY_SLOTS];
 static int enemyGen, enemyBaseline, enemyPlayer;
 static char *enemyStore, *enemyActorTable;
@@ -29,6 +31,14 @@ static MapUpdate_t quietReal[4];
 static long quietSkips[4];
 static long enemySent, enemyLines, enemyApplied, enemyMissing, enemyNew, enemyGone, enemyBad;
 static ULONGLONG enemyNextReport;
+static int MapQuiet(void);
+static void SpawnStart(void);
+static int SpawnBaselineFn(void *ctx, int id, char *actor);
+static void SpawnQueue(int gone, const char *p);
+static void SpawnTick(char *mapSim, ULONGLONG now);
+static void SpawnSetDepth(char *mapSim, void *depthTable, int id, int d);
+static void SpawnReport(void);
+static void SpawnInstall(void);
 
 static EnemySlot *EnemySlotOf(int id, int add)
 {
@@ -73,11 +83,13 @@ static void EnemyStart(char *scene, int player)
     /* the generic finder must give the same component as the node walk, else that table is not written */
     enemyActorOk = enemyActorTable && followActor && MapFindIn(enemyActorTable, player) == followActor;
     enemyRigidOk = followBody && MapFindIn(MapTableCall(mapRigidTable), player) == followBody;
+    SpawnStart();
+    MapEachIn(enemyActorTable, SpawnBaselineFn, NULL);
     if (probeLog) fprintf(probeLog, "# enemies: actor table %p (find %s), rigid find %s, quiet hooks %d %d %d %d\n", enemyActorTable,
                           enemyActorOk ? "ok" : "off", enemyRigidOk ? "ok" : "off", !!quietReal[0], !!quietReal[1], !!quietReal[2], !!quietReal[3]);
 }
 
-typedef struct { void *pos, *rigid; ULONGLONG now; char line[ENEMY_PER_LINE * 64 + 64]; int len, n; } EnemyScanCtx;
+typedef struct { void *pos, *rigid, *depth; ULONGLONG now; char line[ENEMY_PER_LINE * 64 + 64]; int len, n; } EnemyScanCtx;
 
 static void EnemyFlush(EnemyScanCtx *c)
 {
@@ -97,6 +109,7 @@ static int EnemyScanFn(void *ctx, int id, char *actor)
     if (!pos || !MapRead(pos + 0x10, st, 16)) return 1;
     char *rigid = MapFindIn(c->rigid, id);
     if (rigid) MapRead(rigid + 0x40, v, 8);
+    int actorDepth = MapDepthOf(c->depth, id);
     EnemySlot *e = EnemySlotOf(id, 1);
     if (!e) return 1;
     int fresh = e->gen == 0;
@@ -105,7 +118,7 @@ static int EnemyScanFn(void *ctx, int id, char *actor)
     {
         char def[96];
         MapDefName(enemyStore, id, def, sizeof def);
-        NetLog("mapnew %d %s %.1f %.1f", id, def[0] ? def : "?", st[0], st[1]);
+        NetLog("mapnew %d %s %.1f %.1f %d %.3f %.3f", id, def[0] ? def : "?", st[0], st[1], actorDepth, st[2], st[3]);
         enemyNew++;
     }
     if (!fresh)
@@ -114,14 +127,15 @@ static int EnemyScanFn(void *ctx, int id, char *actor)
         float dx = st[0] - (e->s.x + e->s.vx * age), dy = st[1] - (e->s.y + e->s.vy * age);
         int moving = fabsf(v[0]) + fabsf(v[1]) > 1.0f || fabsf(e->s.vx) + fabsf(e->s.vy) > 1.0f;
         if (dx * dx + dy * dy <= ENEMY_MOVE * ENEMY_MOVE && fabsf(v[0] - e->s.vx) + fabsf(v[1] - e->s.vy) <= ENEMY_VEL
-            && !(moving && c->now - e->s.at >= ENEMY_RESEND_MS))
+            && actorDepth == e->s.depth && !(moving && c->now - e->s.at >= ENEMY_RESEND_MS))
             return 1;
         if (c->n == 0) c->len = sprintf(c->line, "mapen t=%llu ", c->now - probeStart);
-        c->len += sprintf(c->line + c->len, "|%d %.1f %.1f %.3f %.3f %.1f %.1f", id, st[0], st[1], st[2], st[3], v[0], v[1]);
+        c->len += sprintf(c->line + c->len, "|%d %.1f %.1f %.3f %.3f %.1f %.1f %d", id, st[0], st[1], st[2], st[3], v[0], v[1], actorDepth);
         enemySent++;
         if (++c->n == ENEMY_PER_LINE) EnemyFlush(c);
     }
     e->s.x = st[0]; e->s.y = st[1]; e->s.hx = st[2]; e->s.hy = st[3]; e->s.vx = v[0]; e->s.vy = v[1];
+    e->s.depth = actorDepth;
     e->s.at = c->now;
     return 1;
 }
@@ -135,6 +149,7 @@ static void EnemyScan(char *scene, int player, ULONGLONG now)
     enemyGen++;
     c.pos = MapTableCall(mapPositionTable);
     c.rigid = MapTableCall(mapRigidTable);
+    c.depth = MapDepthTableNow();
     c.now = now;
     c.len = c.n = 0;
     MapEachIn(enemyActorTable, EnemyScanFn, &c);
@@ -152,17 +167,19 @@ static void EnemyScan(char *scene, int player, ULONGLONG now)
 /* Guest: a "map..." line of the replay file (p after "map"; mapsnap is read by FollowRead). */
 static void EnemyLine(const char *p)
 {
-    if (strncmp(p, "new ", 4) == 0) { enemyNew++; return; }
-    if (strncmp(p, "gone ", 5) == 0) { enemyGone++; return; }
+    if (strncmp(p, "new ", 4) == 0) { enemyNew++; SpawnQueue(0, p + 4); return; }
+    if (strncmp(p, "gone ", 5) == 0) { enemyGone++; SpawnQueue(1, p + 5); return; }
     if (strncmp(p, "en ", 3) != 0) return;
     ULONGLONG now = GetTickCount64();
     for (p = strchr(p, '|'); p; p = strchr(p + 1, '|'))
     {
         MapSnap s;
         int id;
-        if (sscanf(p + 1, "%d %f %f %f %f %f %f", &id, &s.x, &s.y, &s.hx, &s.hy, &s.vx, &s.vy) != 7 || id < 0) { enemyBad++; continue; }
+        s.depth = DEPTH_NONE;
+        if (sscanf(p + 1, "%d %f %f %f %f %f %f %d", &id, &s.x, &s.y, &s.hx, &s.hy, &s.vx, &s.vy, &s.depth) < 7 || id < 0) { enemyBad++; continue; }
         EnemySlot *e = EnemySlotOf(id, 1);
         if (!e) continue;
+        e->depthSet = s.depth != DEPTH_NONE && s.depth != e->s.depth;
         s.have = 1;
         s.at = now;
         e->s = s;
@@ -170,16 +187,20 @@ static void EnemyLine(const char *p)
 }
 
 /* Guest, every map frame before the update. */
-static void EnemyApply(ULONGLONG now)
+static void EnemyApply(char *sim, ULONGLONG now)
 {
+    SpawnTick(sim, now);
     void *posTable = MapTableCall(mapPositionTable), *rigidTable = enemyRigidOk ? MapTableCall(mapRigidTable) : NULL;
+    void *depthTable = MapDepthTableNow();
     if (!posTable) return;
     for (int i = 0; i < ENEMY_SLOTS; i++)
     {
         EnemySlot *e = &enemies[i];
         if (!e->key || !e->s.have) continue;
         if (now - e->s.at > ENEMY_APPLY_MS) { e->s.have = 0; continue; }
-        int id = e->key - 1;
+        if (!e->local) { enemyMissing++; e->s.have = 0; continue; }   /* host actor the guest has no counterpart for */
+        int id = e->local - 1;
+        if (e->depthSet) { SpawnSetDepth(sim, depthTable, id, e->s.depth); e->depthSet = 0; }
         char *pos = MapFindIn(posTable, id);
         if (!pos) { enemyMissing++; e->s.have = 0; continue; }
         float state[4], vel[2];
@@ -213,6 +234,7 @@ static void EnemyReport(ULONGLONG now)
     fprintf(probeLog, "%llu enemies me %d: %d actors sum (%.0f, %.0f); sent %ld in %ld lines, new %ld gone %ld; applied %ld missing %ld bad %ld; "
             "skipped enemy %ld move %ld behavior %ld script %ld\n", now - probeStart, me, c.n, c.sx, c.sy, enemySent, enemyLines,
             enemyNew, enemyGone, enemyApplied, enemyMissing, enemyBad, quietSkips[0], quietSkips[1], quietSkips[2], quietSkips[3]);
+    SpawnReport();
     fflush(probeLog);
 }
 
@@ -239,6 +261,7 @@ static void EnemyInstall(void)
     static const unsigned char behavior[] = { 0x48, 0x8b, 0xc4, 0x55, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8b, 0xec };
     static const unsigned char scriptStart[] = { 0x48, 0x8b, 0xc4, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xa8, 0x18, 0xfe, 0xff, 0xff };
     if (ExeRva(RVA_MapRigidTable)) mapRigidTable = (MapTableOf_t)((char *)base + ExeRva(RVA_MapRigidTable));
+    SpawnInstall();
     quietReal[0] = (MapUpdate_t)InlineHook(RVA_MapEnemyUpdate, enemy, sizeof enemy, (void *)QuietEnemy);
     quietReal[1] = (MapUpdate_t)InlineHook(RVA_MapMoveUpdate, enemy, sizeof enemy, (void *)QuietMove);   /* same prologue */
     quietReal[2] = (MapUpdate_t)InlineHook(RVA_MapBehaviorUpdate, behavior, sizeof behavior, (void *)QuietBehavior);

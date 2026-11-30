@@ -686,3 +686,9 @@ Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_2026
 - Stand `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --sail --after 90`: runs 2-6, 0 DIFF; run 6 mute on, guest
   sub on the host's path despite its own keys (update moved ≈ |v|·dt as without input), final positions equal. Run 1:
   neither reached the map (stuck on reward screens; flake, not reproduced).
+
+## Coop 2.17.0 — P2 step 3 map spawns/despawns + depth mirrored (2026-11-30, stand)
+- `netplay/20_map_spawn.c`: guest maps host ids to own ids, spawns / adopts on `mapnew`, destroys on `mapgone`, orphan
+  cleanup, depth via SetEntityDepth; `mapsnap` gets `d=` / `day=`. Host self-test spawn/depth/destroy with the probe on.
+- Stand `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --sail --after 90`: 0 DIFF; guest made 2, destroyed 2,
+  depth set 1, 0 missing/nodef/failed, final actor sums equal. Autopilot E did not change the sub's depth (start area).

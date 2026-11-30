@@ -8,7 +8,8 @@
 
 #define FOLLOW_MS 100
 
-typedef struct { float x, y, hx, hy, vx, vy; int have; ULONGLONG at; } MapSnap;
+typedef struct { float x, y, hx, hy, vx, vy; int have, depth, day; ULONGLONG at; } MapSnap;
+#define DEPTH_NONE (-99999)
 #define FOLLOW_READ_MS 30
 #define FOLLOW_AHEAD_MAX 0.25f   /* s: extrapolation along the snapshot velocity at most this far */
 #define FOLLOW_STALE 0.5f        /* s: an older snapshot (host paused / left the map) holds the sub still */
@@ -22,7 +23,12 @@ static int followWrote, followFrames;
 static double followDriftSum, followDriftMax, followPreMax;
 static void EnemyStart(char *scene, int player);
 static void EnemyScan(char *scene, int player, ULONGLONG now);
-static void EnemyApply(ULONGLONG now);
+static void EnemyApply(char *sim, ULONGLONG now);
+static int MapDay(char *sim);
+static int MapDepthOf(void *depthTable, int id);
+static void *MapDepthTableNow(void);
+static void SpawnPlayerDepth(char *mapSim, char *scene, int player, int d);
+static void SpawnSelfTest(char *mapSim, char *scene, int player, ULONGLONG now);
 static void EnemyLine(const char *p);
 static void EnemyReport(ULONGLONG now);
 
@@ -102,7 +108,9 @@ static void FollowStart(char *sim)
 static void FollowFromLine(const char *p)
 {
     MapSnap s;
-    if (sscanf(p, "x=%f y=%f hx=%f hy=%f vx=%f vy=%f", &s.x, &s.y, &s.hx, &s.hy, &s.vx, &s.vy) != 6) return;
+    s.depth = DEPTH_NONE;
+    s.day = -1;
+    if (sscanf(p, "x=%f y=%f hx=%f hy=%f vx=%f vy=%f d=%d day=%d", &s.x, &s.y, &s.hx, &s.hy, &s.vx, &s.vy, &s.depth, &s.day) < 6) return;
     s.have = 1;
     s.at = GetTickCount64();
     followSnap = s;
@@ -210,9 +218,11 @@ static void FollowTick(char *sim, int post)
         if (pos && MapRead(pos + 0x10, st, 16))
         {
             if (body) MapRead(body + 0x40, v, 8);
-            NetLog("mapsnap t=%llu x=%.2f y=%.2f hx=%.4f hy=%.4f vx=%.2f vy=%.2f", now - probeStart, st[0], st[1], st[2], st[3], v[0], v[1]);
+            NetLog("mapsnap t=%llu x=%.2f y=%.2f hx=%.4f hy=%.4f vx=%.2f vy=%.2f d=%d day=%d", now - probeStart, st[0], st[1], st[2], st[3],
+                   v[0], v[1], MapDepthOf(MapDepthTableNow(), player), MapDay(sim));
         }
         if (scene) EnemyScan(scene, player, now);
+        if (scene && probeLog) SpawnSelfTest(sim, scene, player, now);
         return;
     }
     if (post && probeLog) EnemyReport(now);
@@ -221,8 +231,14 @@ static void FollowTick(char *sim, int post)
     {
         if (now >= followNextRead) { followNextRead = now + FOLLOW_READ_MS; FollowRead(); }
         if (followWrote) { float d = FollowDist(followPos, followWritten); if (d > followPreMax) followPreMax = d; }
-        if (followSnap.have) FollowWrite();
-        EnemyApply(now);
+        if (followSnap.have)
+        {
+            int player = 0;
+            char *scene = FollowScene(sim, &player);
+            FollowWrite();
+            if (scene) SpawnPlayerDepth(sim, scene, player, followSnap.depth);
+        }
+        EnemyApply(sim, now);
         return;
     }
     if (followWrote)
