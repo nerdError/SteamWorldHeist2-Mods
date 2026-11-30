@@ -589,3 +589,11 @@ Host log `swh2_net_record_user_laptop13_20261130.log`, guest log `swh2_net_guest
   already differed before (warcry: host e=1567, guest e=1574). Cause of the different bullet path not found; suspect the
   guest-only aim pose/angle hold (`OwnAimWatch` writes `+0xe0/+0xe4` and the `aim` input on the guest's world only).
   Stand run 1 after the fix also had a guest divergence (actor 41 gone, FIX 18), run 2 guest 0 DIFF.
+
+## Coop 2.13.3 (2026-11-30): own aim kept by the game, not by a pose hold
+- `OwnAimHold`/`OwnAimWatch` (guest wrote `aim` input + `+0xe0/+0xe4` on its own world only) removed: didn't stop the
+  weapon lowering and is the suspect for test 13's different bullet path. Now the guest's PTS stays in aim mode: hook on
+  `0x458e20(pts, index, keep)` (PtsPickAction; called with -1 right after RequestAction in `0x4595c0`/`0x4597c0`/`0x459a10`)
+  swallows that call in the frame an own type-3 command was sent, and runs it right after the returned command's
+  RequestAction (as on one PC); dropped command / 600 frames → run anyway. Aim lines to the host paused meanwhile. World
+  untouched. Stand `--guest-plays`: guest 0 DIFF (the AI guest doesn't use the PTS, so the hold itself is untested).

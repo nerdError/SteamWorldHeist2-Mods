@@ -575,8 +575,6 @@ static void Diagnostics(ULONGLONG now, ULONGLONG gap)
  * RequestAction, so they stayed as they were. Once such a command is over, the selected crewmate of this player (in
  * move mode, no action picked: [pts + 0x30] < 0) gets the reset the game's own selection does: 0x458e20(pts, -1, 0).
  * Not seen in a game yet: logged once. */
-#define RVA_PtsPickAction 0x458e20
-typedef void (*PtsPickAction_t)(void *pts, int index, unsigned char keep);
 static void PathRefresh(void *sim)
 {
     if (!pathDirtyAt || frame - pathDirtyAt < 10 || Busy(sim) || CutsceneNow()) return;
@@ -588,7 +586,7 @@ static void PathRefresh(void *sim)
     {
         void *actor = ((PtsSelected_t)(base + selected))(lastPts);
         if (!actor || !Mine(ActorId(actor)) || *(int *)((char *)lastPts + 0x30) >= 0) return;
-        ((PtsPickAction_t)(base + pick))(lastPts, -1, 0);
+        (realPtsPick ? realPtsPick : (PtsPickAction_t)(base + pick))(lastPts, -1, 0);
         if (!told) { told = 1; NetLog("# doors: the selected crewmate's reachable tiles made again after a door / switch of the network (first time)"); }
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: doors: the reachable tiles could not be made again"); pathDirtyAt = 0; }

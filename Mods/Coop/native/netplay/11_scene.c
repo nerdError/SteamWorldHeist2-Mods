@@ -129,7 +129,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     traceSystem = aimUi = NULL;
     memset(aims, 0, sizeof aims);
     aimTraceFaults = aimTraceOff = 0;
-    ownAim.id = ownAim.raised = 0;
+    memset(&ownAim, 0, sizeof ownAim);   /* its PTS is gone with the scene */
     ConvReset();
     camDefer.want = camDefer.due = 0;
     skipPending = 0;

@@ -230,46 +230,48 @@ static void AimDropFor(void *sim, int id)
         if (aims[k].id == id && (aims[k].active || aims[k].drawn)) { aims[k].active = 0; AimUndraw(sim, &aims[k]); }
 }
 
-/* Guest: the own crewmate keeps its aim while its shot is on the way to the host (2026-11-30, laptop test 12: "after
- * pressing attack the crewmate puts the weapon away for a moment, then shoots"). The PlayerTurnSimulator leaves the
- * aim mode right after the click (0x458e20(pts, -1, 0) behind RequestAction) — on a single PC the action starts in
- * the same frame; here it starts once the host's log has it. Meanwhile the aim pose ("aim" animation input, as the
- * other player's aim is shown) and its angles ([actor + 0xe0 / + 0xe4]) are held; let go after the command, as the
- * game does it. */
-static struct { int id, raised; float a, b; unsigned at; } ownAim;
+/* Guest: the own crewmate stays in aim mode while its shot is on the way to the host ("after pressing attack the
+ * crewmate puts the weapon away for a moment, then shoots"). The PlayerTurnSimulator leaves the aim mode right after
+ * RequestAction (0x458e20(pts, -1, 0) in 0x4595c0 / 0x4597c0 / 0x459a10) — on a single PC the action starts in the same
+ * frame; here it starts once the host's log has it. That call is put off until the returned command has started
+ * (OwnAimRelease from the replay), as on one PC. Only the PTS (UI) state waits: the world is not touched, unlike a
+ * held aim pose / angles, which only the guest's world had (suspected of a different bullet path, laptop test 13). */
+#define RVA_PtsPickAction 0x458e20
+typedef void (*PtsPickAction_t)(void *pts, int index, unsigned char keep);
+static PtsPickAction_t realPtsPick;
+static struct { int id; unsigned armed, at; void *pts; unsigned char keep; } ownAim;   /* armed = frame + 1 of the send */
 static void OwnAimHold(int id)
 {
-    void *actor = me == 2 && mainSim && id >= 0 && atAnimInput && !aimAnimOff ? FindActor(mainSim, id) : NULL;
-    if (!actor) return;
-    __try { ownAim.a = *(float *)((char *)actor + 0xe0); ownAim.b = *(float *)((char *)actor + 0xe4); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return; }
-    ownAim.id = id; ownAim.raised = 0; ownAim.at = frame;
+    if (me != 2 || !realPtsPick || id < 0) return;
+    ownAim.id = id; ownAim.armed = frame + 1; ownAim.pts = NULL;
+}
+
+static void HookPtsPick(void *pts, int index, unsigned char keep)
+{
+    if (me == 2 && index == -1 && ownAim.armed == frame + 1 && !ownAim.pts && pending)
+    {
+        ownAim.pts = pts; ownAim.keep = keep; ownAim.at = frame; ownAim.armed = 0;
+        return;
+    }
+    realPtsPick(pts, index, keep);
 }
 
 static void OwnAimRelease(void *sim)
 {
-    if (!ownAim.id) return;
-    int id = ownAim.id, raised = ownAim.raised;
-    ownAim.id = ownAim.raised = 0;
-    if (!raised || !FindActor(sim, id)) return;
-    __try { AnimAim(sim, id, 0); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { aimAnimOff = 1; }
+    (void)sim;
+    void *pts = ownAim.pts;
+    unsigned char keep = ownAim.keep;
+    ownAim.id = 0; ownAim.armed = 0; ownAim.pts = NULL;
+    if (!pts) return;
+    __try { realPtsPick(pts, -1, keep); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: the own aim mode could not be left after the shot"); }
 }
 
-/* Every frame of the guest's battle. */
+/* Every frame of the guest's battle: the command was refused / lost. */
 static void OwnAimWatch(void *sim)
 {
-    if (!ownAim.id) return;
-    if (!pending || frame - ownAim.at > 600) { OwnAimRelease(sim); return; }
-    char *actor = frame > ownAim.at ? (char *)FindActor(sim, ownAim.id) : NULL;
-    if (!actor) return;
-    __try
-    {
-        *(float *)(actor + 0xe0) = ownAim.a;
-        *(float *)(actor + 0xe4) = ownAim.b;
-        if (!ownAim.raised) { AnimAim(sim, ownAim.id, 1); ownAim.raised = 1; }
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER) { aimAnimOff = 1; ownAim.id = 0; NetLog("# ERROR: the own aim pose could not be held: off"); }
+    if (ownAim.armed && ownAim.armed + 1 < frame) ownAim.armed = 0;
+    if (ownAim.pts && (!pending || frame - ownAim.at > 600)) OwnAimRelease(sim);
 }
 
 /* The own aim, sent to the other player. */
@@ -306,7 +308,7 @@ static void HookAimUpdate(void *ui, float *dt, void *state)
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     int ao = OrdinalOf(id);
-    if (ao < 0 || !Mine(id)) return;
+    if (ao < 0 || !Mine(id) || ownAim.pts) return;
     ULONGLONG now = GetTickCount64();
     if (aimSentOrd >= 0 && aimSentOrd != ao)
     {

@@ -514,6 +514,9 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         NetLog(realGameUpdate && realCheckpoint ? "# %s: checkpoint loads followed" : "# ERROR: %s: checkpoint hooks not installed", me == 1 ? "host" : "guest");
         static const unsigned char ptsWait[] = { 0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xec,0x20 };
         realPtsWait = (PtsWait_t)InlineHook(RVA_PtsWait, ptsWait, sizeof ptsWait, (void *)HookPtsWait);
+        static const unsigned char ptsPick[] = { 0x40,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0x6c,0x24,0xd9 };
+        realPtsPick = (PtsPickAction_t)InlineHook(RVA_PtsPickAction, ptsPick, sizeof ptsPick, (void *)HookPtsPick);
+        if (!realPtsPick && me == 2) NetLog("# ERROR: aim mode hook not installed: the weapon goes down until the shot comes back");
         static const unsigned char turnOverPts[] = { 0x48,0x8b,0xc4,0x55,0x41,0x54,0x41,0x57,0x48,0x8d,0x68,0x88,0x48,0x81,0xec,0x60,0x01,0x00,0x00 };
         realPlayerTurnOver = (PlayerTurnOver_t)InlineHook(RVA_PlayerTurnOver, turnOverPts, sizeof turnOverPts, (void *)HookPlayerTurnOver);
         NetLog(realPlayerTurnOver ? "# evacuation: only the host gets the Evacuate Now? window" : "# ERROR: evacuation hook not installed: both games ask Evacuate Now?");
