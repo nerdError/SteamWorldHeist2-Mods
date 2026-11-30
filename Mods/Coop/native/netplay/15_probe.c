@@ -43,6 +43,8 @@ static unsigned char *ProbeThunk(unsigned char *p, int id, void *tramp)
     return p;
 }
 
+static void MapProbeInstall(void);
+
 static void ProbeInstall(const wchar_t *dir)
 {
     wchar_t path[MAX_PATH];
@@ -75,5 +77,6 @@ static void ProbeInstall(const wchar_t *dir)
         fprintf(probeLog, "# %s %#x hooked\n", name, rva);
     }
     fclose(f);
+    MapProbeInstall();
     fflush(probeLog);
 }

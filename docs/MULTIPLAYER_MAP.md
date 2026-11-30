@@ -90,6 +90,15 @@ reward functions in the same order and count (QuestRewards `0x149320` ×7 via Gi
 vendorsimulator `0x425980`) rolls on map entry on both. GiveLoot/GiveMoney/GiveCrew not called (cheat win = no swag).
 → Mission-end progression needs no op channel: the guest plays the same mission and applies the same rewards itself;
 remaining drift is repaired by the save sync below (revised P4).
+P0.1/P0.2 tool (Coop 2.14.2): map state probe `netplay/16_map_probe.c` (on with the call probe) hooks
+`WorldMapSimulator::Update` and dumps to `swh2_probe.log`: player id/pos, all `WorldMap*` component tables, every
+actor/player-ship entity (id, definition, pos). First result (stand, cheat win -> map, no input, ~25 s on the map):
+`0x6d3350` confirmed per frame on GOG too; host and guest dumps byte-identical (121 entities: same ids, definitions,
+positions; player `wm_player_ship_noram` id 1970) -> **entity ids are equal after loading the same state, no id
+mapping needed**. Idle map: nothing moves, EnemySim `0x6a8240`/MoveSim `0x6c2060` never called, PlayerSim `0x6c8240`
+2-3x (map entry); per frame: whirlpool `0x6d3eb0`, script sim `0x6cdc00`, `0x6c5ab0` (per-frame region check, not an
+event), CurEncounter `0x69d190`. Open: does the map clock/enemies run only while the sub moves? -> needs steering
+input on the stand (autopilot); StartEncounter not reached yet.
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
@@ -160,7 +169,7 @@ guest" first.
 ## World map internals (known; RVA of the Steam exe)
 | What | RVA | Note |
 |---|---|---|
-| `WorldMapSimulator::Update(sim, &dt)` | `0x6d3350` | every map frame; scene `[[sim+0x3e0]+0x10]`: `+0xe18` player entity id, `+0xc90` entity store (tables by component type id, `EntityComponentTable<T>`, entities in unordered_map `+0xd0`) — `Mods/MapCoop/native/swh2map.c` |
+| `WorldMapSimulator::Update(sim, &dt)` | `0x6d3350` | every map frame (confirmed, `16_map_probe.c`); scene `[[sim+0x3e0]+0x10]`: `+0xe18` player entity id, `+0xc90` entity store (tables by component type id, `EntityComponentTable<T>`, entities in unordered_map `+0xd0`) — `Mods/MapCoop/native/swh2map.c` |
 | Map scene (state) / load saved map data | `0x488bb0` / `0x6d63c0` (chunk `PWDT`, FOW) from `IngameSystemState::LoadSavedWorldMapData 0xc7f30` | |
 | Map checkpoint save / load | `0xc75b0` / `0xc7800` | "WorldMap SaveCheckpoint doesn't work properly while saves are disabled" |
 | Start encounter | `0x69e2d0(encounterSim, encounter)` | caller WorldMapUI `0x6ef4b0`; current `0x69d190(sim)` |
@@ -168,7 +177,7 @@ guest" first.
 | Player simulator / start position | `0x6c8240` → `0x6c90b0` | outset start, bar fallback |
 | Enemy / movement / script / whirlpool simulators | `0x6a8240` / `0x6c2060` / `0x6cdc00` / `0x6d3eb0` | |
 | Map Lua load | `0x6cd4e0` (`Lua/WorldMap/worldmap.lua`) | registrar `0x6735e0` (LUA_API.md) |
-| Region entered | `0x6c5ab0` | `worldmap_enter_region` |
+| Region entered | `0x6c5ab0` | `worldmap_enter_region`; runs every frame (check, not event) |
 | Quest rewards | `0x149320(questSim, …)` → `0x14afe0` → GiveQuestRewards `0x14b220` | callers: map `0x6d31a8`, `0x4807af`, `0xcfc31`, quest sim `0x146e25`, master loot `0x3ae8bd` |
 | Mission complete | victory popup `0x3aca30` (per frame from `0x3a603b`) → master loot UI `0x3ad030` + give `0x3ad900`, summary UI `0x49acf0` | |
 | Rare buyback list (vendor stock) | `0x140bf0` (vendorsimulator `0x425980`) → `0x1419f0` per item | rolls on map/bar entry |

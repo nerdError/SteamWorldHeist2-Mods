@@ -226,8 +226,8 @@ public static class NetTest
         // --next: after the lost mission the host loads the checkpoint (its battle again, a new save there), the guest goes
         // to the world map: its dll is to see the host's new battle, quit to the main menu from the map and Continue into it.
         var hostScript = DefaultAutoScript(slot).ToList();
-        // To the world map after the mission: lost = the fail popup's second button; won (--win) = Return through the results.
-        string[] toMap = winSec > 0 ? new[] { "over", "cutscenes off", "popups off", "wait 6000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return" }
+        // To the world map after the mission: lost = the fail popup's second button; won (--win) = Return through the results (real loot adds screens).
+        string[] toMap = winSec > 0 ? new[] { "over", "cutscenes off", "popups off", "wait 6000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return" }
                                     : new[] { "over", "cutscenes off", "popups off", "wait 8000", "key down", "wait 800", "key return" };
         if (mapQuit) hostScript.AddRange(toMap);
         if (checkpointSec > 0) hostScript.AddRange(new[] { $"wait {checkpointSec * 1000}", "checkpoint" });

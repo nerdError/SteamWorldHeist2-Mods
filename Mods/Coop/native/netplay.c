@@ -88,3 +88,4 @@ typedef void *(*ActorStorage_t)(void *components, void *out);
 #include "netplay/13_install.c"
 #include "netplay/14_campaign.c"
 #include "netplay/15_probe.c"
+#include "netplay/16_map_probe.c"

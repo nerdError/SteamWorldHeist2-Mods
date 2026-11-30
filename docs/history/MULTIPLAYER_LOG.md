@@ -672,3 +672,9 @@ Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_2026
 - `netplay/15_probe.c` + `tools/re/probe_list.py`: 33 functions hooked on GOG, all hooked. Run
   `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --after 40`: host and guest logs have identical call counts
   (QuestRewards 7, master loot 1, vendor buyback 8, persistent load 2). Conclusion → MULTIPLAYER_MAP.md P0.5 / revised P4.
+
+## Coop 2.14.2 — P0.1/P0.2 map state probe (2026-11-30, stand)
+- `netplay/16_map_probe.c`; nettest `--map-quit --win` presses Return 6x (real loot added a screen: 4 left the host on it).
+- Stand run 2: both on the map; dumps 1 and 2 (10 s apart) identical host vs guest and to each other (121 entities).
+  Idle map: no movement, EnemySim/MoveSim 0 calls. Run 1 (map not reached): host called GiveLoot + GiveMoney once from
+  master loot give — first real swag seen; run 2 did not (loot is random per run).
