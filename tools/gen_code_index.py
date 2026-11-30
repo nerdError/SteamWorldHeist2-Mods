@@ -144,7 +144,7 @@ def symbols(lines, ext):
 
 
 def tracked_files():
-    res = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True)
+    res = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True, check=True)
     return sorted(res.stdout.split("\n"))
 
 
