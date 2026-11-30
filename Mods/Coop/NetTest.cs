@@ -204,7 +204,7 @@ public static class NetTest
     /// the pause menu's Load checkpoint): its dll asks for a save, the guest's is to quit and join from it.</param>
     /// <param name="rejoinSec">The guest quits to the main menu this long into its battle (autopilot "quit"); its dll is to
     /// take the host's latest save of the battle, Continue by itself and replay on from there (compared from that save).</param>
-    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0, bool talkKeys = true)
+    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0, bool talkKeys = true, bool sail = false)
     {
         differs = true;
         stand = string.Equals(Path.GetFullPath(host.Root), Path.GetFullPath(guest.Root), StringComparison.OrdinalIgnoreCase);
@@ -230,6 +230,11 @@ public static class NetTest
         string[] toMap = winSec > 0 ? new[] { "over", "cutscenes off", "popups off", "wait 6000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return", "wait 3000", "key return" }
                                     : new[] { "over", "cutscenes off", "popups off", "wait 8000", "key down", "wait 800", "key return" };
         if (mapQuit) hostScript.AddRange(toMap);
+        // --sail (with --map-quit): the host steers its sub on the world map (WASD held) ~40 s — map probe: does the clock /
+        // do enemies run only while sailing.
+        string[] sailing = { "wait 8000", "hold d 4000", "wait 1000", "hold s 3000", "wait 1000", "hold a 4000", "wait 1000", "hold w 3000",
+                             "wait 3000", "hold d 6000", "hold shift 2000", "wait 4000" };
+        if (mapQuit && sail) hostScript.AddRange(sailing);
         if (checkpointSec > 0) hostScript.AddRange(new[] { $"wait {checkpointSec * 1000}", "checkpoint" });
         // --aim SEC: that long in, the host's 1st crewmate "aims" for 40 s (aim lines; the guest is to show it, --shots).
         if (aimSec > 0) hostScript.AddRange(new[] { $"wait {aimSec * 1000}", "aim 1 40" });
@@ -260,7 +265,7 @@ public static class NetTest
         var guestScript = menuJoin || stand ? new List<string> { "popups on", "cutscenes on" } : DefaultAutoScript(slot).ToList();
         if (rejoinSec > 0) guestScript.AddRange(new[] { $"wait {rejoinSec * 1000}", "quit" });
         if (next) guestScript.AddRange(toMap);
-        if (mapQuit) guestScript.AddRange(toMap.Concat(new[] { "wait 30000", "quit" }));
+        if (mapQuit) guestScript.AddRange(toMap.Concat(new[] { sail ? "wait 60000" : "wait 30000", "quit" }));
         if (!talkKeys) { guestScript.Remove("cutscenes on"); guestScript.Insert(0, "mouse on"); }
         File.WriteAllLines(Path.Combine(GuestDir, "swh2_net_autorun.txt"), guestScript);
         if (stand) sb.AppendLine($"Test stand: {host.Root}, host = game instance {StandHostInstance} ({HostDir}), guest = instance {StandHostInstance + 1} ({GuestDir}).");

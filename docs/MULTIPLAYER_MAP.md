@@ -97,8 +97,12 @@ actor/player-ship entity (id, definition, pos). First result (stand, cheat win -
 positions; player `wm_player_ship_noram` id 1970) -> **entity ids are equal after loading the same state, no id
 mapping needed**. Idle map: nothing moves, EnemySim `0x6a8240`/MoveSim `0x6c2060` never called, PlayerSim `0x6c8240`
 2-3x (map entry); per frame: whirlpool `0x6d3eb0`, script sim `0x6cdc00`, `0x6c5ab0` (per-frame region check, not an
-event), CurEncounter `0x69d190`. Open: does the map clock/enemies run only while the sub moves? -> needs steering
-input on the stand (autopilot); StartEncounter not reached yet.
+event), CurEncounter `0x69d190`. Steering on the stand (Coop 2.14.3): autopilot `hold <w|a|s|d|shift> <ms>` (key held in
+the SDL key state; map binds WASD, boost LeftShift, depth Q/E — `Controls/default_controls.cfg`), `nettest net --map-quit
+--sail` steers the host ~40 s. Result: the sub moves (~1500 units/4 s hold, stops when released, no drift), the guest's
+sub stays put (no sync yet); enemy positions unchanged across dumps while sailing far from them; MoveSim `0x6c2060` 2
+calls (from `0x6c1fd5`) during sailing, EnemySim 0. Open: player velocity/target fields (diff player components per
+frame), day clock, enemies near the sub (aggro); StartEncounter not reached yet.
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is

@@ -278,7 +278,8 @@ static short __cdecl HookGetAxis(void *gc, int axis)
  * <data folder>\swh2_net_auto.txt are run in order, the file is polled 5 times a second (lines already run are skipped,
  * so a test driver can append while the game runs; the file is emptied at game start). Keys are injected as SDL key
  * events into the game's own event stream (works with the window in the background, touches no other program):
- *   key <name>       press and release: return escape up down left right space tab q e 1..6
+ *   key <name>       press and release: return escape up down left right space tab q e 1..6 w a s d shift
+ *   hold <name> <ms> the same key held down for <ms> (world map steering: w a s d, boost shift)
  *   pad <button>     gamepad press on every connected pad: a b x y back start ls rs lb rb up down left right
  *   wait <ms>
  *   enter <ms>       press return every <ms> until a mission world runs (intro, title, slot list: the cursor stands
@@ -294,7 +295,7 @@ static ULONGLONG autoEnterPressed, autoEnterSince;   /* "enter": a battle that r
 static ULONGLONG autoCutPolled, autoCutPressed;
 static int autoOn, autoDone, autoPopups, autoKeySc, autoKeySym, autoPhase, windowId = 1;
 static int autoMouse;   /* "mouse on": the OS's mouse events reach the game in a test run (input sent from outside) */
-static ULONGLONG autoNext, autoPolled, autoPopupSeen, autoKeyUntil;
+static ULONGLONG autoNext, autoPolled, autoPopupSeen, autoKeyUntil, autoHoldMs;
 /* After "quit": no keys (popups / cutscenes) until a battle runs again, the dll's Continue brings it back. */
 static ULONGLONG autoQuitAt;
 static int autoQuietPopups, autoQuietCutscenes;
@@ -304,13 +305,14 @@ static int KeyByName(const char *n, int *sym)
     static const struct { const char *name; int sc, sym; } keys[] = {
         { "return", 40, 13 }, { "escape", 41, 27 }, { "space", 44, 32 }, { "tab", 43, 9 }, { "up", 82, 0x40000052 },
         { "down", 81, 0x40000051 }, { "left", 80, 0x40000050 }, { "right", 79, 0x4000004f }, { "q", 20, 'q' }, { "e", 8, 'e' },
-        { "1", 30, '1' }, { "2", 31, '2' }, { "3", 32, '3' }, { "4", 33, '4' }, { "5", 34, '5' }, { "6", 35, '6' } };
+        { "1", 30, '1' }, { "2", 31, '2' }, { "3", 32, '3' }, { "4", 33, '4' }, { "5", 34, '5' }, { "6", 35, '6' },
+        { "w", 26, 'w' }, { "a", 4, 'a' }, { "s", 22, 's' }, { "d", 7, 'd' }, { "shift", 225, 0x400000e1 } };
     for (int i = 0; i < (int)(sizeof keys / sizeof keys[0]); i++)
         if (strcmp(n, keys[i].name) == 0) { *sym = keys[i].sym; return keys[i].sc; }
     return 0;
 }
 
-static void AutoStartKey(int sc, int sym) { autoKeySc = sc; autoKeySym = sym; autoPhase = 1; }
+static void AutoStartKey(int sc, int sym) { autoKeySc = sc; autoKeySym = sym; autoPhase = 1; autoHoldMs = 100; }
 
 /* Next command from the file (if it is time). */
 static void AutoStep(void)
@@ -396,6 +398,12 @@ static void AutoStep(void)
             int sym, sc = KeyByName(arg, &sym);
             if (sc) { AutoStartKey(sc, sym); break; }
         }
+        if (strcmp(cmd, "hold") == 0)
+        {
+            int sym, sc = KeyByName(arg, &sym), ms = 1000;
+            sscanf(line, "%*s %*s %d", &ms);
+            if (sc) { AutoStartKey(sc, sym); autoHoldMs = (ULONGLONG)(ms > 0 ? ms : 1000); break; }
+        }
         Log("auto: unknown command");
     }
     fclose(f);
@@ -431,7 +439,7 @@ static int AutoEvent(void *ev)
     e[12] = autoPhase == 1;
     *(int *)(e + 16) = autoKeySc;
     *(int *)(e + 20) = autoKeySym;
-    if (autoPhase == 1) { autoPhase = 2; autoKeyUntil = now + 100; }
+    if (autoPhase == 1) { autoPhase = 2; autoKeyUntil = now + autoHoldMs; }
     else { autoPhase = 0; if (autoNext < now + 300) autoNext = now + 300; }   /* a running "wait" stays */
     return 1;
 }
