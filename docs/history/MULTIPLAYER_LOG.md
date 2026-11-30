@@ -612,3 +612,14 @@ Host log 13:01 (opening dialogue of wc_23 stuck ~5 min on both, then 1/4/5/6/end
   host Space/click → guest follows line by line; guest Space → host follows; hold C on either → both skip (skipcut /
   `cutscene skipped: the other player skipped it`, or presses through on 9999).
 - Stand findings: the autopilot drops all OS mouse events in test runs (so earlier stand clicks proved nothing).
+
+## Fifteenth human game (2026-11-30, laptop guest) → Coop 2.13.5: presses counted at the source
+Host log 13:35 (`swh2_net_record.log` of that time, not kept). "Lines reach the client late; the captain's lines never
+showed on the client; the dialogue hung before them."
+- The host missed one press: line 1/8 → Jump into the captain's 2-line sub-conversation clears `+0x98` before
+  `ConvWatch` saw state 3 left, so 2.13.4's "state 3 left with `+0x98`" counted nothing — the guest stayed one press
+  behind (late), and the next press made it skip the captain's line in 1 frame.
+- Now own presses are counted in a hook on the UI's continue `0x134d20(cb, &choice)` (choice -1, current sequence via
+  `0x12ca50([cb+8])` in state 3 on a ConversationSpeak node — RTTI name from vtable[-1] COL); the follower presses only
+  Speak nodes (Wait nodes end by timer on both). Stand with real Space presses (`tools/nettest_keys.ps1`), both
+  directions: 7 presses each side, captain's line shown on both, lines change within a few frames.

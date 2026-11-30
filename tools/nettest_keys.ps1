@@ -18,8 +18,8 @@ public static class NetKeys {
 }
 "@
 $t0 = Get-Date
-$today = Get-Date -Format 'yyyy-MM-dd'
-while (-not ((Get-Content $log -TotalCount 1 -ErrorAction SilentlyContinue) -like "*$today*" -and (Select-String -Path $log -Pattern 'cutscene on \(conversation\)' -Quiet))) {
+# a log of this run: written since the start (an older run's log has the same lines)
+while (-not ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $t0 -and (Get-Content $log -TotalCount 1) -notlike '*2026-11-27*' -and (Select-String -Path $log -Pattern 'cutscene on \(conversation\)' -Quiet))) {
     if (((Get-Date) - $t0).TotalSeconds -gt 180) { "no dialogue in $log"; exit 1 }
     Start-Sleep 1
 }
@@ -35,6 +35,6 @@ function Key($vk, [int]$ms = 120) {
     [void][NetKeys]::PostMessage($h, 0x101, [IntPtr]$vk, [IntPtr]($l -bor 0xC0000000))
 }
 function Click { $l = [IntPtr](300 -bor (300 -shl 16)); [void][NetKeys]::PostMessage($h, 0x200, [IntPtr]0, $l); [void][NetKeys]::PostMessage($h, 0x201, [IntPtr]1, $l); Start-Sleep -Milliseconds 120; [void][NetKeys]::PostMessage($h, 0x202, [IntPtr]0, $l) }
-"$Who pid $($p.Id) window $h: $Do"
+"$Who pid $($p.Id) window ${h}: $Do"
 if ($Do -eq "hold") { Key 0x43 3000; exit }
 for ($n = 0; $n -lt $Count; $n++) { if ($Do -eq "click") { Click } else { Key 0x20 }; Start-Sleep 3 }

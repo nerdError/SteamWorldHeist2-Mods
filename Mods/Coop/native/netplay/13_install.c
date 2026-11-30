@@ -501,6 +501,9 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         NetLog(realSkipMode ? "# skipping actions off (the skip button would end them in one game only)" : "# ERROR: skip button hook not installed");
         static const unsigned char skipUpdate[] = { 0x48,0x89,0x5c,0x24,0x10,0x57,0x48,0x83,0xec,0x60,0x80,0x79,0x46,0x00 };
         realSkipUpdate = (SkipUpdate_t)InlineHook(RVA_SkipUpdate, skipUpdate, sizeof skipUpdate, (void *)HookSkipUpdate);
+        static const unsigned char convContinue[] = { 0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xec,0x20 };
+        realConvContinue = (ConvContinue_t)InlineHook(RVA_ConvContinue, convContinue, sizeof convContinue, (void *)HookConvContinue);
+        if (!realConvContinue) NetLog("# ERROR: dialogue press hook not installed: dialogue lines not shared");
         NetLog(realSkipUpdate ? "# cutscene skips go to both games" : "# ERROR: cutscene skip hook not installed: a skip skips in one game only");
         static const unsigned char slotUpdate[] = { 0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x7c,0x24,0x10,0x55,0x48,0x8b,0xec,0x48,0x83,0xec,0x50 };
         DWORD findChild = ExeRva(RVA_FindChild);
