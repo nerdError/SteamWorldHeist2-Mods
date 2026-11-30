@@ -1,0 +1,154 @@
+# Co-op outside missions: world map + shared campaign — plan and known internals
+
+Extends the mission netplay ([MULTIPLAYER.md](MULTIPLAYER.md), log [history/MULTIPLAYER_LOG.md](history/MULTIPLAYER_LOG.md))
+to the whole game. Write test/version results into the log, keep this file = plan + reference.
+
+## User decisions (2026-11-30)
+- **Map: guest watches the host's map live** (host's sub, enemies, fog, mission choice) and can place a "sail here" ping.
+  Host steers. Keep the design open for a later upgrade to **a sub per player** (protocol per ship entity, see P8).
+- **One shared campaign**: the host's save is the campaign; the guest keeps an always-current copy; either player can host
+  it next time. The guest's own single-player campaign is never touched.
+- **Guest decides for itself**: equipment of its own crewmates (loadout), shop purchases (shared money/inventory),
+  jobs/perks/personal upgrades of its own crewmates, ship upgrades.
+
+## Current state (Coop 2.13.7)
+- Missions: host-authoritative command log, guest replays; crew split alternately by appearance order.
+- Outside missions the guest is passive: after a win it sits on **its own** copy of the map (popup "waiting for host",
+  `map_hook.lua`), bars/sub/shops of the host are not followed (`soloScene`), and it enters the host's next battle via
+  menu → host save in a slot → "Continue". Battle saves exist only from the first turn start → the guest misses the
+  opening dialogue (open issue of test 17). Guest saves get overwritten by the next host save; nothing flows back.
+- `Mods/MapCoop` = only a probe dll (`swh2map.c`, `swh2 maptest probe`), never run with a kept result.
+
+## Lessons from 17 human tests that shape this plan
+1. **Scene transitions caused most bugs** (mission 2, defeat/restart, abandon, rejoin, bar taken for a battle). → One
+   explicit place/state machine on both sides (`gstate` already exists: menu/map/base/battle/loading) with handshakes at
+   every transition, and a stand test that runs the **whole loop** map → mission → map → bar → mission from day one.
+2. **Lockstep replay is expensive** (fixed step, RNG per command, spawn RNG, AI off, state correction — dozens of fixes).
+   The map is real-time with ship combat → **no lockstep on the map**: host-authoritative snapshots, self-healing.
+3. **Drive the game's own entry points, not raw flags** (2.13.6 dialogue box: setting +0x94/+0x98 left the UI callback).
+   Same for the map: start encounters, open UIs, apply progression through the game's functions.
+4. **Joining by save is slow and lossy** (menu trip, loading, missed intro). → Normal flow: both games start the same
+   mission from the map at the same moment; save-join stays for late join / reconnect / desync only.
+5. **Real input differs from the autopilot** (autopilot drops OS mouse events) → test map UI with
+   `tools/nettest_keys.ps1`-style real input on the stand before a human test.
+6. Persistent state changes during a session must go through one channel, or the guest drifts silently.
+7. Comment edits in `native/*.c` change the dll source id — group native edits per version.
+
+## Architecture
+- **One dll, one session, one connection**: map netplay goes into the Coop dll (`native/netplay/14_*.c`…), not a second
+  dll (MapCoop's IAT chain on `SDL_PollEvent` with Coop is fragile). `Mods/MapCoop` → keep only `maptest` tooling, or merge
+  it into `swh2 nettest`; drop it from releases.
+- **Two message kinds** (exist already): *logged* lines in the host log (ordered, replayed, survive reconnect) and
+  *unlogged* immediate lines (like `move`/aim). Map snapshots = unlogged (10–20 Hz, latest wins). Progression ops, map
+  events, encounter start = logged.
+- **Invariant for progression**: on the guest, persistent state (money, items, equipment, crew, jobs, perks, quests,
+  ship upgrades, day) changes **only by host op lines**. The guest's own calls of those mutators are either suppressed
+  (rewards, loot, scripts — the host's will arrive) or, when they come from a whitelisted guest UI, sent to the host as a
+  request (`gop …`) and executed on both only when they come back in the host log (same pattern as `gcmd`). Host
+  arbitrates conflicts (both buy the last item → the second request fails, guest UI refreshes).
+- **Campaign save**: host save file → pushed to the guest after every host save (host thread already watches the slot
+  file for battle saves); the guest keeps it in its co-op slot ("Co-op with <nick>"). Guest's game saving disabled in a
+  net session (`disableSave` path, EXE_NOTES "Load Checkpoint") so it can't overwrite the copy. Campaign id + save
+  generation in a side file (`<slot>.coop.txt`: campaign id, host nick, generation, sha256) → the loader shows who has
+  the newest copy; either can host.
+- **Drift check**: at quiet points (entering map, before encounter start) both games compute a digest of persistent
+  state (Lua: money, item list, crew + jobs/levels, completed missions/quests, day) → `digest` line; mismatch → hard
+  resync (host save → guest reload via the existing rejoin path) + log both digests' inputs.
+
+## Phases (each ends with an automated stand gate; human test only after the gate)
+**P0 — RE + probes (no player code).** Stand `swh2 maptest`/`nettest` on the GOG copy, instances 8/9. Needs a map start
+save: bank `mapcoop start` made on the stand (cheat `win` in slot 6 → map → the game saves). Find:
+1. Map ship: player entity, position/velocity components, movement target the player simulator writes (`0x6c8240`
+   area, `worldmapplayersimulator.cpp`), how to block local steering without breaking camera/pause; how to place an
+   entity at a position each frame (Lua `MoveWorldMapActorTo`/`StopWorldMapActor` exist; direct position write as in the
+   probe's `EntityPos`).
+2. Enemy ships / spawns: enemy simulator `0x6a8240`…, spawns (`RespawnSpawned`, spawn entries), how to freeze them on the
+   guest; actor ids — are they equal on both games after loading the same save? (decides id mapping).
+3. Encounter start: `StartEncounter 0x69e2d0(encounterSim, encounter)` (only caller WorldMapUI `0x6ef4b0`; current
+   encounter `0x69d190(sim)`, checks `0x69e070`/`0x69e160`; bars/roaming go elsewhere — "Tried to start a bar/roaming
+   encounter directly"); loadout path ("loadout" → `0xef460`, `LoadoutUI 0x1abfe0`…, validate `0x1aca90`). Mission scene
+   creation → which RNG draws happen before the first `scene` line (`levelgenerator.cpp` `0x4c7440`…).
+4. Map scripts: `worldmap.lua` callbacks (`OnEnterMap`, `OnDayBegan`, `OnPlayerAggroed`, `OnActorDestroyed`,
+   `OnPlayerDepthChanged`, ~60 trigger functions), script simulator `0x6cdc00`/`0x6ce470` (who calls the trigger
+   functions) → hook point to suppress on the guest and replay host `mapevent` lines. Map conversations: same
+   conversation system as missions? (then `ConvWatch` sync works as is).
+5. **Persistent mutators** — the op list. Candidates: GiveLoot `0x13f410` (9 callers), GiveCrew `0x140120`, GiveMoney
+   `0x141d00` (6), rare buyback `0x140bf0`/`0x1419f0`, inventory AddItem `0xd9e80`, `0xda390`, EquipHat `0xdac10`, build
+   ship upgrade `0x150d90`, job UI `0x1a3840`, personal upgrade UI `0x49ddb0`, recruit `0x1c4960`, item shop
+   `0x19fd50`, equipment UI `0x17ecd0`/`0x1803d0`, ship equipment `0x1c8130`, quest simulator `0x1465d0`…, persistent
+   `ship.cpp 0x11f920`, `queststate.cpp 0x11cd50`. Method: a logging probe hooks every candidate (+ return address), stand
+   plays map → mission → victory → loot → bar shop → loadout; result = table "mutator, args, callers by origin (UI /
+   reward / Lua / loot)". Missing writers show up as digest changes with no logged call.
+6. Interiors (bar, sub, shops = roaming tactics scenes, `StartingMode Roaming`): what the guest can open there locally
+   (shop/job/upgrade UIs) and which interactions are story (quest NPCs, dialogues) → host only.
+Output: section "World map internals" below filled with addresses; GOG map regenerated if new RVAs are hooked.
+
+**P1 — Shared campaign save (independent of P0, low risk).** Host pushes each new save (debounced 2 s, only when
+complete) as a logged `savepush <gen> <size> <sha>` + bytes over the existing channel; guest writes it to its co-op slot
+atomically (tmp + rename; game reads slots only at startup). Guest saving disabled in session. Side file with campaign
+id/generation. Loader: "Co-op campaigns" list (partner, last played, newest copy here / at partner) → Host from it.
+Gate: stand plays 2 missions; after each the guest slot is byte-identical to the host's; swap roles, the new host
+continues from the same file.
+
+**P2 — Guest on the host's map (spectator).** Guest's map runs normally for rendering/fog/UI, but: local steering blocked
+(pause/overview/camera free), guest's map scripts and enemy simulator/spawns off, the player sub placed from host
+snapshots (`mapsnap` unlogged: tick, sub pos/vel/depth/hp; interpolation ~100 ms behind), then enemies mirrored
+(spawn/destroy by definition, host id → guest id table, pos/hp) and map projectiles optional. Host map Lua events →
+`mapevent <function>` → the guest runs the same function's presentation (conversation/popup) with its state changes
+coming as ops. Guest ping: click → `gping x y` → shown on both (world text entity like `coop_move_N`). HUD:
+"<host> steers". Gate: stand 10 min sailing (autopilot steers the host), position error < 1 tile at 100 ms, enemy count
+equal, 0 guest-side script fires.
+
+**P3 — Mission start from the map together.** Host `StartEncounter` → logged `encounter <mission> <x> <y> rng=` → guest
+(on the mirrored map, same spot) finds the same encounter (by mission id) and calls `0x69e2d0` itself. Loadout:
+initially the guest follows the host's confirmed loadout (`loadout <persona list>`), then P5 makes it shared. RNG of
+mission generation set from the host line before the scene is built; first `state` compared → mismatch falls back to
+save-join. Replaces menu → "Continue" for normal flow → fixes "guest misses the opening dialogue". Return: both get their
+own reward screen, persistent changes only via ops, then map; digest check. Defeat/restart/abandon flows covered by the
+same state machine. Gate: stand runs map → mission → map ×3, 0 DIFF, conv sync from the first line, no menu trips,
+digests equal.
+
+**P4 — Op channel for host-side changes.** All mutators from P0.5 hooked on both: host logs `op <kind> <args>` after each
+call (origin noted), guest suppresses its local calls and applies host ops through the same functions. Covers loot
+pickup on the map, mission rewards, quest rewards, day change, story Lua. Gate: stand loop with loot + rewards: digest
+equal at every check, guest slot copy loads with the same state.
+
+**P5 — Guest progression.** Crew ownership by persona, stored per campaign (side file): loadout decides who is whose
+(guest picks own crewmates, host the rest) → battle split uses it (replaces alternation; F7 stays for 1-unit missions).
+Guest UIs whitelisted: loadout equipment of own crewmates, item shop buy/sell, job change / perks / personal upgrades of
+own crewmates, ship upgrades. Each commit → `gop` → host executes through the same function → logged op → both apply.
+Host UIs limited the same way for the guest's crewmates. Gate: stand script exercises each UI via real input
+(`nettest_keys.ps1`-style), digests equal, conflicting purchase resolved.
+
+**P6 — Interiors together (bar, sub, shops).** Both enter the host's interior scene (same mechanism as P3 for roaming
+encounters); each walks its own captain locally (no position sync; optional ghost of the other captain), guest may open
+only whitelisted UIs (shop/job/upgrade); story NPCs/dialogues host-only, presented on both via conv sync. Gate: stand
+enter bar → guest buys → leave → mission.
+
+**P7 — Polish + late join on the map.** Late join / reconnect on the map = host save → guest → load on the map → snapshots
+take over (no lockstep, so this is cheap). Loader texts, README (EN+RU), GUIDE, version bumps.
+
+**P8 (future) — a sub per player.** Host spawns a second player-ship entity for the guest on both maps; guest steering
+sent as `gsteer` (target point), host simulates it; triggers/encounters by either sub, enemies host-only. Snapshot format
+from P2 already carries a list of ships, so P2–P7 don't need rework.
+
+## Order and size
+P0 (RE, 1–2 sessions) → P1 (1) → P2 (2–3) → P3 (2) → P4 (2) → P5 (3+) → P6 (2) → P7. P1 can go in parallel with P0.
+Human test points: after P1+P2+P3 (first "play together from the map"), after P5, after P6.
+Biggest unknowns: mutator coverage (P0.5) — the digest check catches what's missed; mission generation determinism
+(P3) — save-join fallback exists; real-time map mirroring of enemies (P2b) — can ship with "enemies hidden on the
+guest" first.
+
+## World map internals (known; RVA of the Steam exe)
+| What | RVA | Note |
+|---|---|---|
+| `WorldMapSimulator::Update(sim, &dt)` | `0x6d3350` | every map frame; scene `[[sim+0x3e0]+0x10]`: `+0xe18` player entity id, `+0xc90` entity store (tables by component type id, `EntityComponentTable<T>`, entities in unordered_map `+0xd0`) — `Mods/MapCoop/native/swh2map.c` |
+| Map scene (state) / load saved map data | `0x488bb0` / `0x6d63c0` (chunk `PWDT`, FOW) from `IngameSystemState::LoadSavedWorldMapData 0xc7f30` | |
+| Map checkpoint save / load | `0xc75b0` / `0xc7800` | "WorldMap SaveCheckpoint doesn't work properly while saves are disabled" |
+| Start encounter | `0x69e2d0(encounterSim, encounter)` | caller WorldMapUI `0x6ef4b0`; current `0x69d190(sim)` |
+| Mission info UI | `0x6e7180` | "No mission for encounter {}" |
+| Player simulator / start position | `0x6c8240` → `0x6c90b0` | outset start, bar fallback |
+| Enemy / movement / script / whirlpool simulators | `0x6a8240` / `0x6c2060` / `0x6cdc00` / `0x6d3eb0` | |
+| Map Lua load | `0x6cd4e0` (`Lua/WorldMap/worldmap.lua`) | registrar `0x6735e0` (LUA_API.md) |
+| Region entered | `0x6c5ab0` | `worldmap_enter_region` |
+| Persistent mutators (candidates) | see P0.5 | to confirm by probe |

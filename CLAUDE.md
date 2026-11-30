@@ -22,6 +22,7 @@ QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory f
 | Game data files, where content is defined (read before touching game data) | `docs/FILE_MAP.md` |
 | Gameplay mods / exe patches: state, tools, recipes, pitfalls | `docs/MODDING.md` |
 | Network multiplayer: design, exe internals, addresses, next steps | `docs/MULTIPLAYER.md` (log of play tests / Coop versions: `docs/history/MULTIPLAYER_LOG.md`, newest last) |
+| Co-op outside missions: world map, shared campaign, guest progression — plan + map internals | `docs/MULTIPLAYER_MAP.md` |
 | Exe reverse-engineering notes / engine Lua API | `docs/EXE_NOTES.md` / `docs/LUA_API.md` (tools in `tools/re/`) |
 | Mod API (`mod.json`, `IModPlugin`) | `docs/MAKING_MODS.md` |
 | Build, deploy, packaging, setup exes, updater, releases | `docs/BUILD.md` |

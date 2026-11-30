@@ -293,7 +293,7 @@ state, client applies via Lua (`SetActorHealth`, `SetEntityPosition`, `KillObjec
    the host is in the next battle the guest goes to the menu itself; one who quit mid-battle (hook `0xcd030`) also takes the
    host save of that battle. Test `--rejoin SEC`.
 7. Steam: lobby, overlay invite, `SteamNetworkingMessages` (see log, Coop 2.11).
-8. (Later) multiplayer outside missions: campaign at the host, guests only missions; full world map sync not planned.
+8. Multiplayer outside missions (map, shared campaign, guest progression): plan in [MULTIPLAYER_MAP.md](MULTIPLAYER_MAP.md).
 
 ## Development and checks
 - Two game instances on one PC: Steam + GOG copy (`C:\GOG Games\SteamWorld Heist 2`, no DRM, Galaxy Steam emulator; own
