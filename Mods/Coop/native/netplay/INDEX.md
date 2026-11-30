@@ -32,9 +32,11 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   17 ReadSide() · 35 WriteAtomic() · 48 WriteSide() · 58 WriteStamp() · 64 CampaignStart() · 92 CampaignWatch() · 105 CampaignStore()
 - `15_probe.c` (80) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
   13 ProbeHit() · 27 ProbeThunk() · 46 ProbeInstall()
-- `16_map_probe.c` (184) — World map update hook + map state probe.
-  28 MapRead() · 37 MapClassOf() · 50 MapPos() · 63 MapDefName() · 74 MapHex() · 87 MapDump() · 143 HookMapUpdate() · 170 MapInstall()
+- `16_map_probe.c` (186) — World map update hook + map state probe.
+  29 MapRead() · 38 MapClassOf() · 51 MapPos() · 64 MapDefName() · 75 MapHex() · 88 MapDump() · 144 HookMapUpdate() · 171 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (201) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  25 MapComponentOf() · 49 FollowScene() · 58 FollowStart() · 70 FollowFromLine() · 80 FollowRead() · 101 FollowDist() · 110 FollowWrite() · 148 FollowTick() · 196 NetMapFollow()
+- `18_map_follow.c` (255) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  30 MapTableOf() · 46 MapEachIn() · 63 MapFindFn() · 72 MapComponentOf() · 80 FollowScene() · 89 FollowStart() · 102 FollowFromLine() · 112 FollowRead() · 134 FollowDist() · 144 MapPlace() · 175 MapExtrapolate() · 188 FollowWrite() · 199 FollowTick() · 250 NetMapFollow()
+- `19_map_enemies.c` (247) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
+  33 EnemySlotOf() · 50 MapFindIn() · 57 MapTableCall() · 65 EnemyStart() · 82 EnemyFlush() · 90 EnemyScanFn() · 130 EnemyScan() · 153 EnemyLine() · 173 EnemyApply() · 193 EnemySumFn() · 207 EnemyReport() · 220 MapQuiet() · 225 QuietCall() · 236 EnemyInstall()

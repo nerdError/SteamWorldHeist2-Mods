@@ -24,6 +24,7 @@ static void WatchStop(void);
 static void WatchTick(void);
 static void FollowStart(char *sim);
 static void FollowTick(char *sim, int post);
+static void EnemyInstall(void);
 
 static int MapRead(const void *at, void *out, size_t n)
 {
@@ -179,5 +180,6 @@ static void MapInstall(void)
     }
     static const unsigned char mapUpdate[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00 };
     realMapUpdate = (MapUpdate_t)InlineHook(RVA_MapUpdate, mapUpdate, sizeof mapUpdate, (void *)HookMapUpdate);
+    if (realMapUpdate) EnemyInstall();
     if (probeLog) { fprintf(probeLog, "# map hook %s\n",realMapUpdate ? "in" : "NOT in"); fflush(probeLog); }
 }

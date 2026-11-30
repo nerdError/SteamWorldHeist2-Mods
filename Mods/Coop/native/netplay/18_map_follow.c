@@ -20,30 +20,61 @@ static char *followPos, *followBody, *followActor;   /* player components (node 
 static float followWritten[2];
 static int followWrote, followFrames;
 static double followDriftSum, followDriftMax, followPreMax;
+static void EnemyStart(char *scene, int player);
+static void EnemyScan(char *scene, int player, ULONGLONG now);
+static void EnemyApply(ULONGLONG now);
+static void EnemyLine(const char *p);
+static void EnemyReport(ULONGLONG now);
 
-/* Component of entity id in the first EntityComponentTable whose class name contains cls (node + 0x18), or NULL. */
-static char *MapComponentOf(char *scene, int id, const char *cls)
+/* index-th EntityComponentTable of the scene (from 0) whose class name contains cls, or NULL. */
+static char *MapTableOf(char *scene, const char *cls, int index)
 {
     ULONG_PTR tables;
     if (!MapRead(scene + 0xc90, &tables, 8)) return NULL;
     for (int i = 0; i < 400; i++)
     {
-        ULONG_PTR t, head, node;
-        size_t size = 0;
+        ULONG_PTR t;
         if (!MapRead((char *)tables + 8 * i, &t, 8)) break;
         const char *name = t ? MapClassOf((void *)t) : NULL;
-        if (!name || !strstr(name, "EntityComponentTable") || !strstr(name, cls)) continue;
-        MapRead((char *)t + 0xd8, &size, 8);
-        if (!MapRead((char *)t + 0xd0, &head, 8) || !MapRead((void *)head, &node, 8)) continue;
-        for (size_t n = 0; n < size && n < 20000 && node && node != head; n++)
-        {
-            int e = 0;
-            MapRead((char *)node + 0x10, &e, 4);
-            if (e == id) return (char *)node + 0x18;
-            if (!MapRead((void *)node, &node, 8)) break;
-        }
+        if (name && strstr(name, "EntityComponentTable") && strstr(name, cls) && index-- == 0) return (char *)t;
     }
     return NULL;
+}
+
+/* Entity ids of a component table in order: node list at +0xd0 (head sentinel), count +0xd8, node + 0x10 id,
+ * node + 0x18 component. Calls fn(ctx, id, component) for each; stops early when fn returns 0. */
+static void MapEachIn(char *table, int (*fn)(void *ctx, int id, char *comp), void *ctx)
+{
+    ULONG_PTR head, node;
+    size_t size = 0;
+    if (!table) return;
+    MapRead(table + 0xd8, &size, 8);
+    if (!MapRead(table + 0xd0, &head, 8) || !MapRead((void *)head, &node, 8)) return;
+    for (size_t n = 0; n < size && n < 20000 && node && node != head; n++)
+    {
+        int e = 0;
+        MapRead((char *)node + 0x10, &e, 4);
+        if (!fn(ctx, e, (char *)node + 0x18)) return;
+        if (!MapRead((void *)node, &node, 8)) break;
+    }
+}
+
+typedef struct { int id; char *found; } MapFindCtx;
+static int MapFindFn(void *ctx, int id, char *comp)
+{
+    MapFindCtx *c = (MapFindCtx *)ctx;
+    if (id != c->id) return 1;
+    c->found = comp;
+    return 0;
+}
+
+/* Component of entity id in the first table whose class name contains cls and has it (node + 0x18), or NULL. */
+static char *MapComponentOf(char *scene, int id, const char *cls)
+{
+    MapFindCtx c = { id, NULL };
+    char *t;
+    for (int i = 0; !c.found && (t = MapTableOf(scene, cls, i)) != NULL; i++) MapEachIn(t, MapFindFn, &c);
+    return c.found;
 }
 
 static char *FollowScene(char *sim, int *player)
@@ -64,6 +95,7 @@ static void FollowStart(char *sim)
     followActor = scene ? MapComponentOf(scene, player, "WorldMapActorComponent") : NULL;
     followWrote = 0;
     followSnap.have = 0;
+    if (scene) EnemyStart(scene, player);
     if (probeLog) fprintf(probeLog, "# follow: player %d pos %p body %p actor %p (me %d)\n", player, followPos, followBody, followActor, me);
 }
 
@@ -94,6 +126,7 @@ static void FollowRead(void)
             if (n == 0 || line[n - 1] != '\n') break;
             followOffset += (long long)n;
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(strchr(line + 8, 'x'));
+            else if (strncmp(line, "map", 3) == 0) EnemyLine(line + 3);
         }
     fclose(f);
 }
@@ -106,28 +139,24 @@ static float FollowDist(const char *pos, const float *xy)
 }
 
 /* Box2D units: 1 m = 240 map units. b2Body: +0x04 uint16 flags (2 = awake), +0x40/+0x44 linear velocity m/s, +0xac
- * sleep time. RigidPhysicsComponent: +0x38 b2Body*, +0x59 dirty (step copies PositionComponent into the body). */
-static void FollowWrite(void)
+ * sleep time. RigidPhysicsComponent: +0x38 b2Body*, +0x59 dirty (step copies PositionComponent into the body).
+ * state = x, y, heading x, y; vel in map units/s. body / actor may be NULL. 0 = the write faulted. */
+static int MapPlace(char *pos, char *rigid, char *actor, const float *state, const float *vel)
 {
-    MapSnap *s = &followSnap;
-    float age = (GetTickCount64() - s->at) / 1000.0f;
-    int stale = age > FOLLOW_STALE;
-    if (age > FOLLOW_AHEAD_MAX) age = FOLLOW_AHEAD_MAX;
-    float vel[2] = { stale ? 0 : s->vx, stale ? 0 : s->vy }, old[2];
-    float state[4] = { s->x + vel[0] * age, s->y + vel[1] * age, s->hx, s->hy };
+    float old[2];
     __try
     {
-        memcpy(old, followPos + 0x10, 8);
-        memcpy(followPos + 0x10, state, 16);
-        memcpy(followPos + 0x48, state, 16);
-        memcpy(followPos + 0x6c, state, 16);
-        *(float *)(followPos + 0x58) += s->x - old[0];
-        *(float *)(followPos + 0x5c) += s->y - old[1];
-        if (followBody)
+        memcpy(old, pos + 0x10, 8);
+        memcpy(pos + 0x10, state, 16);
+        memcpy(pos + 0x48, state, 16);
+        memcpy(pos + 0x6c, state, 16);
+        *(float *)(pos + 0x58) += state[0] - old[0];
+        *(float *)(pos + 0x5c) += state[1] - old[1];
+        if (rigid)
         {
-            char *body = *(char **)(followBody + 0x38);
-            followBody[0x59] = 1;
-            memcpy(followBody + 0x40, vel, 8);
+            char *body = *(char **)(rigid + 0x38);
+            rigid[0x59] = 1;
+            memcpy(rigid + 0x40, vel, 8);
             if (body)
             {
                 *(float *)(body + 0x40) = vel[0] / 240.0f;
@@ -136,9 +165,31 @@ static void FollowWrite(void)
                 *(float *)(body + 0xac) = 0;
             }
         }
-        if (followActor) memcpy(followActor + 0x44, state, 8);
+        if (actor) memcpy(actor + 0x44, state, 8);
     }
-    __except (EXCEPTION_EXECUTE_HANDLER) { followPos = NULL; return; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return 1;
+}
+
+/* Snapshot -> state + velocity at now: extrapolated along its velocity (<= FOLLOW_AHEAD_MAX), still once stale. */
+static void MapExtrapolate(const MapSnap *s, ULONGLONG now, float *state, float *vel)
+{
+    float age = (now - s->at) / 1000.0f;
+    int stale = age > FOLLOW_STALE;
+    if (age > FOLLOW_AHEAD_MAX) age = FOLLOW_AHEAD_MAX;
+    vel[0] = stale ? 0 : s->vx;
+    vel[1] = stale ? 0 : s->vy;
+    state[0] = s->x + vel[0] * age;
+    state[1] = s->y + vel[1] * age;
+    state[2] = s->hx;
+    state[3] = s->hy;
+}
+
+static void FollowWrite(void)
+{
+    float state[4], vel[2];
+    MapExtrapolate(&followSnap, GetTickCount64(), state, vel);
+    if (!MapPlace(followPos, followBody, followActor, state, vel)) { followPos = NULL; return; }
     followWritten[0] = state[0];
     followWritten[1] = state[1];
     followWrote = 1;
@@ -161,14 +212,17 @@ static void FollowTick(char *sim, int post)
             if (body) MapRead(body + 0x40, v, 8);
             NetLog("mapsnap t=%llu x=%.2f y=%.2f hx=%.4f hy=%.4f vx=%.2f vy=%.2f", now - probeStart, st[0], st[1], st[2], st[3], v[0], v[1]);
         }
+        if (scene) EnemyScan(scene, player, now);
         return;
     }
+    if (post && probeLog) EnemyReport(now);
     if (me != 2 || !followPos) return;
     if (!post)
     {
         if (now >= followNextRead) { followNextRead = now + FOLLOW_READ_MS; FollowRead(); }
         if (followWrote) { float d = FollowDist(followPos, followWritten); if (d > followPreMax) followPreMax = d; }
         if (followSnap.have) FollowWrite();
+        EnemyApply(now);
         return;
     }
     if (followWrote)
