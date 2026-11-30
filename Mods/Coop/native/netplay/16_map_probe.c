@@ -22,6 +22,8 @@ static int mapDumps;
 static void WatchStart(char *sim, char *scene, int player);
 static void WatchStop(void);
 static void WatchTick(void);
+static void FollowStart(char *sim);
+static void FollowTick(char *sim, int post);
 
 static int MapRead(const void *at, void *out, size_t n)
 {
@@ -148,6 +150,7 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         mapNext = now + 4000;
         WatchStop();
         fprintf(probeLog, "%llu map runs, sim %p\n", now - probeStart, sim);
+        FollowStart((char *)sim);
         fflush(probeLog);
     }
     mapTick = now;
@@ -157,7 +160,10 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         MapDump((char *)sim);
     }
     WatchTick();
-    return realMapUpdate(sim, dt);
+    FollowTick((char *)sim, 0);
+    ULONG_PTR r = realMapUpdate(sim, dt);
+    FollowTick((char *)sim, 1);
+    return r;
 }
 
 static void MapProbeInstall(void)

@@ -105,8 +105,13 @@ calls (from `0x6c1fd5`) during sailing, EnemySim 0. Field watcher (Coop 2.14.4, 
 map probe): every 250 ms logs changed words of the sim, the scene and every player component (`w <area> +off old -> new`).
 Result (host sails, guest idle): only PositionComponent, RigidPhysicsComponent, WorldMapActorComponent,
 WorldMapShipAudioComponent and scene camera fields change; no target/waypoint field — steering = velocity from input
-(table below). Open: does a direct position write stick (or does physics own the body) — first P2 experiment; day
-clock (scene `+0xed0` is time since map entry, not the day), enemies near the sub (aggro); StartEncounter not reached.
+(table below). Follow experiment (Coop 2.14.5, `netplay/18_map_follow.c`, on with the map probe): host logs `mapsnap t= x=
+y= hx= hy= vx= vy=` every 100 ms into its log stream; the guest reads them from its replay file (own offset) and puts its
+sub there. A write AFTER the update does not stick (the Box2D body owns the position, next update puts it back). Written
+BEFORE the update with RigidPhysicsComponent dirty byte `+0x59` = 1 and the velocity in the b2Body (table below), plus
+extrapolation snap + v*age (age <= 0.25 s): the guest's sub follows the host's 40 s sail, update moves it ~v*dt (<= 6.8
+units/frame at 400 u/s), final position identical. Open: day clock (scene `+0xed0` is time since map entry, not the
+day), enemies near the sub (aggro); StartEncounter not reached; guest steering not blocked yet.
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
@@ -179,6 +184,8 @@ guest" first.
 |---|---|---|
 | `WorldMapSimulator::Update(sim, &dt)` | `0x6d3350` | every map frame (confirmed, `16_map_probe.c`); scene `[[sim+0x3e0]+0x10]`: `+0xe18` player entity id, `+0xc90` entity store (tables by component type id, `EntityComponentTable<T>`, entities in unordered_map `+0xd0`) — `Mods/MapCoop/native/swh2map.c` |
 | Player ship fields (component = `EntityComponentTable` node + 0x18) | PositionComponent `+0x10/+0x14` x,y, `+0x18/+0x1c` heading unit vector, `+0x48..0x54` and `+0x6c..0x78` copies of the same 4 floats (prev/interpolated), `+0x58/+0x5c` = pos - 40; RigidPhysicsComponent `+0x40/+0x44` velocity x,y (units/s, up to ~300, decays to 0 when keys released), `+0x48` angular?; WorldMapActorComponent `+0x44/+0x48` pos copy; scene `+0xbcc/+0xbd0` camera target = pos, `+0xc18..0xc7c` camera bounds, `+0xed0` seconds since map entry (also on idle guest) | `17_map_watch.c`, 2.14.4 stand |
+| Map physics (Box2D 2.4, 1 m = 240 units) | RigidPhysicsSimulator::Update `0x3e7b40(physSim=[mapSim+0x3c8], &dt)` called at `0x6d3538` near the end of the map update | order: rigid comps with `+0x59` dirty get PositionComponent copied into the body (pos/240, angle = atan2(hy,hx); velocity untouched) → b2World step `0x831520` → write-back via `0x5793e0`/`0x57ab40`, rigid `+0x40/+0x44` = vel*240, `+0x59` = 0. RigidPhysicsComponent (table `0x371160`) `+0x38` b2Body*. b2Body `+0x04` flags (2 awake), `+0x0c/+0x10` p (m), `+0x40/+0x44` linear velocity (m/s), `+0xac` sleep time |
+| Teleport / heading (Lua SetEntityPosition `0x26cd10`) | `0x579540 PositionSimulator::SetEntityPosition(posSim, id, const vec2*)` → `0x5793e0 SetPosition(posSim, posComp, vec2*)` (grid cell, AABB, rigid `+0x59` = 1, children); heading `0x57ab40(posSim, posComp, const vec2* dir)`; snap `0x5797d0(posSim, id)` (posComp `+0x90` = -2, no interpolation) | `MoveWorldMapActorTo 0x6712d0`: WorldMapActorComponent target `+0x34/+0x38`, speed `+0x3c`, has-target `+0x40`, stopped `+0x50` (no physics) |
 | Map scene (state) / load saved map data | `0x488bb0` / `0x6d63c0` (chunk `PWDT`, FOW) from `IngameSystemState::LoadSavedWorldMapData 0xc7f30` | |
 | Map checkpoint save / load | `0xc75b0` / `0xc7800` | "WorldMap SaveCheckpoint doesn't work properly while saves are disabled" |
 | Start encounter | `0x69e2d0(encounterSim, encounter)` | caller WorldMapUI `0x6ef4b0`; current `0x69d190(sim)` |

@@ -302,6 +302,7 @@ static void ParseScriptLine(const char *line)
     static Entry tmp;
     if (strncmp(line, "state ", 6) == 0) { statesRecorded++; return; }
     if (strncmp(line, "await guest", 11) == 0) { awaitsArrived++; return; }
+    if (strncmp(line, "mapsnap ", 8) == 0) return;   /* world map follow (18_map_follow.c reads these itself) */
     if (strncmp(line, "ords", 4) == 0 && (line[4] == ' ' || line[4] == 0))
     {
         if (!joinedMid || ordSeedLen >= 0) return;   /* only the first one, and only for a guest joining inside */
