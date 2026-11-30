@@ -667,3 +667,8 @@ Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_2026
   side file `<slot>.coop.txt`. Stand `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --after 40 --names Hosty,Guesty`:
   0 DIFF, host's post-mission map save (18:04:07) in the guest slot 4 s later, byte-identical, side files agree.
 - Not tested: role swap (guest hosts its copy: same campaign id), 2 missions in a row, real players.
+
+## Coop 2.14.1 — P0.5 call probe (2026-11-30, stand)
+- `netplay/15_probe.c` + `tools/re/probe_list.py`: 33 functions hooked on GOG, all hooked. Run
+  `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --after 40`: host and guest logs have identical call counts
+  (QuestRewards 7, master loot 1, vendor buyback 8, persistent load 2). Conclusion → MULTIPLAYER_MAP.md P0.5 / revised P4.

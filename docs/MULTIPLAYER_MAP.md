@@ -82,6 +82,14 @@ save: bank `mapcoop start` made on the stand (cheat `win` in slot 6 → map → 
 6. Interiors (bar, sub, shops = roaming tactics scenes, `StartingMode Roaming`): what the guest can open there locally
    (shop/job/upgrade UIs) and which interactions are story (quest NPCs, dialogues) → host only.
 Output: section "World map internals" below filled with addresses; GOG map regenerated if new RVAs are hooked.
+P0.5 tool (Coop 2.14.1): call probe `netplay/15_probe.c` — `swh2_probe.txt` in the instance dir (lines from
+`python tools/re/probe_list.py rva:name …`) → every call logged to `swh2_probe.log` (args, caller as Steam RVA), no dll
+rebuild per list. First result (stand, cheat `win` → reward screens → map, both instances): host and guest call the SAME
+reward functions in the same order and count (QuestRewards `0x149320` ×7 via GiveQuestRewards `0x14b220`, master loot
+`0x3ad030`/`0x3ad900`, mission complete UI `0x49acf0`); vendor stock (`0x140bf0`/`0x1419f0` = rare buyback list,
+vendorsimulator `0x425980`) rolls on map entry on both. GiveLoot/GiveMoney/GiveCrew not called (cheat win = no swag).
+→ Mission-end progression needs no op channel: the guest plays the same mission and applies the same rewards itself;
+remaining drift is repaired by the save sync below (revised P4).
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
@@ -115,7 +123,10 @@ own reward screen, persistent changes only via ops, then map; digest check. Defe
 same state machine. Gate: stand runs map → mission → map ×3, 0 DIFF, conv sync from the first line, no menu trips,
 digests equal.
 
-**P4 — Op channel for host-side changes.** All mutators from P0.5 hooked on both: host logs `op <kind> <args>` after each
+**P4 — revised after P0.5: save sync instead of an op channel for host-side changes.** The guest already holds the host's
+newest save (P1) and is only a spectator outside missions, so at quiet points (map entry after the reward screens, before
+an encounter start) it compares a digest and, on mismatch or always on map entry, loads the host's map save through the
+existing rejoin path. Ops stay only for the guest's own UIs (P5). Original plan: **P4 — Op channel for host-side changes.** All mutators from P0.5 hooked on both: host logs `op <kind> <args>` after each
 call (origin noted), guest suppresses its local calls and applies host ops through the same functions. Covers loot
 pickup on the map, mission rewards, quest rewards, day change, story Lua. Gate: stand loop with loot + rewards: digest
 equal at every check, guest slot copy loads with the same state.
@@ -158,4 +169,9 @@ guest" first.
 | Enemy / movement / script / whirlpool simulators | `0x6a8240` / `0x6c2060` / `0x6cdc00` / `0x6d3eb0` | |
 | Map Lua load | `0x6cd4e0` (`Lua/WorldMap/worldmap.lua`) | registrar `0x6735e0` (LUA_API.md) |
 | Region entered | `0x6c5ab0` | `worldmap_enter_region` |
-| Persistent mutators (candidates) | see P0.5 | to confirm by probe |
+| Quest rewards | `0x149320(questSim, …)` → `0x14afe0` → GiveQuestRewards `0x14b220` | callers: map `0x6d31a8`, `0x4807af`, `0xcfc31`, quest sim `0x146e25`, master loot `0x3ae8bd` |
+| Mission complete | victory popup `0x3aca30` (per frame from `0x3a603b`) → master loot UI `0x3ad030` + give `0x3ad900`, summary UI `0x49acf0` | |
+| Rare buyback list (vendor stock) | `0x140bf0` (vendorsimulator `0x425980`) → `0x1419f0` per item | rolls on map/bar entry |
+| Bounty | purchase `0x127450` (→ loot `0x13fbd0`), excess → money `0x127c70`; UI `0x6e3e10` | |
+| Persistent load | `0x55b9b0` (persistent.cpp) → ship `0x11f920`, quest state `0x11cd50` | on save load |
+| Other mutator candidates | see P0.5 | GiveLoot/GiveMoney/GiveCrew not yet seen in a probe |

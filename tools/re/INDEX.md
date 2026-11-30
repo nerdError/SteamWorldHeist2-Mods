@@ -12,6 +12,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   10 pattern2()
 - `pe.py` (117) — Tiny static-analysis helpers for SteamWorld Heist 2.exe (no IDA/Ghidra needed).
   7 Exe · 72 xrefs_any() · 85 verify_xrefs() · 99 vtables_for() · 112 class_of_vtable()
+- `probe_list.py` (45) — Call probe list for the Coop dll (netplay/15_probe.c, test only): for each Steam RVA the shortest prologue >= 14 bytes that can be moved into a tramp…
+  13 prologue() · 23 main()
 - `show.py` (23)
   4 tgt() · 7 show() · 18 callers()
 - `xref.py` (71) — Cross-reference queries over the ORIGINAL exe (backup), used for the multiplayer research (docs/MULTIPLAYER.md).

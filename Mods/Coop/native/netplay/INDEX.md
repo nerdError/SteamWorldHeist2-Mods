@@ -26,7 +26,9 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   6 HookAiStep() · 35 HookEnemyTurn() · 63 WaitForHost() · 71 SpawnHook() · 91 HookSpawnReinf() · 96 HookSpawnEntrance() · 101 HookSceneCreate() · 211 HookPopupShow() · 219 FromHex() · 235 NetParseLine() · 285 Append() · 300 ParseScriptLine() · 460 ReadMore() · 476 LoadScript() · 492 ResetForJoin() · 569 SkipLogoMovie()
 - `12_menu_session.c` (572) — Checkpoint load, pause menu, GameState update, quit, main menu auto-continue, Steam join/version, state watch, NetIdle.
   2 HookCheckpoint() · 27 HookPauseSystem() · 51 NetLogHasFrom() · 77 NetQuitToMenu() · 85 HookGameUpdate() · 139 HookQuit() · 160 GuestSlotIndex() · 174 BankGuestSlot() · 215 HookMenuUpdate() · 285 SteamJoinWatch() · 313 SteamVersionCheck() · 340 Place() · 352 StateWatch() · 405 ByeBox() · 411 GuestBye() · 423 GuestHostWatch() · 479 NetIdle()
-- `13_install.c` (621) — Cosmetic RNG redirect, co-op slot mark in the menu, inline hooks, session/mode files, NetInstall (all hooks).
-  3 RedirectRng() · 20 CosmeticRng() · 73 WriteCoopSlot() · 85 SlotLog() · 99 HookSlotFill() · 136 InlineHook() · 160 Enabled() · 171 SetFrom() · 187 SetSharedSave() · 211 DefaultGuestSlot() · 249 SteamLaunchSession() · 275 ReadSession() · 307 NetInstall()
+- `13_install.c` (623) — Cosmetic RNG redirect, co-op slot mark in the menu, inline hooks, session/mode files, NetInstall (all hooks).
+  3 RedirectRng() · 20 CosmeticRng() · 73 WriteCoopSlot() · 85 SlotLog() · 99 HookSlotFill() · 136 InlineHook() · 160 Enabled() · 171 SetFrom() · 188 SetSharedSave() · 212 DefaultGuestSlot() · 250 SteamLaunchSession() · 276 ReadSession() · 308 NetInstall()
 - `14_campaign.c` (123) — Shared campaign (docs/MULTIPLAYER_MAP.md, P1): the host's save slot is the campaign; the guest keeps a byte copy of every new host save in its co-op…
   17 ReadSide() · 35 WriteAtomic() · 48 WriteSide() · 58 WriteStamp() · 64 CampaignStart() · 92 CampaignWatch() · 105 CampaignStore()
+- `15_probe.c` (80) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
+  13 ProbeHit() · 27 ProbeThunk() · 46 ProbeInstall()
