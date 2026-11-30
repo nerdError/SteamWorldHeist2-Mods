@@ -199,6 +199,7 @@ static void HostPlay(void *sim, const char *line)
         /* A guest connected (nettcp.c). For one that joins inside the mission (it gets the log from there): the host's
          * name and, in a battle, its actor ordinals (the guest numbers the actors of its loaded save the same way). */
         if (hostName[0]) NetLog("name host %s", hostName);
+        if (combatScene == 1) NetLog("convbase %d", ConvDone());
         /* In a battle even when its world stands (a dialogue: the guest that rejoined then got no table, numbered the
          * actors itself, its corrections "killed" enemies and it gave up — 2026-11-29, laptop test 11). */
         if (ordLen > 0 && (GetTickCount64() - worldTick < 2000 || combatScene == 1))

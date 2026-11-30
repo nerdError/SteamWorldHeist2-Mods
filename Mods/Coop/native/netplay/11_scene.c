@@ -390,6 +390,7 @@ static void ParseScriptLine(const char *line)
         return;
     }
     if (strncmp(line, "conv ", 5) == 0) { if (live) ConvFromLine(line + 5); return; }   /* the host's dialogue line (ConvWatch) */
+    if (strncmp(line, "convbase ", 9) == 0) { if (live) ConvBase(atoi(line + 9)); return; }
     if (strcmp(line, "skipcut") == 0)
     {
         /* The host skipped its cutscene: ours too, once the replay is there (SkipApply). */

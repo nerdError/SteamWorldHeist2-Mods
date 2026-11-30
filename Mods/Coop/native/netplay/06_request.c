@@ -89,6 +89,9 @@ static void HookRequestAction(void *sim, void *actor, int index, const void *tar
     depth--;
 }
 
+static int EvacReady(void *pts);
+static void GuestEvacNote(void);
+
 static ULONG_PTR HookFactionDone(void *turn)
 {
     if (soloScene) return realFactionDone(turn);
@@ -158,6 +161,7 @@ static ULONG_PTR HookFactionDone(void *turn)
                 /* The guest's player ended the turn (or the game did after the last action point): the host decides.
                  * If the host's game ends it by itself first, the request is stale there and ignored. */
                 SendEnd("the guest's game ended the turn");
+                if (EvacReady(lastPts)) GuestEvacNote();   /* the host's window decides: this player is told so */
                 return 0;
             }
             else if (live && (origin == ORIGIN_AI || origin == ORIGIN_OTHER) && AI_TURN(mainSim))

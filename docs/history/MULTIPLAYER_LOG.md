@@ -632,3 +632,23 @@ speaker's box didn't open. Now the follower calls the UI's own answer `0x15cac0(
 world from `HookWorldUpdate`), which calls `0x134d20` (counted by the hook); direct flags only after 120 frames without
 a callback (logged). Stand: host and guest boxes identical at the sub-conversation line and the last line; regular
 `--guest-plays` run guest 0 DIFF.
+
+## Seventeenth human game (2026-11-30, laptop guest) → Coop 2.13.7
+Logs `swh2_net_record_user_laptop17_20261130.log`, `swh2_net_guest_laptop17_20261130.log`, motion `swh2_net_motion_host_laptop17.log`.
+Camera fine (user). Mission 1 dialogue sync worked.
+- **Mission 2: guest stuck on its first dialogue.** The guest joined from the host's save written at the first turn
+  start (after the opening dialogue), so its conversation 1 was the host's 2 — it waited for "conv 1" presses for ever,
+  the dialogue hold timed out after 1800 frames and the guest's turn count ran one ahead (`gap … n=35` ignored by the
+  host at 34 → host saw 47:2 AP: the "wait at the wait point does nothing" report). Now the host logs
+  `convbase <finished conversations>` on the guest's joined/rejoin; the guest counts from there (`ConvBase`).
+- **Guest enters mission 2 only after the opening dialogue.** Not fixed: a battle save exists only from the first turn
+  start. Needs the guest to start the host's mission from its own map (no RE yet) or a forced save before the intro.
+- **Reaper: after the recast shot, aim mode with only "cancel".** `RecastWatch` re-picked the recast (still reads
+  uses 1) — now once per crewmate and turn.
+- **Weapon still lowered for a frame** (anim 103dc8 → 102948 → 103dc8 one frame after the send). Besides
+  `0x458e20(-1)` the request functions reset 0x30 bytes at +0x104 of system `0x134440([pts+8])` (aim input?). Now those
+  bytes are kept from before the send while the shot is in flight, the reset values put back at release; logged
+  `# own aim: aim mode kept … (input reset undone / unchanged / system not found)`. Unverified guess.
+- **Evacuation on the guest: no notice.** The guest's own turn end (gend) at an evac point bypassed `HookPlayerTurnOver`;
+  now it shows `evac_host` too. Crouch/button visuals not addressed.
+- Stand `--guest-plays`: guest 0 DIFF / 0 errors.

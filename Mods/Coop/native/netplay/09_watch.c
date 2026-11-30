@@ -132,18 +132,23 @@ static int EvacReady(void *pts)
     __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
+/* Guest: told once per turn. Also from its own turn end (gend), which went past this hook: laptop test 17, "pressed wait
+ * for evacuation, nothing happened, no notice" while the host got the window. */
+static void GuestEvacNote(void)
+{
+    static int toldFor = -1;
+    if (toldFor == endsArrived) return;
+    toldFor = endsArrived;
+    NetLog("# evacuation: the host decides (no Evacuate Now? window in this game)");
+    Notify("evac_host", 0);
+}
+
 static void HookPlayerTurnOver(void *pts)
 {
     lastPts = pts;
     if (me == 2 && live && EvacReady(pts))
     {
-        static int toldFor = -1;
-        if (toldFor != endsArrived)
-        {
-            toldFor = endsArrived;
-            NetLog("# evacuation: the host decides (no Evacuate Now? window in this game)");
-            Notify("evac_host", 0);
-        }
+        GuestEvacNote();
         return;   /* asked again every frame until the host's win or turn end is played here */
     }
     if (me == 1 && EvacReady(pts))
@@ -612,8 +617,11 @@ typedef unsigned char (*RecastSkip_t)(void *sim, void *actor, int index, unsigne
 typedef void (*PtsRecast_t)(void *pts, int index, unsigned char flag);
 static void RecastWatch(void *sim)
 {
-    static int frames, lastId = -1, fixes;
+    static int frames, lastId = -1, fixes, pickedId = -1, pickedTurn = -1;
     static unsigned fixedAt;
+    /* Once per crewmate and turn: after the recast shot itself the recast still reads as usable (uses 1) and was picked
+     * again — aim mode with only "cancel" (laptop test 17). */
+    int turnNow = me == 1 ? endsLogged : endsArrived;
     DWORD selected = ExeRva(RVA_PtsSelected), usable = ExeRva(RVA_PtsUsable), actorSim = ExeRva(RVA_ActorSim),
           skip = ExeRva(RVA_RecastSkip), pick = ExeRva(RVA_PtsRecast), recast = ExeRva(RVA_RecastIndex);
     if (!lastPts || !selected || !usable || !actorSim || !skip || !pick || !recast) return;
@@ -625,6 +633,7 @@ static void RecastWatch(void *sim)
         int id = ActorId(actor), r = ((RecastIndex_t)(base + recast))(actor), modeNow = *(int *)(pts + 0x30);
         if (r < 0 || modeNow == r || *(int *)(actor + 0x90) > 0 || *(int *)(actor + 0x1b4) >= 0 || *(void **)(actor + 0x1d8)
             || ActionUses(actor, r) <= 0) { frames = 0; return; }
+        if (id == pickedId && turnNow == pickedTurn) { frames = 0; return; }
         if (id != lastId) { lastId = id; frames = 0; }
         if (++frames < RECAST_FRAMES || (fixedAt && frame - fixedAt < 120)) return;
         frames = 0;
@@ -636,7 +645,7 @@ static void RecastWatch(void *sim)
             NetLog("# recast: crewmate %d idle with recast %d (uses %d) but mode %d (ui %d, flags %d/%d/%d): %s", id, r, ActionUses(actor, r), modeNow,
                    *(unsigned char *)(*(char **)(*(char **)(pts + 0x28) + 0x960) + 0xf0), pts[0x34], pts[0x35], pts[0x36],
                    !ok ? "not usable, left" : skipIt ? "the game would skip it, left" : "picked as the game does");
-        if (ok && !skipIt) ((PtsRecast_t)(base + pick))(pts, r, 0);
+        if (ok && !skipIt) { pickedId = id; pickedTurn = turnNow; ((PtsRecast_t)(base + pick))(pts, r, 0); }
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { static int told; if (!told++) NetLog("# ERROR: recast watch faulted"); frames = 0; }
 }

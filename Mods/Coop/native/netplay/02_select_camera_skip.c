@@ -372,6 +372,18 @@ static void ConvReset(void)
     convWorld = NULL;
 }
 
+/* Conversations are numbered from the scene start; a guest that joined inside the host's battle from its save had not
+ * seen the ones before (laptop test 17: the host's opening dialogue was 1, its next one 2 — the guest called that 1
+ * and never followed). The host tells how many it had finished when a guest connects ("convbase <done>"). */
+static int ConvDone(void) { return convCount - (convSeq ? 1 : 0); }
+static void ConvBase(int done)
+{
+    int want = done + (convSeq ? 1 : 0);
+    if (me != 2 || want <= convCount) return;
+    NetLog("# conversations: %d of the host's were before this game joined: counted from there", done);
+    convCount = want;
+}
+
 static int ConvWanted(void)
 {
     int k = convCount % CONV_SLOTS;

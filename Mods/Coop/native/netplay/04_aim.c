@@ -239,11 +239,29 @@ static void AimDropFor(void *sim, int id)
 #define RVA_PtsPickAction 0x458e20
 typedef void (*PtsPickAction_t)(void *pts, int index, unsigned char keep);
 static PtsPickAction_t realPtsPick;
-static struct { int id; unsigned armed, at; void *pts; unsigned char keep; } ownAim;   /* armed = frame + 1 of the send */
+/* Between RequestAction and that call the same functions also reset 0x30 bytes at + 0x104 of the system
+ * 0x134440([pts + 8]) (+ 0x104 two floats, + 0x10c, + 0x110 qword, + 0x124 16 bytes zeroed): with the aim mode kept,
+ * the crewmate still went to its idle pose for a frame (laptop test 17: anim 103dc8 -> 102948 -> 103dc8 right after the
+ * send). Those bytes are taken from before the send while the shot is on its way; the reset ones come back with the
+ * release. */
+#define RVA_PtsInputSystem 0x134440
+#define AIM_INPUT_AT 0x104
+#define AIM_INPUT_LEN 0x30
+typedef char *(*PtsInputSystem_t)(void *ctx);
+static struct { int id; unsigned armed, at; void *pts; unsigned char keep; char *sys; unsigned char before[AIM_INPUT_LEN], reset[AIM_INPUT_LEN]; } ownAim;   /* armed = frame + 1 of the send */
+
+static char *PtsInputSystem(void *pts)
+{
+    DWORD rva = ExeRva(RVA_PtsInputSystem);
+    return rva && pts ? ((PtsInputSystem_t)(base + rva))(*(void **)((char *)pts + 8)) : NULL;
+}
+
 static void OwnAimHold(int id)
 {
     if (me != 2 || !realPtsPick || id < 0) return;
-    ownAim.id = id; ownAim.armed = frame + 1; ownAim.pts = NULL;
+    ownAim.id = id; ownAim.armed = frame + 1; ownAim.pts = NULL; ownAim.sys = NULL;
+    __try { ownAim.sys = PtsInputSystem(lastPts); if (ownAim.sys) memcpy(ownAim.before, ownAim.sys + AIM_INPUT_AT, AIM_INPUT_LEN); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { ownAim.sys = NULL; }
 }
 
 static void HookPtsPick(void *pts, int index, unsigned char keep)
@@ -251,6 +269,20 @@ static void HookPtsPick(void *pts, int index, unsigned char keep)
     if (me == 2 && index == -1 && ownAim.armed == frame + 1 && !ownAim.pts && pending)
     {
         ownAim.pts = pts; ownAim.keep = keep; ownAim.at = frame; ownAim.armed = 0;
+        int differed = -1;
+        __try
+        {
+            if (ownAim.sys && ownAim.sys == PtsInputSystem(pts))
+            {
+                memcpy(ownAim.reset, ownAim.sys + AIM_INPUT_AT, AIM_INPUT_LEN);
+                differed = memcmp(ownAim.reset, ownAim.before, AIM_INPUT_LEN) != 0;
+                memcpy(ownAim.sys + AIM_INPUT_AT, ownAim.before, AIM_INPUT_LEN);
+            }
+            else ownAim.sys = NULL;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { ownAim.sys = NULL; }
+        static int told;
+        if (told++ < 20) NetLog("# own aim: aim mode kept until the shot comes back (input %s)", differed < 0 ? "system not found" : differed ? "reset undone" : "unchanged");
         return;
     }
     realPtsPick(pts, index, keep);
@@ -261,9 +293,14 @@ static void OwnAimRelease(void *sim)
     (void)sim;
     void *pts = ownAim.pts;
     unsigned char keep = ownAim.keep;
-    ownAim.id = 0; ownAim.armed = 0; ownAim.pts = NULL;
+    char *sys = ownAim.sys;
+    ownAim.id = 0; ownAim.armed = 0; ownAim.pts = NULL; ownAim.sys = NULL;
     if (!pts) return;
-    __try { realPtsPick(pts, -1, keep); }
+    __try
+    {
+        if (sys && sys == PtsInputSystem(pts)) memcpy(sys + AIM_INPUT_AT, ownAim.reset, AIM_INPUT_LEN);
+        realPtsPick(pts, -1, keep);
+    }
     __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: the own aim mode could not be left after the shot"); }
 }
 
