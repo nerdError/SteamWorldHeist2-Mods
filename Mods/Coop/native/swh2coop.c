@@ -188,6 +188,21 @@ static void MenuKey(int open)   /* open: Start/Esc pressed (toggles); 0: B press
 
 static int Allowed(int dev) { return allowed == DEV_ALL || allowed == dev || MenuMode(); }
 
+/* World map, guest following the host's sub (NetMapFollow): sailing is muted - map_move_* (W A S D, left stick),
+ * map_boost (LeftShift, X, right mouse button), depth (Q E, LB RB, dpad up/down). Camera, pause, popups stay. Only presses
+ * are dropped from the event stream, releases pass (no key stuck down). */
+static int MapSailing(void)
+{
+    static int was = -1;
+    int follow = NetMapFollow(), popup = Popup(), state = follow | menuOpen << 1 | popup << 2;
+    if (state != was && (follow || was > 0))
+        Log("map: sailing input %s (follow %d, menu %d, popup %d)", follow && !menuOpen && !popup ? "muted" : "free", follow, menuOpen, popup);
+    was = state;
+    return follow && !menuOpen && !popup;   /* not MenuMode: Stalled() is always on outside tactics */
+}
+static int MapSailKey(int sc) { return sc == 26 || sc == 4 || sc == 22 || sc == 7 || sc == 20 || sc == 8 || sc == 225; }
+static int MapSailButton(int b) { return b == 2 || b == 9 || b == 10 || b == 11 || b == 12; }
+
 static void Blocked(int dev)
 {
     ULONGLONG now = GetTickCount64();
@@ -239,6 +254,7 @@ static unsigned char __cdecl HookGetButton(void *gc, int button)
     unsigned char v = realGetButton(gc, button);
     if (button == autoPadButton && GetTickCount64() < autoPadUntil) v = 1;
     if (NetBlockInput()) return 0;
+    if (v && MapSailButton(button) && MapSailing()) return 0;
     int menu = MenuMode();            /* the press that closes a menu / popup still reaches it */
     if (button == 6 || button == 1 || button == 0)   /* START, B, A: rising edges per pad drive menu / popup mode */
     {
@@ -265,6 +281,7 @@ static unsigned char __cdecl HookGetButton(void *gc, int button)
 static short __cdecl HookGetAxis(void *gc, int axis)
 {
     short v = realGetAxis(gc, axis);
+    if ((axis == 0 || axis == 1) && MapSailing()) return 0;
     if (AlwaysAxis(axis)) return v;
     Refresh();
     int pad = PadOf(gc);
@@ -439,7 +456,12 @@ static int AutoEvent(void *ev)
     e[12] = autoPhase == 1;
     *(int *)(e + 16) = autoKeySc;
     *(int *)(e + 20) = autoKeySym;
-    if (autoPhase == 1) { autoPhase = 2; autoKeyUntil = now + autoHoldMs; }
+    if (autoPhase == 1)
+    {
+        autoPhase = 2;
+        autoKeyUntil = now + autoHoldMs;
+        if (autoKeySc == 40 || autoKeySc == 44 || autoKeySc == 41) PopupKey();   /* as a real press (HookPollEvent) */
+    }
     else { autoPhase = 0; if (autoNext < now + 300) autoNext = now + 300; }   /* a running "wait" stays */
     return 1;
 }
@@ -482,6 +504,9 @@ static int __cdecl HookPollEvent(void *ev)
             if (sc == 64) NetSoloKey();             /* F7, host: a one-crewmate mission goes to the guest (and back) */
         }
         if (type == 0x401 && *((unsigned char *)ev + 16) == 1) PopupKey();   /* SDL_MouseButtonEvent.button 1 = left */
+        if (MapSailing() && ((type == 0x300 && MapSailKey(*(int *)((char *)ev + 16))) ||
+                                        (type == 0x401 && *((unsigned char *)ev + 16) == 3) ||
+                                        (type == 0x651 && MapSailButton(*((unsigned char *)ev + 12))))) continue;
         if (allowed == DEV_ALL || menu) return r;
         if (type == 0x300 || type == 0x301)                  /* KEYDOWN / KEYUP */
         {
@@ -519,9 +544,10 @@ static const unsigned char *__cdecl HookGetKeyboardState(int *numkeys)
     Refresh();
     int held = autoPhase == 2 && autoKeySc > 0 && autoKeySc < NUM_SCANCODES;   /* autopilot key: also in the key state */
     if (keys && NetBlockInput() && !held) { memset(keyCopy, 0, sizeof keyCopy); return keyCopy; }
-    if (!keys || (Allowed(DEV_KBM) && !held)) return keys;
-    for (int i = 0; i < NUM_SCANCODES; i++) keyCopy[i] = Allowed(DEV_KBM) || AlwaysKey(i) ? keys[i] : 0;
-    if (held) keyCopy[autoKeySc] = 1;
+    int sail = keys && MapSailing();
+    if (!keys || (Allowed(DEV_KBM) && !held && !sail)) return keys;
+    for (int i = 0; i < NUM_SCANCODES; i++) keyCopy[i] = (Allowed(DEV_KBM) || AlwaysKey(i)) && !(sail && MapSailKey(i)) ? keys[i] : 0;
+    if (held && !(sail && MapSailKey(autoKeySc))) keyCopy[autoKeySc] = 1;
     return keyCopy;
 }
 
@@ -531,6 +557,7 @@ static unsigned int __cdecl HookGetMouseState(int *x, int *y)
     unsigned int buttons = realGetMouseState(&rx, &ry);
     Refresh();
     if (NetBlockInput()) buttons = 0;
+    if (MapSailing()) buttons &= ~4u;   /* SDL_BUTTON_RMASK: map_boost */
     if (Allowed(DEV_KBM)) { lastMouseX = rx; lastMouseY = ry; }
     else buttons = 0;
     if (x) *x = Allowed(DEV_KBM) ? rx : lastMouseX;

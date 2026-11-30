@@ -265,7 +265,10 @@ public static class NetTest
         var guestScript = menuJoin || stand ? new List<string> { "popups on", "cutscenes on" } : DefaultAutoScript(slot).ToList();
         if (rejoinSec > 0) guestScript.AddRange(new[] { $"wait {rejoinSec * 1000}", "quit" });
         if (next) guestScript.AddRange(toMap);
-        if (mapQuit) guestScript.AddRange(toMap.Concat(new[] { sail ? "wait 60000" : "wait 30000", "quit" }));
+        // --sail: the guest closes its "waiting for the host" popup and steers against the host — its sailing input is to be
+        // muted while it follows the host's sub.
+        string[] guestMap = sail ? new[] { "wait 8000", "key return", "wait 2000", "hold a 4000", "wait 1000", "hold w 3000", "hold shift 2000", "wait 40000", "quit" } : new[] { "wait 30000", "quit" };
+        if (mapQuit) guestScript.AddRange(toMap.Concat(guestMap));
         if (!talkKeys) { guestScript.Remove("cutscenes on"); guestScript.Insert(0, "mouse on"); }
         File.WriteAllLines(Path.Combine(GuestDir, "swh2_net_autorun.txt"), guestScript);
         if (stand) sb.AppendLine($"Test stand: {host.Root}, host = game instance {StandHostInstance} ({HostDir}), guest = instance {StandHostInstance + 1} ({GuestDir}).");

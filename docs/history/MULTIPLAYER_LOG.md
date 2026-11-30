@@ -678,3 +678,11 @@ Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_2026
 - Stand run 2: both on the map; dumps 1 and 2 (10 s apart) identical host vs guest and to each other (121 entities).
   Idle map: no movement, EnemySim/MoveSim 0 calls. Run 1 (map not reached): host called GiveLoot + GiveMoney once from
   master loot give — first real swag seen; run 2 did not (loot is random per run).
+
+## Coop 2.15.0 — P2 map follow as a feature + guest sailing muted (2026-11-30, stand)
+- Map hook always in (netplay on); guest follows `mapsnap`, its sailing input muted (`NetMapFollow` / `MapSailing`).
+- Autopilot Return/Space/Esc now close the dll's popup state like real presses (were invisible to `PopupKey`, so the
+  "waiting for host" popup kept the mute off). `nettest --sail`: guest closes that popup, then holds A, W, Shift.
+- Stand `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --sail --after 90`: runs 2-6, 0 DIFF; run 6 mute on, guest
+  sub on the host's path despite its own keys (update moved ≈ |v|·dt as without input), final positions equal. Run 1:
+  neither reached the map (stuck on reward screens; flake, not reproduced).

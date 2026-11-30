@@ -81,6 +81,7 @@ void NetIdle(void);
 /* Guest: go to the main menu from the battle or the world map (as pause, Quit; the autopilot's "quit"). */
 void NetQuitToMenu(void);
 int NetBlockInput(void);   /* guest: the dll is about to press Continue by itself: player input dropped */
+int NetMapFollow(void);    /* guest on its map following the host's sub (18_map_follow.c): sailing input muted */
 void NetLoadCheckpoint(void);   /* tests: the pause menu's "Load checkpoint" */
 void NetTestAim(int ordinal, int seconds);   /* tests: the host "aims" with that crewmate (aim lines) */
 void NetSoloKey(void);   /* F7, host: a one-crewmate mission goes to the guest (and back) */

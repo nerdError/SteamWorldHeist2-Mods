@@ -111,7 +111,16 @@ sub there. A write AFTER the update does not stick (the Box2D body owns the posi
 BEFORE the update with RigidPhysicsComponent dirty byte `+0x59` = 1 and the velocity in the b2Body (table below), plus
 extrapolation snap + v*age (age <= 0.25 s): the guest's sub follows the host's 40 s sail, update moves it ~v*dt (<= 6.8
 units/frame at 400 u/s), final position identical. Open: day clock (scene `+0xed0` is time since map entry, not the
-day), enemies near the sub (aggro); StartEncounter not reached; guest steering not blocked yet.
+day), enemies near the sub (aggro); StartEncounter not reached.
+**P2 step 1 BUILT (Coop 2.15.0):** follow is a feature, no longer probe-gated: `16_map_probe.c` `MapInstall` hooks the map
+update whenever netplay is on (probe dumps only with `swh2_probe.txt`); host logs `mapsnap` (10 Hz, logged lines like
+`aim`); guest reads them every 30 ms; a snapshot older than 0.5 s holds the sub still (velocity 0). Guest sailing input
+muted while following (`NetMapFollow`: me 2, snapshot < 2 s, map updating < 300 ms; swh2coop.c `MapSailing`): keys W A S D
+Q E LShift, pad left stick / X / LB RB / dpad up-down, right mouse; free while the pause menu (Esc toggle) or a popup is
+open. NOT `MenuMode()`: its `Stalled()` (tactics world not ticking) is always true on the map. Transitions logged in
+`swh2_coop_input.log` ("map: sailing input muted/free (follow, menu, popup)"). Stand gate: guest holds A/W/Shift while
+the host sails → guest sub on the host's path, final position equal. Still open on the guest: its own enemies/aggro and
+map scripts run, encounter popups can appear (P3), depth not in the snapshot (Q/E muted instead).
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is

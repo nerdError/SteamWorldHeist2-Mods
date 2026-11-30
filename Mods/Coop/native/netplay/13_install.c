@@ -185,6 +185,7 @@ static void SetFrom(const char *text)
 static wchar_t hostSavePath[MAX_PATH];   /* host: the shared slot file (14_campaign.c) */
 static void CampaignStart(void);
 static void ProbeInstall(const wchar_t *dir);
+static void MapInstall(void);
 static void SetSharedSave(const char *utf8)
 {
     wchar_t path[MAX_PATH];
@@ -327,6 +328,7 @@ void NetInstall(char *exeBase, const wchar_t *dir)
     if (!realSlotFill) SlotLog("the slot hook did not go in (other bytes at 0x%x)", ExeRva(RVA_SlotFill));
     if (!Enabled()) return;
     ProbeInstall(dir);   /* tests: call probe (15_probe.c), only with swh2_probe.txt */
+    MapInstall();        /* world map follow (16_map_probe.c, 18_map_follow.c) */
 
     wchar_t cfg[MAX_PATH];
     _snwprintf(cfg, MAX_PATH, L"%s\\swh2_net.txt", dir);

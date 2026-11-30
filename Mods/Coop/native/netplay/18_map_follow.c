@@ -1,17 +1,21 @@
-/* World map follow experiment (tests only, docs/MULTIPLAYER_MAP.md P2): with the map probe on, the host logs its sub
- * every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in the log stream) and the guest puts the latest one into its own
- * sub BEFORE each WorldMapSimulator::Update. The Box2D body owns the position: a write sticks only through the
- * RigidPhysicsComponent dirty byte +0x59 (the physics step inside the update copies PositionComponent -> body, steps,
- * writes back); velocity goes into the b2Body itself. Once a second the guest's probe log says how far the update moved
- * the sub from the write (expected ~ |v| * dt). The guest reads the replay file itself (own offset), not via ReadMore. */
+/* World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS
+ * ("mapsnap t= x= y= hx= hy= vx= vy=", in the log stream) and the guest puts the latest one into its own sub BEFORE each
+ * WorldMapSimulator::Update; while snapshots come, the guest's sailing input is muted (NetMapFollow, swh2coop.c). The
+ * Box2D body owns the position: a write sticks only through the RigidPhysicsComponent dirty byte +0x59 (the physics step
+ * inside the update copies PositionComponent -> body, steps, writes back); velocity goes into the b2Body itself. With the
+ * probe on, the guest's probe log says once a second how far the update moved the sub from the write (~ |v| * dt). The
+ * guest reads the replay file itself (own offset), not via ReadMore. */
 
 #define FOLLOW_MS 100
 
 typedef struct { float x, y, hx, hy, vx, vy; int have; ULONGLONG at; } MapSnap;
+#define FOLLOW_READ_MS 30
 #define FOLLOW_AHEAD_MAX 0.25f   /* s: extrapolation along the snapshot velocity at most this far */
+#define FOLLOW_STALE 0.5f        /* s: an older snapshot (host paused / left the map) holds the sub still */
+#define FOLLOW_LIVE_MS 2000      /* NetMapFollow: a snapshot this fresh mutes the guest's sailing input */
 static MapSnap followSnap;
 static long long followOffset = -1;
-static ULONGLONG followNextSnap, followNextLog;
+static ULONGLONG followNextSnap, followNextLog, followNextRead;
 static char *followPos, *followBody, *followActor;   /* player components (node + 0x18), found on map entry */
 static float followWritten[2];
 static int followWrote, followFrames;
@@ -60,7 +64,7 @@ static void FollowStart(char *sim)
     followActor = scene ? MapComponentOf(scene, player, "WorldMapActorComponent") : NULL;
     followWrote = 0;
     followSnap.have = 0;
-    fprintf(probeLog, "# follow: player %d pos %p body %p actor %p (me %d)\n", player, followPos, followBody, followActor, me);
+    if (probeLog) fprintf(probeLog, "# follow: player %d pos %p body %p actor %p (me %d)\n", player, followPos, followBody, followActor, me);
 }
 
 static void FollowFromLine(const char *p)
@@ -107,8 +111,10 @@ static void FollowWrite(void)
 {
     MapSnap *s = &followSnap;
     float age = (GetTickCount64() - s->at) / 1000.0f;
+    int stale = age > FOLLOW_STALE;
     if (age > FOLLOW_AHEAD_MAX) age = FOLLOW_AHEAD_MAX;
-    float state[4] = { s->x + s->vx * age, s->y + s->vy * age, s->hx, s->hy }, old[2], vel[2] = { s->vx, s->vy };
+    float vel[2] = { stale ? 0 : s->vx, stale ? 0 : s->vy }, old[2];
+    float state[4] = { s->x + vel[0] * age, s->y + vel[1] * age, s->hx, s->hy };
     __try
     {
         memcpy(old, followPos + 0x10, 8);
@@ -124,8 +130,8 @@ static void FollowWrite(void)
             memcpy(followBody + 0x40, vel, 8);
             if (body)
             {
-                *(float *)(body + 0x40) = s->vx / 240.0f;
-                *(float *)(body + 0x44) = s->vy / 240.0f;
+                *(float *)(body + 0x40) = vel[0] / 240.0f;
+                *(float *)(body + 0x44) = vel[1] / 240.0f;
                 *(unsigned short *)(body + 4) |= 2;
                 *(float *)(body + 0xac) = 0;
             }
@@ -160,7 +166,7 @@ static void FollowTick(char *sim, int post)
     if (me != 2 || !followPos) return;
     if (!post)
     {
-        FollowRead();
+        if (now >= followNextRead) { followNextRead = now + FOLLOW_READ_MS; FollowRead(); }
         if (followWrote) { float d = FollowDist(followPos, followWritten); if (d > followPreMax) followPreMax = d; }
         if (followSnap.have) FollowWrite();
         return;
@@ -172,16 +178,23 @@ static void FollowTick(char *sim, int post)
         if (d > followDriftMax) followDriftMax = d;
         followFrames++;
     }
-    if (now >= followNextLog)
+    if (probeLog && now >= followNextLog)
     {
         float cur[2] = { 0, 0 };
         MapRead(followPos + 0x10, cur, 8);
-        fprintf(probeLog, "%llu follow pos (%.1f, %.1f) snap %s(%.1f, %.1f) v (%.1f, %.1f) update moved avg %.2f max %.2f, next frame off last snap max %.2f, %d frames\n",
+        fprintf(probeLog, "%llu follow pos (%.1f, %.1f) snap %s(%.1f, %.1f) v (%.1f, %.1f) update moved avg %.2f max %.2f, next frame off last snap max %.2f, %d frames, mute %d\n",
                 now - probeStart, cur[0], cur[1], followSnap.have ? "" : "none ", followSnap.x, followSnap.y, followSnap.vx, followSnap.vy,
-                followFrames ? followDriftSum / followFrames : 0.0, followDriftMax, followPreMax, followFrames);
+                followFrames ? followDriftSum / followFrames : 0.0, followDriftMax, followPreMax, followFrames, NetMapFollow());
         fflush(probeLog);
         followNextLog = now + 1000;
         followDriftSum = followDriftMax = followPreMax = 0;
         followFrames = 0;
     }
+}
+
+/* Input lock (swh2coop.c): the guest is on its map and the host's sub is being followed. */
+int NetMapFollow(void)
+{
+    ULONGLONG now = GetTickCount64();
+    return me == 2 && followPos && followSnap.have && now - followSnap.at < FOLLOW_LIVE_MS && mapTick && now - mapTick < 300;
 }

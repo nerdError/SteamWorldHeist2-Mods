@@ -26,15 +26,15 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   6 HookAiStep() · 35 HookEnemyTurn() · 63 WaitForHost() · 71 SpawnHook() · 91 HookSpawnReinf() · 96 HookSpawnEntrance() · 101 HookSceneCreate() · 211 HookPopupShow() · 219 FromHex() · 235 NetParseLine() · 285 Append() · 300 ParseScriptLine() · 461 ReadMore() · 477 LoadScript() · 493 ResetForJoin() · 570 SkipLogoMovie()
 - `12_menu_session.c` (572) — Checkpoint load, pause menu, GameState update, quit, main menu auto-continue, Steam join/version, state watch, NetIdle.
   2 HookCheckpoint() · 27 HookPauseSystem() · 51 NetLogHasFrom() · 77 NetQuitToMenu() · 85 HookGameUpdate() · 139 HookQuit() · 160 GuestSlotIndex() · 174 BankGuestSlot() · 215 HookMenuUpdate() · 285 SteamJoinWatch() · 313 SteamVersionCheck() · 340 Place() · 352 StateWatch() · 405 ByeBox() · 411 GuestBye() · 423 GuestHostWatch() · 479 NetIdle()
-- `13_install.c` (623) — Cosmetic RNG redirect, co-op slot mark in the menu, inline hooks, session/mode files, NetInstall (all hooks).
-  3 RedirectRng() · 20 CosmeticRng() · 73 WriteCoopSlot() · 85 SlotLog() · 99 HookSlotFill() · 136 InlineHook() · 160 Enabled() · 171 SetFrom() · 188 SetSharedSave() · 212 DefaultGuestSlot() · 250 SteamLaunchSession() · 276 ReadSession() · 308 NetInstall()
+- `13_install.c` (625) — Cosmetic RNG redirect, co-op slot mark in the menu, inline hooks, session/mode files, NetInstall (all hooks).
+  3 RedirectRng() · 20 CosmeticRng() · 73 WriteCoopSlot() · 85 SlotLog() · 99 HookSlotFill() · 136 InlineHook() · 160 Enabled() · 171 SetFrom() · 189 SetSharedSave() · 213 DefaultGuestSlot() · 251 SteamLaunchSession() · 277 ReadSession() · 309 NetInstall()
 - `14_campaign.c` (123) — Shared campaign (docs/MULTIPLAYER_MAP.md, P1): the host's save slot is the campaign; the guest keeps a byte copy of every new host save in its co-op…
   17 ReadSide() · 35 WriteAtomic() · 48 WriteSide() · 58 WriteStamp() · 64 CampaignStart() · 92 CampaignWatch() · 105 CampaignStore()
-- `15_probe.c` (83) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
-  13 ProbeHit() · 27 ProbeThunk() · 48 ProbeInstall()
-- `16_map_probe.c` (181) — World map state probe (tests only, docs/MULTIPLAYER_MAP.md P0.1/P0.2): with the call probe on (swh2_probe.txt), WorldMapSimulator::Update is hooked a…
-  28 MapRead() · 37 MapClassOf() · 50 MapPos() · 63 MapDefName() · 74 MapHex() · 87 MapDump() · 143 HookMapUpdate() · 169 MapProbeInstall()
+- `15_probe.c` (80) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
+  13 ProbeHit() · 27 ProbeThunk() · 46 ProbeInstall()
+- `16_map_probe.c` (184) — World map update hook + map state probe.
+  28 MapRead() · 37 MapClassOf() · 50 MapPos() · 63 MapDefName() · 74 MapHex() · 87 MapDump() · 143 HookMapUpdate() · 170 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (188) — World map follow experiment (tests only, docs/MULTIPLAYER_MAP.md P2): with the map probe on, the host logs its sub every FOLLOW_MS ("mapsnap t= x= y=…
-  21 MapComponentOf() · 45 FollowScene() · 54 FollowStart() · 66 FollowFromLine() · 76 FollowRead() · 97 FollowDist() · 106 FollowWrite() · 142 FollowTick()
+- `18_map_follow.c` (201) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  25 MapComponentOf() · 49 FollowScene() · 58 FollowStart() · 70 FollowFromLine() · 80 FollowRead() · 101 FollowDist() · 110 FollowWrite() · 148 FollowTick() · 196 NetMapFollow()

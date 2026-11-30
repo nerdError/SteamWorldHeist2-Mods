@@ -1,7 +1,7 @@
-/* World map state probe (tests only, docs/MULTIPLAYER_MAP.md P0.1/P0.2): with the call probe on (swh2_probe.txt),
- * WorldMapSimulator::Update is hooked and the map is dumped to swh2_probe.log - player ship id/position, every
- * WorldMapActorComponent entity (id, definition, position), first dumps with raw component bytes - so host and guest
- * logs can be compared (are actor ids equal after loading the same save?). Port of Mods/MapCoop/native/swh2map.c Probe. */
+/* World map update hook + map state probe. The hook on WorldMapSimulator::Update is always in (netplay on): it drives the
+ * map follow (18_map_follow.c). With the call probe on (swh2_probe.txt) it also dumps the map to swh2_probe.log - player
+ * ship id/position, every WorldMapActorComponent entity (id, definition, position), first dumps with raw component bytes
+ * - so host and guest logs can be compared (tests only, docs/MULTIPLAYER_MAP.md P0.1/P0.2). */
 
 typedef ULONG_PTR (*MapUpdate_t)(void *sim, void *dt);
 typedef void *(*MapTable_t)(void *store);
@@ -149,32 +149,35 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         mapDumps = 0;
         mapNext = now + 4000;
         WatchStop();
-        fprintf(probeLog, "%llu map runs, sim %p\n", now - probeStart, sim);
+        if (probeLog) fprintf(probeLog, "%llu map runs, sim %p\n", now - probeStart, sim);
         FollowStart((char *)sim);
-        fflush(probeLog);
+        if (probeLog) fflush(probeLog);
     }
     mapTick = now;
-    if (now >= mapNext)
+    if (probeLog && now >= mapNext)
     {
         mapNext = now + (mapDumps < MAP_DUMPS ? 10000 : 3000);
         MapDump((char *)sim);
     }
-    WatchTick();
+    if (probeLog) WatchTick();
     FollowTick((char *)sim, 0);
     ULONG_PTR r = realMapUpdate(sim, dt);
     FollowTick((char *)sim, 1);
     return r;
 }
 
-static void MapProbeInstall(void)
+/* NetInstall, netplay on (after ProbeInstall, so the probe log is open when there is one). */
+static void MapInstall(void)
 {
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)((char *)base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
     mapImageSize = nt->OptionalHeader.SizeOfImage;
-    if (!ExeRva(RVA_MapPositionTable) || !ExeRva(RVA_Component) || !ExeRva(RVA_MapDefinition)) { fprintf(probeLog, "# map probe: no address\n"); return; }
-    mapPositionTable = (MapTable_t)((char *)base + ExeRva(RVA_MapPositionTable));
-    mapFind = (MapComp_t)((char *)base + ExeRva(RVA_Component));
-    mapDefinition = (MapDef_t)((char *)base + ExeRva(RVA_MapDefinition));
+    if (ExeRva(RVA_MapPositionTable) && ExeRva(RVA_Component) && ExeRva(RVA_MapDefinition))
+    {
+        mapPositionTable = (MapTable_t)((char *)base + ExeRva(RVA_MapPositionTable));
+        mapFind = (MapComp_t)((char *)base + ExeRva(RVA_Component));
+        mapDefinition = (MapDef_t)((char *)base + ExeRva(RVA_MapDefinition));
+    }
     static const unsigned char mapUpdate[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00 };
     realMapUpdate = (MapUpdate_t)InlineHook(RVA_MapUpdate, mapUpdate, sizeof mapUpdate, (void *)HookMapUpdate);
-    fprintf(probeLog, "# map probe %s\n", realMapUpdate ? "hooked" : "NOT hooked");
+    if (probeLog) { fprintf(probeLog, "# map hook %s\n",realMapUpdate ? "in" : "NOT in"); fflush(probeLog); }
 }
