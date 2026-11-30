@@ -574,3 +574,18 @@ host per-frame log `swh2_net_motion_host_laptop12.log` (all in the host data fol
   of netplay.c before/after identical (53814 non-blank lines). `srcid.ps1` hashes the parts too (dll source id changed →
   version bump so host and guest builds match). Offline tests pass; stand `--guest-plays`: guest 0 DIFF / 0 errors
   (facing at #4 as before).
+
+## Thirteenth human game (2026-11-30, laptop guest) → Coop 2.13.2
+Host log `swh2_net_record_user_laptop13_20261130.log`, guest log `swh2_net_guest_laptop13_20261130.log`, host motion
+`swh2_net_motion_host_laptop13.log` (host data folder). Camera jerks gone (user). Weapon still lowers before the guest's shot.
+- **Dialogue lines could not be clicked on at all (both games), skip didn't work.** Skip button mode (`0x1cfc20`): 1 = hold
+  skips a CutsceneSkippable (flags bit 1) sequence; **2 = press → `RequestSkip 0x57bf60` on the first not-done sequence
+  with flags bit 3 — the dialogue "next line"** (`0x1cf520`); 3/4 = skip actions. `HookSkipMode` zeroed 2..4 since the
+  first net version, so in a net game lines only went on by their own timers. Now mode 2 stays when the first sequence is
+  `SequenceConversation` (`ConvWatch` syncs the line), still 0 for camera pans; 3/4 → 0. Mode-1 skips did sync this game
+  (`the guest skipped the cutscene: skipped here too`).
+- **"Guest crashed during an attack"** = automatic rejoin: guest's Reaper shot (host cmd 160, `by=guest`) killed actor 1541
+  on the guest but 1425 (+ damage to 1542) on the host → `FIX 69: actor 1541 not here` → rejoin (10 s). Entity counter
+  already differed before (warcry: host e=1567, guest e=1574). Cause of the different bullet path not found; suspect the
+  guest-only aim pose/angle hold (`OwnAimWatch` writes `+0xe0/+0xe4` and the `aim` input on the guest's world only).
+  Stand run 1 after the fix also had a guest divergence (actor 41 gone, FIX 18), run 2 guest 0 DIFF.

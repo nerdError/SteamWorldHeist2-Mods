@@ -117,9 +117,9 @@ static void *HookCameraTarget(void *camera, int kind, int id, void *a4, unsigned
     return realCameraTarget(camera, kind, id, a4, a5, camMode, time);
 }
 
-/* The skip button of the tactics HUD (0x1cfc20(ui) picks its mode [ui + 0x28]: 0 none, 1 cutscene, 2..4 skip actions
+/* The skip button of the tactics HUD (0x1cfc20(ui) picks its mode [ui + 0x28], see HookSkipMode; 3/4 skip actions
  * "ui_tactics_skip_actions" — moves and shots jump to their end). Skipped actions end at once in one game only: in a
- * network game modes 2..4 become 0 (no button); a cutscene is each player's own and stays skippable. */
+ * network game modes 3/4 become 0 (no button); cutscenes and dialogue lines stay skippable. */
 typedef void (*SkipMode_t)(void *ui);
 static void *skipUi;
 static SkipMode_t realSkipMode;
@@ -156,11 +156,22 @@ static void CameraToActor(int id)
     FocusOn(id);
 }
 
+/* Skip button mode [ui + 0x28] (0x1cfc20): 1 = hold skips a CutsceneSkippable cutscene (flags bit 1), 2 = a press is
+ * RequestSkip 0x57bf60 on the first not-done sequence when it has flags bit 3 — a dialogue's "next line" (0x1cf520);
+ * 3/4 = skip actions (one game only: off). Mode 2 must stay on for a dialogue (else no line can be clicked on; ConvWatch
+ * tells the other game), off for other sequences (camera pans). */
+static unsigned char *SkipState(void *ui);
+static char *FirstSequence(unsigned char *st);
+static int IsConversation(char *sequence);
 static void HookSkipMode(void *ui)
 {
     realSkipMode(ui);
     skipUi = ui;
-    __try { int *m = (int *)((char *)ui + 0x28); if (me && *m >= 2) *m = 0; }
+    __try
+    {
+        int *m = (int *)((char *)ui + 0x28);
+        if (me && *m >= 2 && !(*m == 2 && IsConversation(FirstSequence(SkipState(ui))))) *m = 0;
+    }
     __except (EXCEPTION_EXECUTE_HANDLER) { }
 }
 
@@ -222,6 +233,23 @@ static int SkippableNow(unsigned char *st)
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { }
     return 0;
+}
+
+/* The first sequence not done (NULL = none); faults go to the caller's __try. */
+static char *FirstSequence(unsigned char *st)
+{
+    if (!st) return NULL;
+    for (char **p = *(char ***)st, **end = *(char ***)(st + 8); p < end; p++)
+        if (!(*(unsigned *)(*p + 0xc) & 0x40000)) return *p;
+    return NULL;
+}
+
+/* vtable[1] = GetName (the game's own test 0x12ca50). */
+static int IsConversation(char *sequence)
+{
+    typedef const char *(*Name_t)(void *seq);
+    const char *name = sequence ? (*(Name_t **)sequence)[1](sequence) : NULL;
+    return name && strcmp(name, "SequenceConversation") == 0;
 }
 
 /* The other player's skip, here: 1 = the byte was set now. */
@@ -342,14 +370,10 @@ static void ConvWatch(void)
     }
     unsigned char *st = SkipState(skipUi);
     if (!st) return;
-    typedef const char *(*Name_t)(void *seq);
     __try
     {
-        char *cur = NULL;
-        for (char **p = *(char ***)st, **end = *(char ***)(st + 8); p < end; p++)
-            if (!(*(unsigned *)(*p + 0xc) & 0x40000)) { cur = *p; break; }
-        const char *name = cur ? (*(Name_t **)cur)[1](cur) : NULL;
-        if (!name || strcmp(name, "SequenceConversation") != 0)
+        char *cur = FirstSequence(st);
+        if (!IsConversation(cur))
         {
             /* Another sequence in front (a camera pan of the dialogue) is not its end: only once it is done or gone
              * (the host counted one dialogue as three and told the guest "ended" at its first line, stand 2026-11-29). */
