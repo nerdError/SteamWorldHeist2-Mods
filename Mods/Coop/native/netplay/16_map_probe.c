@@ -19,6 +19,9 @@ static MapDef_t mapDefinition;
 static SIZE_T mapImageSize;
 static ULONGLONG mapTick, mapSince, mapNext;
 static int mapDumps;
+static void WatchStart(char *sim, char *scene, int player);
+static void WatchStop(void);
+static void WatchTick(void);
 
 static int MapRead(const void *at, void *out, size_t n)
 {
@@ -131,6 +134,7 @@ static void MapDump(char *sim)
         fprintf(probeLog, "  player position component:\n");
         if (pc) MapHex(pc, 0x60);
     }
+    if (mapDumps == 1) WatchStart(sim, scene, player);
     fflush(probeLog);
 }
 
@@ -142,7 +146,9 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         mapSince = now;
         mapDumps = 0;
         mapNext = now + 4000;
+        WatchStop();
         fprintf(probeLog, "%llu map runs, sim %p\n", now - probeStart, sim);
+        fflush(probeLog);
     }
     mapTick = now;
     if (now >= mapNext)
@@ -150,6 +156,7 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         mapNext = now + (mapDumps < MAP_DUMPS ? 10000 : 3000);
         MapDump((char *)sim);
     }
+    WatchTick();
     return realMapUpdate(sim, dt);
 }
 

@@ -101,8 +101,12 @@ event), CurEncounter `0x69d190`. Steering on the stand (Coop 2.14.3): autopilot 
 the SDL key state; map binds WASD, boost LeftShift, depth Q/E — `Controls/default_controls.cfg`), `nettest net --map-quit
 --sail` steers the host ~40 s. Result: the sub moves (~1500 units/4 s hold, stops when released, no drift), the guest's
 sub stays put (no sync yet); enemy positions unchanged across dumps while sailing far from them; MoveSim `0x6c2060` 2
-calls (from `0x6c1fd5`) during sailing, EnemySim 0. Open: player velocity/target fields (diff player components per
-frame), day clock, enemies near the sub (aggro); StartEncounter not reached yet.
+calls (from `0x6c1fd5`) during sailing, EnemySim 0. Field watcher (Coop 2.14.4, `netplay/17_map_watch.c`, on with the
+map probe): every 250 ms logs changed words of the sim, the scene and every player component (`w <area> +off old -> new`).
+Result (host sails, guest idle): only PositionComponent, RigidPhysicsComponent, WorldMapActorComponent,
+WorldMapShipAudioComponent and scene camera fields change; no target/waypoint field — steering = velocity from input
+(table below). Open: does a direct position write stick (or does physics own the body) — first P2 experiment; day
+clock (scene `+0xed0` is time since map entry, not the day), enemies near the sub (aggro); StartEncounter not reached.
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
@@ -174,6 +178,7 @@ guest" first.
 | What | RVA | Note |
 |---|---|---|
 | `WorldMapSimulator::Update(sim, &dt)` | `0x6d3350` | every map frame (confirmed, `16_map_probe.c`); scene `[[sim+0x3e0]+0x10]`: `+0xe18` player entity id, `+0xc90` entity store (tables by component type id, `EntityComponentTable<T>`, entities in unordered_map `+0xd0`) — `Mods/MapCoop/native/swh2map.c` |
+| Player ship fields (component = `EntityComponentTable` node + 0x18) | PositionComponent `+0x10/+0x14` x,y, `+0x18/+0x1c` heading unit vector, `+0x48..0x54` and `+0x6c..0x78` copies of the same 4 floats (prev/interpolated), `+0x58/+0x5c` = pos - 40; RigidPhysicsComponent `+0x40/+0x44` velocity x,y (units/s, up to ~300, decays to 0 when keys released), `+0x48` angular?; WorldMapActorComponent `+0x44/+0x48` pos copy; scene `+0xbcc/+0xbd0` camera target = pos, `+0xc18..0xc7c` camera bounds, `+0xed0` seconds since map entry (also on idle guest) | `17_map_watch.c`, 2.14.4 stand |
 | Map scene (state) / load saved map data | `0x488bb0` / `0x6d63c0` (chunk `PWDT`, FOW) from `IngameSystemState::LoadSavedWorldMapData 0xc7f30` | |
 | Map checkpoint save / load | `0xc75b0` / `0xc7800` | "WorldMap SaveCheckpoint doesn't work properly while saves are disabled" |
 | Start encounter | `0x69e2d0(encounterSim, encounter)` | caller WorldMapUI `0x6ef4b0`; current `0x69d190(sim)` |
