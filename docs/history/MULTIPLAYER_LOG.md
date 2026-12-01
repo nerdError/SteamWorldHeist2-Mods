@@ -701,3 +701,10 @@ Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_2026
   save counted as a battle save -> guest went to the menu + rejoin. Fixed (NetBattleTick 0 after `won`).
 - `--map-missions 2`: both missions entered from the map, 0 DIFF, no menu trip. Deployed crew differs in mission 2
   (user saw it; checkpoint health 17 vs 20) — open, see MULTIPLAYER_MAP.md P3.
+
+## Coop 2.18.1 (2026-12-01, human game west_caribbea_04)
+Guest never fired `OnZoneGathered(gather_01)`: the game checks gather zones only at the tail of the crew turn-over
+`0x45bee0` (`0x3a3000(0x4166e0(pts))`, after FactionDone); the guest ends the host's crew turn by FactionDone directly. Host went to the next room
+(conv 3, crew teleported), guest stayed (DIFF "turn the host ended never began here", FIX teleports every turn, dialogues late).
+Fix: `GuestGatherCheck` (09_watch.c) after a replayed crew-faction FactionDone outside `0x45bee0`. Untested in game; look for
+`# gather zones checked` in the guest log right after the wait.

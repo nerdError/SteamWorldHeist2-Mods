@@ -91,6 +91,8 @@ static void HookRequestAction(void *sim, void *actor, int index, const void *tar
 
 static int EvacReady(void *pts);
 static void GuestEvacNote(void);
+static void GuestGatherCheck(void);
+static int inPlayerTurnOver;
 
 static ULONG_PTR HookFactionDone(void *turn)
 {
@@ -196,10 +198,17 @@ static ULONG_PTR HookFactionDone(void *turn)
                EntityCount(mainSim), frame, worldSteps, fa, bySuffix, !expected || expected == turn ? "" : "  # object differs from the simulator slot"); RngMark();
     }
     int aiTurnEnd = aiCrew && me && origin != ORIGIN_PREVIEW && AI_TURN(mainSim);
+    int crewTurn = 0;
+    if (guest && origin != ORIGIN_PREVIEW && !inPlayerTurnOver && mainSim)
+    {
+        int ids[8], n = CurrentFactionActors(mainSim, ids, 8);
+        crewTurn = n > 0 && OrdinalOf(ids[0]) >= 0;
+    }
     inFactionDone++;   /* it ends every actor's turn (0x390e20): consequences, not logged as commands */
     ULONG_PTR result = realFactionDone(turn);
     inFactionDone--;
     if (aiTurnEnd) aiEndedAt = endsLogged;
+    if (crewTurn) GuestGatherCheck();
     return result;
 }
 

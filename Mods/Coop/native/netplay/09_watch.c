@@ -143,6 +143,24 @@ static void GuestEvacNote(void)
     Notify("evac_host", 0);
 }
 
+/* Gather zones (OnZoneGathered): the game checks them only at the tail of 0x45bee0, right after FactionDone (0x3a3000(0x4166e0(pts))).
+ * The guest ends the host's crew turn by FactionDone directly (replay), so without this its mission script never saw the zone
+ * gathered (2026-12-01, west_caribbea_04: the host went on to the next room, the guest stayed in the first). */
+#define RVA_GatherCheck 0x3a3000
+typedef void (*GatherCheck_t)(void *sys);
+static void GuestGatherCheck(void)
+{
+    DWORD sysRva = ExeRva(RVA_EvacSystem), checkRva = ExeRva(RVA_GatherCheck);
+    if (!lastPts || !sysRva || !checkRva) return;
+    __try
+    {
+        void *sys = ((EvacSystem_t)(base + sysRva))(lastPts);
+        if (sys) ((GatherCheck_t)(base + checkRva))(sys);
+        NetLog("# gather zones checked after the crew's turn end (as the game's turn-over does)");
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: gather zone check failed"); }
+}
+
 static void HookPlayerTurnOver(void *pts)
 {
     lastPts = pts;
@@ -156,7 +174,9 @@ static void HookPlayerTurnOver(void *pts)
         evacAskedFor = endsLogged;
         NetLog("# evacuation: Evacuate Now? window (the host's answer goes for both games)");
     }
+    inPlayerTurnOver++;
     realPlayerTurnOver(pts);
+    inPlayerTurnOver--;
 }
 
 /* Host: a turn end of the network code (gend, TurnWatch) at an evacuation point: the game's window instead.
