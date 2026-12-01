@@ -61,6 +61,8 @@ static int MapPos(void *store, int id, float *xy)
     __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
+static int MapDefReady(void) { return mapDefinition != NULL; }
+
 static void MapDefName(void *store, int id, char *out, int cap)
 {
     out[0] = 0;

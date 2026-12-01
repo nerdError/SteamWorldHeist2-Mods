@@ -133,6 +133,20 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     ConvReset();
     camDefer.want = camDefer.due = 0;
     skipPending = 0;
+    if (mapJoinPending && live)
+    {
+        /* The host's mission from the map, started here by its "mapmission" line: the replay starts at that line. */
+        mapJoinPending = 0;
+        if (NetTcpRebase(mapJoinFrom))
+        {
+            ResetForJoin(0);
+            joinedMid = 0;
+            mapJoin = 1;
+            MapJoinRebased();
+            NetLog("# entering the host's mission from the map (host log byte %lld)", mapJoinFrom);
+        }
+        else NetLog("# ERROR: the replay file doesn't reach back to host log byte %lld: the mission from the map not joined", mapJoinFrom);
+    }
     if (rejoinPending && live)
     {
         /* The battle of the host's save written at the main menu: the replay starts over at that point of the log. */
@@ -174,14 +188,14 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         /* Only the first scene of the game waits for the host's: later ones are the world map (it is a scene too: a
          * guest back on the map hung on a black screen until the host made one) or battles joined from the host's
          * save (joinedMid, above). */
-        else if (scenesMade)
+        else if (scenesMade && !mapJoin)
         {
             NetLog("# a scene of this game alone (the world map, a bar, the submarine): not the host's, the netplay stands aside");
             soloScene = 1;
             scenesMade++;
             return realSceneCreate(scene, a2, a3, a4);
         }
-        else WaitForHost(&scenesLen, scenePos, 180000, "mission scene");
+        else WaitForHost(&scenesLen, scenePos, mapJoin ? 30000 : 180000, "mission scene");
         if (scenePos == -1) { scenePos = 0; inside = 1; NetLog("# joined inside the host's mission: no scene line, RNG from the commands"); }
         else if (scenePos < scenesLen) { r[0] = sceneZ[scenePos]; r[1] = sceneW[scenePos]; scenePos++; }
         else NetLog("# DIFF: mission scene %d not in the record (its RNG not set)", scenePos + 1);

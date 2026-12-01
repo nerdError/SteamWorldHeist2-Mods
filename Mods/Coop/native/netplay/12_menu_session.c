@@ -509,7 +509,7 @@ void NetIdle(void)
         }
     }
     /* Before the first battle the loader put the save there already — unless the game came from Steam's "Join game". */
-    if ((!wasInBattle && loaderSave) || rejoinPending) return;
+    if ((!wasInBattle && loaderSave) || rejoinPending || mapJoinPending || mapJoin) return;   /* mapJoin: entering the host's mission from the map */
     if (!idleLogged) { idleLogged = 1; NetLog("# guest: out of the battle: asking the host for its save every 3 s"); }
     char *data;
     int len, ends, battle;

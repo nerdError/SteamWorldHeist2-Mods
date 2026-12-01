@@ -11,6 +11,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
     {
         frame++;
         mainSim = sim;   /* the one tactics world (previews run on copies) */
+        if (mapJoin) { mapJoin = 0; NetLog("# the host's mission from the map runs here (%d scene lines of the host taken)", scenePos); }
         mainSimScene = scenesMade;
         if (soloScene) { SoloTick(sim); return realSimUpdate(sim, arg); }
         ScanActors(sim);
@@ -80,7 +81,11 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
 }
 
 unsigned long long NetWorldTick(void) { return worldTick; }
-unsigned long long NetBattleTick(void) { return battleTick; }
+/* nettcp.c WatchSave: a host save from a battle (the guest joins it). Not once this scene is won: the reward screens /
+ * the base after the win still tick the won battle, its save was taken for the next battle and the guest left its map
+ * for the menu (stand 2026-11-30). */
+static int NetLogHasFrom(const char *text, long long from);
+unsigned long long NetBattleTick(void) { return me == 1 && battleTick && NetLogHasFrom("\nwon\r\n", sceneLogAt) ? 0 : battleTick; }
 
 /* Fixed time step for the tactics world (netplay test on): the world update 0x480a10(world, game, WorldDt *dt) normally
  * gets the frame time, and projectiles / movement integrate with it — run 8: the same enemy shot at the same RNG state

@@ -692,3 +692,12 @@ Logs `swh2_net_record_user_laptop18_20261130.log`, `swh2_net_guest_laptop18_2026
   cleanup, depth via SetEntityDepth; `mapsnap` gets `d=` / `day=`. Host self-test spawn/depth/destroy with the probe on.
 - Stand `nettest_stand.sh 6 --guest-plays --win 20 --map-quit --sail --after 90`: 0 DIFF; guest made 2, destroyed 2,
   depth set 1, 0 missing/nodef/failed, final actor sums equal. Autopilot E did not change the sub's depth (start area).
+
+## Coop 2.18.0 — P3 step 1 mission start from the map together (2026-12-01, stand)
+- Host `mapmission` at `0xc97f0`, guest emits the same request (`0x13bc10`) and takes the host's scene lines (mapJoin).
+- 1st try: both games crashed (heap corruption 0xc0000374): request strings in a static buffer, the game moves/frees
+  them -> strings from the game's operator new.
+- `--map-missions 3`: map mission 1 clean (same scene RNG, conv sync from line 1); after `won` the host's base scene
+  save counted as a battle save -> guest went to the menu + rejoin. Fixed (NetBattleTick 0 after `won`).
+- `--map-missions 2`: both missions entered from the map, 0 DIFF, no menu trip. Deployed crew differs in mission 2
+  (user saw it; checkpoint health 17 vs 20) — open, see MULTIPLAYER_MAP.md P3.

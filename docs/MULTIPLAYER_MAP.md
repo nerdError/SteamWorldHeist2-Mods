@@ -147,6 +147,28 @@ guest sub depth follows (`sub depth host H me G`), spawn made 1 destroyed 1, fin
 yet: day change, an adoption. Autopilot `cheat <cmd> [arg]` writes a CheatMenu command (CheatMenu 1.2 `map` =
 ExitMissionToWorldMap). Not mirrored: enemy HP/projectiles, encounter popups (P3).
 
+**P3 step 1 BUILT (Coop 2.18.0, `netplay/21_map_mission.c`):** host hooks the mission start `0xc97f0` (only listener of the
+map scene's signal `+0x488`, emitted by the loadout confirm `0x6a52a0`) and logs `mapmission <enc id> <threat> <immediate>
+<mission> <enc string|->`; the guest (FollowRead) emits the same MissionRequest on its own map scene (`0x13bc10`,
+strings from the game's heap: a static buffer corrupted the heap), no loadout UI; `mapJoinPending` → its next scene
+rebases the replay to the line's host byte (`ResetForJoin(0)`, `joinedMid = 0`, `mapJoin`) and takes the host's scene
+lines in order (one scene line per map → mission; `mapJoin` ends at the first tactics world update); NetIdle's save join
+is off meanwhile; 60 s without a scene = given up. Stand self-test: probe file line `mission <name>` → host starts it 45 s
+into each map visit (3 per game); nettest `--map-missions N` (with `--start <map save> --win S`). First run: guest took
+the same scene RNG, 0 DIFF, conversation synced from line 1, no menu trip. Open: loadout — guest relies on the shared
+save's crew selection (CrewState `+0x368` vector of 0x58-byte entries, persona name at `+0`; host changes in the loadout
+just before the start are NOT carried yet); encounter id mapped through EnemySlot (identity otherwise).
+Stand `--map-missions 2`: both map missions entered together, 0 DIFF, guest stays on the map between them (host saves
+after `won` no longer count as battle saves: NetBattleTick). **Open bug: deployed crew differs on the 2nd mission**
+(host crow+adventure_boy, guest wesley+chimney again). Facts: roster vector identical on both incl. entry `+0x50`
+(= exhausted: set for who just played, shown `*` in `# loadout:`); host deploys non-exhausted crew, guest the stale
+pair. `0x400240` (TacticsSpawnSimulator, deploys first N names of the roster, static RE) is NOT called in these missions
+(hook in, never hit); `0x3ff740` (spawn one crewmate by name) called 10x from `0x401d99` (hub scene, whole crew) and once
+from `0x402d38` at mission 1 start, never in mission 2 -> the real deploy path + where the selection is stored are
+unknown. Next: RE callers of `0x402d38` / what decides the deployed personas (and the guest's stale copy: map scripts
+skipped? reward flow?), then carry the host's deployed personas in `mapmission`. Fallback: P4 (guest reloads the
+host's map save on map entry) also fixes it.
+
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
 unchanged, else "save2 … <stamp> <campaign> <nick>"), every new host save goes byte-for-byte into the guest's co-op slot
@@ -222,7 +244,9 @@ guest" first.
 | Teleport / heading (Lua SetEntityPosition `0x26cd10`) | `0x579540 PositionSimulator::SetEntityPosition(posSim, id, const vec2*)` → `0x5793e0 SetPosition(posSim, posComp, vec2*)` (grid cell, AABB, rigid `+0x59` = 1, children); heading `0x57ab40(posSim, posComp, const vec2* dir)`; snap `0x5797d0(posSim, id)` (posComp `+0x90` = -2, no interpolation) | `MoveWorldMapActorTo 0x6712d0`: WorldMapActorComponent target `+0x34/+0x38`, speed `+0x3c`, has-target `+0x40`, stopped `+0x50` (no physics) |
 | Map scene (state) / load saved map data | `0x488bb0` / `0x6d63c0` (chunk `PWDT`, FOW) from `IngameSystemState::LoadSavedWorldMapData 0xc7f30` | |
 | Map checkpoint save / load | `0xc75b0` / `0xc7800` | "WorldMap SaveCheckpoint doesn't work properly while saves are disabled" |
-| Start encounter | `0x69e2d0(encounterSim, encounter)` | caller WorldMapUI `0x6ef4b0`; current `0x69d190(sim)` |
+| Start encounter | `0x69e2d0(encounterSim, enc)` | caller WorldMapUI `0x6ef4b0` (bar/roaming → signal `0xcfb10([ui+0x10]+0x548, enc)` instead); current `0x69d190(sim)` = spatial query at the sub's pos/depth. enc `+0x10` mission name string, `[enc+8]+8` type (0 mission → push "loadout" state `0xef460`, future `0x6a4d70`; 2 loot), `+0x150` != 0 popup instead |
+| Mission start | loadout confirm lambda `0x6a52a0` → `0x13bc10(mapScene+0x488, MissionRequest*)` → only listener `0xd7d20` → `0xc97f0(IngameSystemState, req)` ("Starting mission '{}'") | req: string mission `+0`, string enc comp `+0x118` `+0x20`, int enc id `+0x40`, float threat `+0x44` (`0x6a03e0`), byte immediate `+0x48` (0 = queued at state `+0x300`, `+0x528`=1). mapScene = `[[mapSim+0x340]+0x10]` (IngameSystemState `+0xe8`). No RNG draw on the path |
+| Loadout crew | CrewState `+0x368/+0x370` vector, 0x58-byte entries, persona name std::string `+0` | tactics: `[[scene+0x10]+0x1aa8]`; find by name `0xdab70`; assign `0x167fa0`→`0x168270`; LoadoutUI keeps it at `[ui+0xd8]`; map-side chain unknown |
 | Mission info UI | `0x6e7180` | "No mission for encounter {}" |
 | Player simulator / start position | `0x6c8240` → `0x6c90b0` | outset start, bar fallback |
 | Map sub-simulators (members of WorldMapSimulator, ctor `0x6d1c50`; update fn called from `0x6d3350`) | `+0x308` Position, `+0x320` Camera (`0x5731b0`), `+0x328` Sequence (`0x57bb10`), `+0x330` BaseEntity (`0x743480`), `+0x338` WorldMapPlayer (`0x6c5ab0`), `+0x340` WorldMapEncounter (`0x69c3e0`), `+0x358` Day (`0x13a3d0`), `+0x360` Fow, `+0x370` WorldText (`0x5868a0`), `+0x378` Quest (`0x1475b0`), `+0x388` Audio (`0x569110`), `+0x398` Conversation (`0x12bab0`), `+0x3a0` TutorialPopUp (`0x152bd0`), `+0x3a8` WorldMapScript (`0x6cdc00`), `+0x3b0` Cordon (inline), `+0x3b8` WorldMapEnemy (`0x6a6ec0`), `+0x3c0` WorldMapMovement (`0x6bdc10`), `+0x3c8` RigidPhysics (`0x3e7b40`), `+0x3d8` WorldMapBehavior (`0x695620`), `+0x3e0` WorldMapDeath, `+0x3e8` ShipAudio (`0x6d0360`), `+0x3f0` Music (`0x6c3d70`), `+0x400` Tutorial (`0x6d3bb0`), `+0x408` Whirlpool (`0x6d3eb0`), `+0x410` Bark (`0x122490`) | `0x6a8240` (old "EnemySim") is NOT the enemy simulator update; `0x6c2060` is called inside the movement sim. Table getter for RigidPhysicsComponent `0x371160(store)` (same shape as Position `0xd2580`), generic find `0xcdc90(table, id)` |

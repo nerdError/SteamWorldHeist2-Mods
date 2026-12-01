@@ -73,6 +73,11 @@ static int nextSaveLen, nextEnds, rejoinEnds, rejoinPending;
 static int scenesMade;   /* guest: scenes (battles, the world map) this game made so far */
 static int leftMid;   /* the guest quit to the menu inside the host's battle: it may join that battle again */
 static long long nextFrom, rejoinFrom;
+/* Guest, mission started from the map with the host (21_map_mission.c): the next scenes take the host's scene lines
+ * after its "mapmission" line (host log byte mapJoinFrom) instead of being this game's own. */
+static int mapJoinPending, mapJoin;
+static long long mapJoinFrom;
+static void MapJoinRebased(void);
 static void ResetForJoin(int ends);
 static int askedFor;    /* autoplay host: scriptPos + 1 the guest was asked to play */
 /* Guest: its game went out of step with the host's again soon after a rejoin (Rejoin): it stops sending commands and

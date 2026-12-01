@@ -273,12 +273,46 @@ static int OrdinalOf(int id)
 static int IdOfOrdinal(int ordinal, int fallback) { return ordinal >= 0 && ordinal < ordLen ? ordIds[ordinal] : fallback; }
 
 /* New actors get the next ordinals, in list order. A new world (another mission) starts over. */
+static void StdString(const char *s, char *out, int cap);
+static void MapDefName(void *store, int id, char *out, int cap);
+static int MapDefReady(void);
+
+/* The mission's crew selection (loadout): CrewState = [world + 0x1aa8], vector +0x368..+0x370 of 0x58-byte entries,
+ * persona name std::string at +0 (mission spawn 0x400240) — host and guest must deploy the same personas. */
+/* Logs the persona names of a crew vector (owner + 0x368..+0x370, 0x58-byte entries, name at +0, byte +0x50 shown as *). */
+static void CrewList(const char *label, const char *owner)
+{
+    char line[512], name[64];
+    int k = _snprintf(line, sizeof line - 1, "# %s:", label);
+    __try
+    {
+        char *at = *(char **)(owner + 0x368), *end = *(char **)(owner + 0x370);
+        for (int i = 0; at < end && i < 16; at += 0x58, i++)
+        {
+            StdString(at, name, sizeof name);
+            k += _snprintf(line + k, sizeof line - k - 1, " %s%s", name, at[0x50] ? "*" : "");
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { k += _snprintf(line + k, sizeof line - k - 1, " (unreadable)"); }
+    line[sizeof line - 1] = 0;
+    NetLog("%s", line);
+}
+
+static void CrewLog(void *sim)
+{
+    char *crew = NULL;
+    __try { crew = *(char **)(*(char **)((char *)sim + 0x10) + 0x1aa8); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (crew) CrewList("loadout", crew);
+}
+
 static void ScanActors(void *sim)
 {
     if (sim != ordSim)
     {
         ordSim = sim;
         ordLen = 0;
+        CrewLog(sim);
         /* Joined inside the host's mission: the host's numbering (it counts actors gone before the save too). */
         if (joinedMid && !ordSeeded && live)
         {
@@ -329,6 +363,7 @@ static void ScanActors(void *sim)
         {
             ordIds[ordLen] = fresh[i];
             NetLog("actor %d o=%d f=%u", fresh[i], ordLen, frame);
+            if (MapDefReady()) { char def[96]; MapDefName(world + 0x1c48, fresh[i], def, sizeof def); NetLog("# actor %d is %s", fresh[i], def); }
             ordLen++;
         }
     }

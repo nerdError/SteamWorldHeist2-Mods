@@ -204,7 +204,14 @@ public static class NetTest
     /// the pause menu's Load checkpoint): its dll asks for a save, the guest's is to quit and join from it.</param>
     /// <param name="rejoinSec">The guest quits to the main menu this long into its battle (autopilot "quit"); its dll is to
     /// take the host's latest save of the battle, Continue by itself and replay on from there (compared from that save).</param>
-    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0, bool talkKeys = true, bool sail = false, bool dive = false)
+    static int Count(string text, string what)
+    {
+        int n = 0;
+        for (int at = text.IndexOf(what, StringComparison.Ordinal); at >= 0; at = text.IndexOf(what, at + what.Length, StringComparison.Ordinal)) n++;
+        return n;
+    }
+
+    public static string RunNet(GameInstall host, GameInstall guest, int slot, int port, int timeoutSec, int stallSec, out bool differs, bool guestPlays = false, bool shots = false, string[]? names = null, int dropSec = 0, bool late = false, int rejoinSec = 0, int afterSec = 0, bool next = false, bool mapQuit = false, int winSec = 0, int desyncSec = 0, int checkpointSec = 0, bool menuJoin = false, int aimSec = 0, bool talkKeys = true, bool sail = false, bool dive = false, int mapMissions = 0)
     {
         differs = true;
         stand = string.Equals(Path.GetFullPath(host.Root), Path.GetFullPath(guest.Root), StringComparison.OrdinalIgnoreCase);
@@ -240,6 +247,9 @@ public static class NetTest
         string[] diveHost = { "wait 25000", "key e", "wait 5000", "hold d 2000", "wait 2000", "key e", "wait 5000",
                               "key q", "wait 4000", "hold a 2000", "key q", "wait 5000", "key e", "wait 16000", "quit" };
         if (dive) hostScript.AddRange(diveHost);
+        // --map-missions N (with --start <a save on the world map> and --win): the host's dll starts a mission from the map by
+        // itself (probe file line "mission <name>", 45 s into each map visit) — both go through it, win, rewards, map, N times.
+        for (int i = 0; i < mapMissions; i++) hostScript.AddRange(toMap);
         if (checkpointSec > 0) hostScript.AddRange(new[] { $"wait {checkpointSec * 1000}", "checkpoint" });
         // --aim SEC: that long in, the host's 1st crewmate "aims" for 40 s (aim lines; the guest is to show it, --shots).
         if (aimSec > 0) hostScript.AddRange(new[] { $"wait {aimSec * 1000}", "aim 1 40" });
@@ -274,6 +284,7 @@ public static class NetTest
         // muted while it follows the host's sub.
         string[] guestMap = sail ? new[] { "wait 8000", "key return", "wait 2000", "hold a 4000", "wait 1000", "hold w 3000", "hold shift 2000", "wait 40000", "quit" } : new[] { "wait 30000", "quit" };
         if (mapQuit) guestScript.AddRange(toMap.Concat(guestMap));
+        for (int i = 0; i < mapMissions; i++) guestScript.AddRange(toMap);
         if (dive) guestScript.AddRange(new[] { "wait 50000", "hold e 1000", "wait 50000", "quit" });   // e muted while following
         if (!talkKeys) { guestScript.Remove("cutscenes on"); guestScript.Insert(0, "mouse on"); }
         File.WriteAllLines(Path.Combine(GuestDir, "swh2_net_autorun.txt"), guestScript);
@@ -318,6 +329,7 @@ public static class NetTest
             int shot = 0;
             DateTime? inAt = null;   // --win: the guest entered the battle (the cheat goes to both that long after)
             bool winSent = false, desyncSent = false;
+            int winsSent = 0;
             DateTime? overAt = null;   // the guest's mission over: the games run afterSec more (screens after a battle)
             var lastShot = DateTime.Now;
             if (shots) { Directory.CreateDirectory(ShotsDir); foreach (var f in Directory.GetFiles(ShotsDir, "*.png")) File.Delete(f); }
@@ -341,14 +353,16 @@ public static class NetTest
                     File.AppendAllText(Path.Combine(GuestDir, "swh2_cheats_cmd.txt"), $"{DateTime.UtcNow:HHmmssfff} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} kill\n");
                     sb.AppendLine($"Cheat \"kill\" sent to the guest only {desyncSec} s into the battle.");
                 }
+                if (mapMissions > 0 && size > 0 && inAt == null && winsSent < mapMissions && Count(ReadShared(log), "# the host's mission from the map runs here") > winsSent) inAt = DateTime.Now;
                 if (inAt != null && winSec > 0 && !winSent && (DateTime.Now - inAt.Value).TotalSeconds >= winSec)
                 {
-                    winSent = true;
+                    winSent = mapMissions == 0 || ++winsSent >= mapMissions;
+                    if (!winSent) inAt = null;
                     foreach (var (dir, cheat) in new[] { (HostDir, next ? "mission " + NextMission : "win"), (GuestDir, "win") })
                         File.AppendAllText(Path.Combine(dir, "swh2_cheats_cmd.txt"), $"{DateTime.UtcNow:HHmmssfff} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} {cheat}\n");
                     sb.AppendLine(next ? $"Cheats {winSec} s into the battle: host \"mission {NextMission}\", guest \"win\"." : $"Cheat \"win\" sent to both {winSec} s into the battle.");
                 }
-                if (size > 0 && overAt == null && (next || menuJoin ? ReadShared(log).Contains("# joining the host's battle") : ReadShared(log).Contains("# mission over"))) overAt = DateTime.Now;
+                if (size > 0 && overAt == null && (next || menuJoin ? ReadShared(log).Contains("# joining the host's battle") : Count(ReadShared(log), "# mission over") >= Math.Max(1, mapMissions))) overAt = DateTime.Now;
                 if (overAt != null && (DateTime.Now - overAt.Value).TotalSeconds >= Math.Max(3, afterSec))
                 {
                     end = "the guest's mission over (" + (ReadShared(log).Contains("# mission over: victory") ? "victory" : "crew lost") + ")" +

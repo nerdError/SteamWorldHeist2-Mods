@@ -40,6 +40,7 @@ static void SpawnSetDepth(char *mapSim, void *depthTable, int id, int d);
 static void SpawnReport(void);
 static void SpawnInstall(void);
 
+static void MissionInstall(void);
 static EnemySlot *EnemySlotOf(int id, int add)
 {
     unsigned h = (unsigned)id * 2654435761u;
@@ -262,6 +263,7 @@ static void EnemyInstall(void)
     static const unsigned char scriptStart[] = { 0x48, 0x8b, 0xc4, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xa8, 0x18, 0xfe, 0xff, 0xff };
     if (ExeRva(RVA_MapRigidTable)) mapRigidTable = (MapTableOf_t)((char *)base + ExeRva(RVA_MapRigidTable));
     SpawnInstall();
+    MissionInstall();
     quietReal[0] = (MapUpdate_t)InlineHook(RVA_MapEnemyUpdate, enemy, sizeof enemy, (void *)QuietEnemy);
     quietReal[1] = (MapUpdate_t)InlineHook(RVA_MapMoveUpdate, enemy, sizeof enemy, (void *)QuietMove);   /* same prologue */
     quietReal[2] = (MapUpdate_t)InlineHook(RVA_MapBehaviorUpdate, behavior, sizeof behavior, (void *)QuietBehavior);

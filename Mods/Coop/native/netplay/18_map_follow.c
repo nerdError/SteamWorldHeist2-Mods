@@ -30,6 +30,9 @@ static void *MapDepthTableNow(void);
 static void SpawnPlayerDepth(char *mapSim, char *scene, int player, int d);
 static void SpawnSelfTest(char *mapSim, char *scene, int player, ULONGLONG now);
 static void EnemyLine(const char *p);
+static void MissionFromLine(const char *p, long long hostByte);
+static void MissionTick(char *mapSim);
+static void MissionSelfTest(char *mapSim, ULONGLONG now);
 static void EnemyReport(ULONGLONG now);
 
 /* index-th EntityComponentTable of the scene (from 0) whose class name contains cls, or NULL. */
@@ -134,6 +137,7 @@ static void FollowRead(void)
             if (n == 0 || line[n - 1] != '\n') break;
             followOffset += (long long)n;
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(strchr(line + 8, 'x'));
+            else if (strncmp(line, "mapmission ", 11) == 0) MissionFromLine(line + 11, NetTcpBase() + followOffset - (long long)n);
             else if (strncmp(line, "map", 3) == 0) EnemyLine(line + 3);
         }
     fclose(f);
@@ -223,6 +227,7 @@ static void FollowTick(char *sim, int post)
         }
         if (scene) EnemyScan(scene, player, now);
         if (scene && probeLog) SpawnSelfTest(sim, scene, player, now);
+        if (probeLog) MissionSelfTest(sim, now);
         return;
     }
     if (post && probeLog) EnemyReport(now);
@@ -239,6 +244,7 @@ static void FollowTick(char *sim, int post)
             if (scene) SpawnPlayerDepth(sim, scene, player, followSnap.depth);
         }
         EnemyApply(sim, now);
+        MissionTick(sim);
         return;
     }
     if (followWrote)
