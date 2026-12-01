@@ -708,3 +708,8 @@ Guest never fired `OnZoneGathered(gather_01)`: the game checks gather zones only
 (conv 3, crew teleported), guest stayed (DIFF "turn the host ended never began here", FIX teleports every turn, dialogues late).
 Fix: `GuestGatherCheck` (09_watch.c) after a replayed crew-faction FactionDone outside `0x45bee0`. Untested in game; look for
 `# gather zones checked` in the guest log right after the wait.
+
+## Coop 2.18.2 (2026-12-01, stand --map-missions 2)
+Guest deployed mission 1's crew on map mission 2: the selection vector `[state+0xa0]+0x5a0` persists and only the
+loadout sets it. `mapmission` now carries the host's crew; guest assigns it before the start. Stand: both missions host
+and guest `# crew deploy` equal (2nd: crow,adventure_boy), 0 DIFF. Not yet tested by humans.

@@ -155,19 +155,17 @@ rebases the replay to the line's host byte (`ResetForJoin(0)`, `joinedMid = 0`, 
 lines in order (one scene line per map → mission; `mapJoin` ends at the first tactics world update); NetIdle's save join
 is off meanwhile; 60 s without a scene = given up. Stand self-test: probe file line `mission <name>` → host starts it 45 s
 into each map visit (3 per game); nettest `--map-missions N` (with `--start <map save> --win S`). First run: guest took
-the same scene RNG, 0 DIFF, conversation synced from line 1, no menu trip. Open: loadout — guest relies on the shared
-save's crew selection (CrewState `+0x368` vector of 0x58-byte entries, persona name at `+0`; host changes in the loadout
-just before the start are NOT carried yet); encounter id mapped through EnemySlot (identity otherwise).
-Stand `--map-missions 2`: both map missions entered together, 0 DIFF, guest stays on the map between them (host saves
-after `won` no longer count as battle saves: NetBattleTick). **Open bug: deployed crew differs on the 2nd mission**
-(host crow+adventure_boy, guest wesley+chimney again). Facts: roster vector identical on both incl. entry `+0x50`
-(= exhausted: set for who just played, shown `*` in `# loadout:`); host deploys non-exhausted crew, guest the stale
-pair. `0x400240` (TacticsSpawnSimulator, deploys first N names of the roster, static RE) is NOT called in these missions
-(hook in, never hit); `0x3ff740` (spawn one crewmate by name) called 10x from `0x401d99` (hub scene, whole crew) and once
-from `0x402d38` at mission 1 start, never in mission 2 -> the real deploy path + where the selection is stored are
-unknown. Next: RE callers of `0x402d38` / what decides the deployed personas (and the guest's stale copy: map scripts
-skipped? reward flow?), then carry the host's deployed personas in `mapmission`. Fallback: P4 (guest reloads the
-host's map save on map entry) also fixes it.
+the same scene RNG, 0 DIFF, conversation synced from line 1, no menu trip. Encounter id mapped through EnemySlot
+(identity otherwise). Stand `--map-missions 2`: both map missions entered together, 0 DIFF, guest stays on the map
+between them (host saves after `won` no longer count as battle saves: NetBattleTick).
+Crew (Coop 2.18.2): the selection is a vector of persona std::strings at `[state+0xa0]+0x5a0` (0x20 each); 0xc97f0's
+`0xca280` keeps it across the mission data reset; deploy `0x402800` (TacticsSpawnSimulator, from `0x3a64b0`) reads it
+as `[[sim+0x18]+0x5a0]`, trims to the spawn group's max (`def+0x320`), spawns each via `0x3ff740`; empty → filled from
+the CrewState roster skipping entries with `+0x50` set. It persists, so a guest without the loadout redeployed
+mission 1's pair. Fix: `mapmission ... <crew a,b|-|?>`; the guest's HookMissionStart assigns it with `0xd53c0`
+(vector, first, last) before the start. `0x400240` is not the deploy path (never hit). Loadout's writer of the vector
+not found (guess: slot toggles). Stand: guest `# mission crew set to the host's` + `# crew deploy` equal to the host's on
+both missions (2nd: crow,adventure_boy).
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is

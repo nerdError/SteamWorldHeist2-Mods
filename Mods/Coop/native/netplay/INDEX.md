@@ -42,5 +42,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   44 EnemySlotOf() · 61 MapFindIn() · 68 MapTableCall() · 76 EnemyStart() · 95 EnemyFlush() · 103 EnemyScanFn() · 145 EnemyScan() · 169 EnemyLine() · 191 EnemyApply() · 215 EnemySumFn() · 229 EnemyReport() · 243 MapQuiet() · 248 QuietCall() · 259 EnemyInstall()
 - `20_map_spawn.c` (312) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
   46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 170 SpawnScanFn() · 188 SpawnTick() · 213 SpawnSetDepth() · 222 SpawnPlayerDepth() · 232 SpawnPickFn() · 246 SpawnSelfTest() · 279 MapDay() · 289 SpawnReport() · 300 SpawnInstall()
-- `21_map_mission.c` (170) — World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on.
-  21 MissionStr() · 35 MissionStrSet() · 50 HookMissionStart() · 66 MissionFromLine() · 83 MissionEmit() · 94 MissionScene() · 102 MissionTick() · 124 MissionSelfTest() · 148 HookCrewSpawn() · 161 MissionInstall()
+- `21_map_mission.c` (231) — World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on.
+  37 MissionStr() · 51 MissionStrSet() · 67 MissionCrewText() · 85 MissionCrewSet() · 101 HookMissionStart() · 125 MissionFromLine() · 149 MissionEmit() · 160 MissionScene() · 168 MissionTick() · 190 MissionSelfTest() · 213 HookCrewSpawn() · 221 MissionInstall()

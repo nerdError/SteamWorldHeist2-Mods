@@ -1,9 +1,9 @@
 /* World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on. Host: the mission start 0xc97f0 (the only
  * listener of the map scene's signal +0x488, emitted by the loadout's confirm lambda 0x6a52a0) is logged as
  * "mapmission <encounter id> <threat> <immediate> <mission> <encounter string>" before the game queues it. Guest following
- * on its map: on that line it emits the same MissionRequest on its own map scene's signal (0x13bc10; no loadout UI — the
- * crew selection CrewState+0x368 comes with the shared save) and its next scenes take the host's scene lines after that
- * line (mapJoin, HookSceneCreate): no menu trip, no save join, the mission's opening dialogue is seen. */
+ * on its map: on that line it emits the same MissionRequest on its own map scene's signal (0x13bc10; no loadout UI) and
+ * its next scenes take the host's scene lines after that line (mapJoin, HookSceneCreate): no menu trip, no save join, the
+ * mission's opening dialogue is seen. Crew: the line's last token is the host's selection (see MISSION_CREW). */
 
 typedef ULONG_PTR (*MissionStart_t)(void *state, char *req);
 typedef void (*SignalEmit_t)(void *signal, void *arg);
@@ -14,9 +14,25 @@ typedef void (*SignalEmit_t)(void *signal, void *arg);
  * string (comp + 0x118) +0x20, int encounter id +0x40, float threat +0x44, byte +0x48 (0 from the loadout = queued
  * transition; else immediate, marks the encounter +0x14b). MSVC std::string: buffer/pointer +0, size +0x10, cap +0x18. */
 #define MISSION_STR 128
+/* Crew selection: vector<std::string> of persona names at [state + 0xa0] + 0x5a0 (begin, end +8; 0x20-byte strings). The
+ * loadout (writer not found; guess) sets it; 0xc97f0's 0xca280 keeps it across the mission data reset; the deploy 0x402800 reads it as
+ * [[sim+0x18]+0x5a0] (empty: fills it from the CrewState roster, entries with +0x50 set skipped) and it stays for the
+ * next mission, so a guest without the loadout kept mission 1's pair. Assigned with 0xd53c0 (vector, first, last). */
+#define MISSION_DATA 0xa0 /* IngameSystemState: mission data pointer (0xca280: rdi = state + 0xa0) */
+#define MISSION_CREW 0x5a0
+#define MISSION_CREW_MAX 8
+typedef void (*CrewAssign_t)(void *vec, void *first, void *last);
+#define RVA_CrewAssign 0xd53c0
 static MissionStart_t realMissionStart;
 static SignalEmit_t signalEmit;
-static struct { int want, id; float threat; unsigned char now; char name[MISSION_STR], name2[MISSION_STR]; } mapMission;
+static CrewAssign_t crewAssign;
+static struct
+{
+    int want, id, crewSet, crewCount;
+    float threat;
+    unsigned char now;
+    char name[MISSION_STR], name2[MISSION_STR], crew[MISSION_CREW_MAX][64];
+} mapMission;
 
 static int MissionStr(const char *s, char *out)
 {
@@ -47,17 +63,60 @@ static int MissionStrSet(char *s, const char *text)
     return 1;
 }
 
+/* The crew selection of the mission data [owner] as "a,b,c" ("-" when empty: the deploy fills it from the roster). */
+static int MissionCrewText(void *owner, char *out, int cap)
+{
+    char *data = NULL, *at = NULL, *end = NULL, name[MISSION_STR];
+    int k = 0;
+    if (!MapRead(owner, &data, 8) || !data || !MapRead(data + MISSION_CREW, &at, 8) || !MapRead(data + MISSION_CREW + 8, &end, 8)) return 0;
+    if (end < at || end - at > MISSION_CREW_MAX * 0x20) return 0;
+    for (; at < end; at += 0x20)
+    {
+        if (!MissionStr(at, name) || strchr(name, ',') || strlen(name) >= 64) return 0;
+        k += _snprintf(out + k, cap - k, "%s%s", k ? "," : "", name);
+        if (k < 0 || k >= cap) return 0;
+    }
+    if (!k) strcpy(out, "-");
+    return 1;
+}
+
+/* Guest: the host's selection into its own mission data before 0xc97f0 runs. The source strings point at mapMission
+ * (heap form, cap 63, even for short names): 0xd53c0 only copies from them. */
+static void MissionCrewSet(void *state)
+{
+    static char src[MISSION_CREW_MAX][0x20];
+    char *data = NULL, line[MISSION_STR];
+    if (!crewAssign || !MapRead((char *)state + MISSION_DATA, &data, 8) || !data) { NetLog("# ERROR: mission crew: no mission data here, the deployed crew may differ"); return; }
+    for (int i = 0; i < mapMission.crewCount; i++)
+    {
+        memset(src[i], 0, 0x20);
+        *(char **)src[i] = mapMission.crew[i];
+        *(size_t *)(src[i] + 0x10) = strlen(mapMission.crew[i]);
+        *(size_t *)(src[i] + 0x18) = 63;
+    }
+    crewAssign(data + MISSION_CREW, src, src[mapMission.crewCount]);
+    NetLog("# mission crew set to the host's: %s", MissionCrewText((char *)state + MISSION_DATA, line, sizeof line) ? line : "(unreadable)");
+}
+
 static ULONG_PTR HookMissionStart(void *state, char *req)
 {
     if (me == 1 && mode != NET_OFF)
     {
-        char name[MISSION_STR], name2[MISSION_STR];
+        char name[MISSION_STR], name2[MISSION_STR], crew[MISSION_STR];
         int id = 0;
         float threat = 0;
         unsigned char now = 0;
         if (MissionStr(req, name) && MissionStr(req + 0x20, name2) && MapRead(req + 0x40, &id, 4) && MapRead(req + 0x44, &threat, 4) && MapRead(req + 0x48, &now, 1))
-            NetLog("mapmission %d %.9g %d %s %s", id, threat, now, name, name2[0] ? name2 : "-");
+        {
+            if (!MissionCrewText((char *)state + MISSION_DATA, crew, sizeof crew)) { NetLog("# ERROR: mission start: crew selection unreadable, the guest keeps its own"); strcpy(crew, "?"); }
+            NetLog("mapmission %d %.9g %d %s %s %s", id, threat, now, name, name2[0] ? name2 : "-", crew);
+        }
         else NetLog("# ERROR: mission start: the request can't be read, the guest can't follow from the map");
+    }
+    else if (me == 2 && mapMission.crewSet)
+    {
+        mapMission.crewSet = 0;
+        MissionCrewSet(state);
     }
     return realMissionStart(state, req);
 }
@@ -66,12 +125,19 @@ static ULONG_PTR HookMissionStart(void *state, char *req)
 static void MissionFromLine(const char *p, long long hostByte)
 {
     int now = 0;
-    if (me != 2 || sscanf(p, "%d %f %d %127s %127s", &mapMission.id, &mapMission.threat, &now, mapMission.name, mapMission.name2) != 5)
+    char crew[MISSION_STR] = "?";
+    if (me != 2 || sscanf(p, "%d %f %d %127s %127s %127s", &mapMission.id, &mapMission.threat, &now, mapMission.name, mapMission.name2, crew) < 5)
     {
         NetLog("# ERROR: mapmission line not understood: %.120s", p);
         return;
     }
     if (strcmp(mapMission.name2, "-") == 0) mapMission.name2[0] = 0;
+    /* "?" = the host couldn't read it: keep ours. "-" = empty: both fill it from the shared roster. */
+    mapMission.crewCount = 0;
+    mapMission.crewSet = strcmp(crew, "?") != 0;
+    if (mapMission.crewSet && strcmp(crew, "-") != 0)
+        for (char *tok = strtok(crew, ","); tok && mapMission.crewCount < MISSION_CREW_MAX; tok = strtok(NULL, ","))
+            strncpy(mapMission.crew[mapMission.crewCount++], tok, 63);
     mapMission.now = (unsigned char)now;
     mapMission.want = 1;
     mapJoinFrom = hostByte;
@@ -139,22 +205,16 @@ static void MissionSelfTest(char *mapSim, ULONGLONG now)
 /* HookSceneCreate rebased the replay file: FollowRead's offset is from the old one. */
 static void MapJoinRebased(void) { followOffset = -1; }
 
-/* Mission crew spawn (TacticsSpawnSimulator 0x400240(sim, dl), from MissionSimulator 0x3a64b0): deploys the first
- * names of CrewState ([[sim+0x10]+0x1aa8]) +0x368 in order into the open placeholders (static RE); logged at entry with
- * the mission sim's vector ([[sim+0x18]+0x368], +0x50 cleared per mission) to find why host and guest deploy others. */
-typedef ULONG_PTR (*CrewSpawn_t)(char *sim, ULONG_PTR dl);
-#define RVA_CrewSpawn 0x400240
+/* Mission crew deploy (TacticsSpawnSimulator 0x402800(sim, spawn group def), from MissionSimulator 0x3a64b0): logs
+ * the selection it deploys ([[sim+0x18]+0x5a0], "-" = filled from the roster now); host and guest lines must match. */
+typedef ULONG_PTR (*CrewSpawn_t)(char *sim, void *def);
+#define RVA_CrewSpawn 0x402800
 static CrewSpawn_t realCrewSpawn;
-static ULONG_PTR HookCrewSpawn(char *sim, ULONG_PTR dl)
+static ULONG_PTR HookCrewSpawn(char *sim, void *def)
 {
-    char *crew = NULL, *other = NULL;
-    MapRead(sim + 0x10, &crew, 8);
-    if (crew) MapRead(crew + 0x1aa8, &crew, 8);
-    MapRead(sim + 0x18, &other, 8);
-    NetLog("# crew spawn (dl %d)", (int)(dl & 0xff));
-    if (crew) CrewList("crew spawn pool", crew);
-    if (other) CrewList("crew spawn sim+0x18", other);
-    return realCrewSpawn(sim, dl);
+    char line[MISSION_STR];
+    NetLog("# crew deploy: %s", MissionCrewText(sim + 0x18, line, sizeof line) ? line : "(unreadable)");
+    return realCrewSpawn(sim, def);
 }
 
 /* EnemyInstall. */
@@ -162,8 +222,9 @@ static void MissionInstall(void)
 {
     static const unsigned char start[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xac, 0x24, 0xe0, 0xfc, 0xff, 0xff };
     if (ExeRva(RVA_SignalEmit)) signalEmit = (SignalEmit_t)((char *)base + ExeRva(RVA_SignalEmit));
+    if (ExeRva(RVA_CrewAssign)) crewAssign = (CrewAssign_t)((char *)base + ExeRva(RVA_CrewAssign));
     realMissionStart = (MissionStart_t)InlineHook(RVA_MissionStart, start, sizeof start, (void *)HookMissionStart);
-    static const unsigned char spawn[] = { 0x48, 0x8b, 0xc4, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xa8, 0x68, 0xfd, 0xff, 0xff };
+    static const unsigned char spawn[] = { 0x48, 0x8b, 0xc4, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57 };
     realCrewSpawn = (CrewSpawn_t)InlineHook(RVA_CrewSpawn, spawn, sizeof spawn, (void *)HookCrewSpawn);
     if (probeLog) fprintf(probeLog, "# mission start hook %s, crew spawn hook %s\n", realMissionStart ? "in" : "NOT in", realCrewSpawn ? "in" : "NOT in");
 }
