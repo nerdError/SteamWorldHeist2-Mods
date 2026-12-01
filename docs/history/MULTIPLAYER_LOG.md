@@ -713,3 +713,13 @@ Fix: `GuestGatherCheck` (09_watch.c) after a replayed crew-faction FactionDone o
 Guest deployed mission 1's crew on map mission 2: the selection vector `[state+0xa0]+0x5a0` persists and only the
 loadout sets it. `mapmission` now carries the host's crew; guest assigns it before the start. Stand: both missions host
 and guest `# crew deploy` equal (2nd: crow,adventure_boy), 0 DIFF. Not yet tested by humans.
+
+## Coop 2.18.3 (2026-12-01, stand --map-missions 3) — P3 map gate passed
+The autopilot's `over` matched mission 1's `# mission over` on every later visit (NetLogHas); now `NetLogTake` needs a new
+occurrence, so the return screens of map missions 2 and 3 are skipped at the right time. `--map-missions` sent `win` as soon
+as the guest was in a mission: the host could still be loading, and CheatMenu expires commands after 10 s, so mission 2 got
+no win and the run idled. The win now waits for both the guest's `runs here` line and the host's `# mission script`, and is
+resent every 8 s while that mission has no `# mission over`. Stand `--map-missions 3 --win 20 --start
+map_dive_endgame.dat`: map → mission → map ×3 on both, 0 DIFF, 7 identical checkpoints, the guest's crew = the host's every
+mission (3rd: empty → both filled from the roster), the conversation synced from line 1, no menu trip. Defeat / restart /
+abandon from the map are not stand-tested yet.

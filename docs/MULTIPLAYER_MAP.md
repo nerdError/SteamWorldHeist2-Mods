@@ -167,6 +167,15 @@ mission 1's pair. Fix: `mapmission ... <crew a,b|-|?>`; the guest's HookMissionS
 not found (guess: slot toggles). Stand: guest `# mission crew set to the host's` + `# crew deploy` equal to the host's on
 both missions (2nd: crow,adventure_boy).
 
+**P3 step 2 BUILT (Coop 2.18.3, stand gate passed):** the autopilot's "over" now waits for a NEW "# mission over" each
+time (`NetLogTake`; before it matched mission 1's line on every later "over"), and `nettest --map-missions N` waits until
+BOTH games run the mission (the guest's "runs here" line and the host's "# mission script") before sending "win", then
+resends it every 8 s while that mission has no "# mission over" — CheatMenu drops commands older than 10 s, and the host
+can still be loading when the guest is already in. Stand `--map-missions 3` (`--start nettest_starts/map_dive_endgame.dat
+--win 20`): map → mission → map ×3 on both, 0 DIFF, 7 identical checkpoints, the host's crew deployed on the guest each
+time (2nd poe,adventure_boy; 3rd empty → both filled from the roster), the conversation synced from line 1, no menu trip
+(the guest's own map/bar scenes between). Not stand-tested: defeat / restart / abandon on the map path.
+
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
 unchanged, else "save2 … <stamp> <campaign> <nick>"), every new host save goes byte-for-byte into the guest's co-op slot

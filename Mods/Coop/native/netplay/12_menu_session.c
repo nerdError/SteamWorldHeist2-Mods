@@ -45,16 +45,14 @@ static void HookPauseSystem(void *menu)
     }
 }
 
-int NetLogHas(const char *text) { return NetLogHasFrom(text, 0); }
-
-/* text in this game's log from byte `from` on. */
-static int NetLogHasFrom(const char *text, long long from)
+/* Byte offset just past the first `text` in this game's log from byte `from` on; 0 = not there. */
+static long long NetLogFind(const char *text, long long from)
 {
     if (!outPath[0]) return 0;
     HANDLE f = CreateFileW(outPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
     if (f == INVALID_HANDLE_VALUE) return 0;
     LARGE_INTEGER size;
-    int found = 0;
+    long long found = 0;
     if (GetFileSizeEx(f, &size) && size.QuadPart > from && size.QuadPart - from < 64 * 1024 * 1024)
     {
         LARGE_INTEGER at;
@@ -66,12 +64,24 @@ static int NetLogHasFrom(const char *text, long long from)
         if (buf && ReadFile(f, buf, (DWORD)size.QuadPart, &got, NULL))
         {
             buf[got] = 0;
-            found = strstr(buf, text) != NULL;
+            const char *hit = strstr(buf, text);
+            if (hit) found = from + (hit - buf) + (long long)strlen(text);
         }
         free(buf);
     }
     CloseHandle(f);
     return found;
+}
+
+static int NetLogHasFrom(const char *text, long long from) { return NetLogFind(text, from) != 0; }
+
+/* Each call needs a new occurrence: the search goes on past the last one taken (autopilot "over" per mission). */
+int NetLogTake(const char *text)
+{
+    static long long taken;
+    long long at = NetLogFind(text, taken);
+    if (at) taken = at;
+    return at != 0;
 }
 
 void NetQuitToMenu(void)

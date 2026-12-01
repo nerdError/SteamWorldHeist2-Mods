@@ -330,6 +330,7 @@ public static class NetTest
             DateTime? inAt = null;   // --win: the guest entered the battle (the cheat goes to both that long after)
             bool winSent = false, desyncSent = false;
             int winsSent = 0;
+            var lastWinAt = DateTime.Now;
             DateTime? overAt = null;   // the guest's mission over: the games run afterSec more (screens after a battle)
             var lastShot = DateTime.Now;
             if (shots) { Directory.CreateDirectory(ShotsDir); foreach (var f in Directory.GetFiles(ShotsDir, "*.png")) File.Delete(f); }
@@ -346,21 +347,34 @@ public static class NetTest
                 string log = GuestReplayedLog;
                 long size = File.Exists(log) && File.GetLastWriteTime(log) >= started ? new FileInfo(log).Length : 0;
                 if (size != lastSize) { lastSize = size; lastChange = DateTime.Now; }
-                if ((winSec > 0 || desyncSec > 0) && size > 0 && inAt == null && ReadShared(log).Contains("# to host: ready")) inAt = DateTime.Now;
+                if ((winSec > 0 || desyncSec > 0) && mapMissions == 0 && size > 0 && inAt == null && ReadShared(log).Contains("# to host: ready")) inAt = DateTime.Now;
                 if (inAt != null && desyncSec > 0 && !desyncSent && (DateTime.Now - inAt.Value).TotalSeconds >= desyncSec)
                 {
                     desyncSent = true;
                     File.AppendAllText(Path.Combine(GuestDir, "swh2_cheats_cmd.txt"), $"{DateTime.UtcNow:HHmmssfff} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} kill\n");
                     sb.AppendLine($"Cheat \"kill\" sent to the guest only {desyncSec} s into the battle.");
                 }
-                if (mapMissions > 0 && size > 0 && inAt == null && winsSent < mapMissions && Count(ReadShared(log), "# the host's mission from the map runs here") > winsSent) inAt = DateTime.Now;
+                // --map-missions: both games are in the host's mission (the guest's own log says so, the host's mission script
+                // runs) — the guest can enter its copy before the host finishes loading, and a cheat older than CheatMenu's
+                // 10 s expires there, so the win waits for both and is resent while the mission is still running.
+                if (mapMissions > 0 && size > 0 && inAt == null && winsSent < mapMissions &&
+                    Count(ReadShared(log), "# the host's mission from the map runs here") > winsSent &&
+                    Count(ReadShared(RecordLog), "# mission script ") > winsSent) inAt = DateTime.Now;
                 if (inAt != null && winSec > 0 && !winSent && (DateTime.Now - inAt.Value).TotalSeconds >= winSec)
                 {
                     winSent = mapMissions == 0 || ++winsSent >= mapMissions;
+                    lastWinAt = DateTime.Now;
                     if (!winSent) inAt = null;
                     foreach (var (dir, cheat) in new[] { (HostDir, next ? "mission " + NextMission : "win"), (GuestDir, "win") })
                         File.AppendAllText(Path.Combine(dir, "swh2_cheats_cmd.txt"), $"{DateTime.UtcNow:HHmmssfff} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} {cheat}\n");
                     sb.AppendLine(next ? $"Cheats {winSec} s into the battle: host \"mission {NextMission}\", guest \"win\"." : $"Cheat \"win\" sent to both {winSec} s into the battle.");
+                }
+                else if (mapMissions > 0 && winsSent > 0 && (DateTime.Now - lastWinAt).TotalSeconds >= 8 && Count(ReadShared(log), "# mission over") < winsSent)
+                {
+                    lastWinAt = DateTime.Now;
+                    foreach (var dir in new[] { HostDir, GuestDir })
+                        File.AppendAllText(Path.Combine(dir, "swh2_cheats_cmd.txt"), $"{DateTime.UtcNow:HHmmssfff} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()} win\n");
+                    sb.AppendLine("Cheat \"win\" sent again (the mission is still running, a copy may have been loading).");
                 }
                 if (size > 0 && overAt == null && (next || menuJoin ? ReadShared(log).Contains("# joining the host's battle") : Count(ReadShared(log), "# mission over") >= Math.Max(1, mapMissions))) overAt = DateTime.Now;
                 if (overAt != null && (DateTime.Now - overAt.Value).TotalSeconds >= Math.Max(3, afterSec))

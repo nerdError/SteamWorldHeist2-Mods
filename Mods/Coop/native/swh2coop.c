@@ -372,7 +372,7 @@ static void AutoStep(void)
     {
         if (now - autoPolled < 1000) return;
         autoPolled = now;
-        if (!NetLogHas("# mission over")) return;
+        if (!NetLogTake("# mission over")) return;
         autoOver = 0;
         Log("auto: mission over");
     }
