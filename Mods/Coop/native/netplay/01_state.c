@@ -53,6 +53,7 @@ static int guestIn;
  * sceneTick = the same heartbeat in any scene (Place(): submarine / bar / shop = "base", not "loading"). */
 static int combatScene = -1;
 static ULONGLONG battleTick, sceneTick;
+static ULONGLONG mapTick;   /* world map frame heartbeat (HookMapUpdate, 16_map_probe.c) */
 static wchar_t combatPath[MAX_PATH];
 #define COMBAT_WAIT 180
 /* Guest: a scene of this game alone (the world map, its own bar / submarine / shop, a mission it started itself): the

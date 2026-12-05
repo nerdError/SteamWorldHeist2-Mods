@@ -17,7 +17,7 @@ static MapTable_t mapPositionTable;
 static MapComp_t mapFind;
 static MapDef_t mapDefinition;
 static SIZE_T mapImageSize;
-static ULONGLONG mapTick, mapSince, mapNext;
+static ULONGLONG mapSince, mapNext;
 static int mapDumps;
 static void WatchStart(char *sim, char *scene, int player);
 static void WatchStop(void);
@@ -177,7 +177,7 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
     return r;
 }
 
-/* NetInstall, netplay on (after ProbeInstall, so the probe log is open when there is one). */
+/* NetInstall, netplay on (after ProbeInstall, so the probe log is open when there is one; probe hooks go in later). */
 static void MapInstall(void)
 {
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)((char *)base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);

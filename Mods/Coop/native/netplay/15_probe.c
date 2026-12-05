@@ -6,6 +6,8 @@
 #define PROBE_HITS 300   /* per function, then only counted */
 static struct { char name[48]; DWORD rva; void *tramp; long hits; } probes[PROBE_MAX];
 static int probeCount;
+static char probeLines[PROBE_MAX][160];   /* hook lines of the probe file, hooked by ProbeHooks */
+static int probeLineCount;
 static FILE *probeLog;
 static ULONGLONG probeStart;
 static char probeMission[128];   /* "mission <name>" line: the host starts it from the map by itself (MissionSelfTest) */
@@ -55,9 +57,8 @@ static void ProbeInstall(const wchar_t *dir)
     NetLogKeep(dir, L"swh2_probe.log");
     probeLog = _wfopen(path, L"w");
     probeStart = GetTickCount64();
-    unsigned char *code = (unsigned char *)VirtualAlloc(NULL, PROBE_MAX * 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     char line[512];
-    while (code && probeCount < PROBE_MAX && fgets(line, sizeof line, f))
+    while (fgets(line, sizeof line, f))
     {
         unsigned int rva, len;
         char hex[128], name[48] = "-";
@@ -66,8 +67,24 @@ static void ProbeInstall(const wchar_t *dir)
         if (strncmp(line, "own ", 4) == 0) { OwnerStage(line + 4); fprintf(probeLog, "# ownership self-test: %s", line + 4); continue; }
         if (sscanf(line, "money %d", &probeMoney) == 1) { fprintf(probeLog, "# map digest self-test: money %+d\n", probeMoney); continue; }
         if (line[0] == '#' || sscanf(line, "%x %u %127s %47s", &rva, &len, hex, name) < 3 || len > 32 || strlen(hex) != len * 2) continue;
+        if (probeLineCount < PROBE_MAX) _snprintf(probeLines[probeLineCount++], 160, "%x %u %s %s", rva, len, hex, name);
+    }
+    fclose(f);
+    fflush(probeLog);
+}
+
+/* NetInstall, after all feature hooks: a probe on a function a feature hooks finds other bytes and is skipped (a stale
+ * probe list once kept the gop hooks out). */
+static void ProbeHooks(void)
+{
+    unsigned char *code = probeLineCount ? (unsigned char *)VirtualAlloc(NULL, PROBE_MAX * 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) : NULL;
+    for (int i = 0; code && i < probeLineCount; i++)
+    {
+        unsigned int rva, len;
+        char hex[128], name[48] = "-";
+        sscanf(probeLines[i], "%x %u %127s %47s", &rva, &len, hex, name);
         unsigned char bytes[32];
-        for (unsigned i = 0; i < len; i++) sscanf(hex + 2 * i, "%2hhx", &bytes[i]);
+        for (unsigned b = 0; b < len; b++) sscanf(hex + 2 * b, "%2hhx", &bytes[b]);
         int id = probeCount;
         unsigned char *thunk = code + id * 128;
         /* InlineHook copies the prologue and jumps to the thunk; the thunk needs the trampoline, so it is written after. */
@@ -81,6 +98,5 @@ static void ProbeInstall(const wchar_t *dir)
         probeCount++;
         fprintf(probeLog, "# %s %#x hooked\n", name, rva);
     }
-    fclose(f);
-    fflush(probeLog);
+    if (probeLog) fflush(probeLog);
 }

@@ -144,13 +144,20 @@ static ULONG_PTR HookGameUpdate(void *game, void *dt)
         char *g = (char *)game;
         int level = *(int *)(g + 0x110);
         char *obj = level >= 0 && level <= 3 ? *(char **)(g + (level >= 2 ? 0xe8 : 0xc0)) : NULL;
-        static ULONGLONG told;
-        if (!obj && GetTickCount64() - told > 2000)
+        /* Firing as soon as the battle object exists crashed a guest whose battle was still loading: wait until the
+         * battle / map runs frames (or the object has been there 5 s: a non-combat scene never sets battleTick). */
+        static ULONGLONG told, objSince;
+        ULONGLONG now = GetTickCount64();
+        if (!obj) objSince = 0;
+        else if (!objSince) objSince = now;
+        int running = obj && (level >= 2 ? mapTick && now - mapTick < 1000 : ticking);
+        int ready = obj && (running || now - objSince >= 5000);
+        if (!ready && now - told > 2000)
         {
-            told = GetTickCount64();
-            NetLog("# quit waits: game state level %d, battle %p, map %p", level, *(void **)(g + 0xc0), *(void **)(g + 0xe8));
+            told = now;
+            NetLog("# quit waits: game state level %d, battle %p, map %p, running %d", level, *(void **)(g + 0xc0), *(void **)(g + 0xe8), running);
         }
-        if (obj)
+        if (ready)
         {
             quitFired = 1;
             NetLog("# quit to the main menu from the %s", level >= 2 ? "world map" : "battle");

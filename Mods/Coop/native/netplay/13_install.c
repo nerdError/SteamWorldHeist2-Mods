@@ -185,6 +185,7 @@ static void SetFrom(const char *text)
 static wchar_t hostSavePath[MAX_PATH];   /* host: the shared slot file (14_campaign.c) */
 static void CampaignStart(void);
 static void ProbeInstall(const wchar_t *dir);
+static void ProbeHooks(void);
 static void MapInstall(void);
 static void SetSharedSave(const char *utf8)
 {
@@ -306,7 +307,15 @@ static int ReadSession(const wchar_t *dir, char *word, char *net, char *arg)
     return ok;
 }
 
+static void NetInstallHooks(char *exeBase, const wchar_t *dir);
+
 void NetInstall(char *exeBase, const wchar_t *dir)
+{
+    NetInstallHooks(exeBase, dir);
+    ProbeHooks();   /* last: feature hooks win over a probe on the same function */
+}
+
+static void NetInstallHooks(char *exeBase, const wchar_t *dir)
 {
     static const unsigned char requestAction[] = { 0x40,0x55,0x53,0x56,0x57,0x41,0x54,0x41,0x56,0x41,0x57,0x48,0x8d,0xac,0x24,0xd0,0xfe,0xff,0xff };
     static const unsigned char simUpdate[] = { 0x40,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0xac,0x24,0xd0,0xfd,0xff,0xff };
