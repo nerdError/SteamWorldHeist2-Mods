@@ -32,15 +32,17 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   17 ReadSide() · 35 WriteAtomic() · 48 WriteSide() · 58 WriteStamp() · 64 CampaignStart() · 92 CampaignWatch() · 105 CampaignStore()
 - `15_probe.c` (82) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
   14 ProbeHit() · 28 ProbeThunk() · 47 ProbeInstall()
-- `16_map_probe.c` (188) — World map update hook + map state probe.
-  29 MapRead() · 38 MapClassOf() · 51 MapPos() · 66 MapDefName() · 77 MapHex() · 90 MapDump() · 146 HookMapUpdate() · 173 MapInstall()
+- `16_map_probe.c` (196) — World map update hook + map state probe.
+  34 MapRead() · 43 MapClassOf() · 56 MapPos() · 71 MapDefName() · 82 MapHex() · 95 MapDump() · 151 HookMapUpdate() · 180 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (277) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  39 MapTableOf() · 55 MapEachIn() · 72 MapFindFn() · 81 MapComponentOf() · 89 FollowScene() · 98 FollowStart() · 111 FollowFromLine() · 123 FollowRead() · 146 FollowDist() · 156 MapPlace() · 187 MapExtrapolate() · 200 FollowWrite() · 211 FollowTick() · 272 NetMapFollow()
+- `18_map_follow.c` (278) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  39 MapTableOf() · 55 MapEachIn() · 72 MapFindFn() · 81 MapComponentOf() · 89 FollowScene() · 98 FollowStart() · 111 FollowFromLine() · 123 FollowRead() · 147 FollowDist() · 157 MapPlace() · 188 MapExtrapolate() · 201 FollowWrite() · 212 FollowTick() · 273 NetMapFollow()
 - `19_map_enemies.c` (272) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   44 EnemySlotOf() · 61 MapFindIn() · 68 MapTableCall() · 76 EnemyStart() · 95 EnemyFlush() · 103 EnemyScanFn() · 145 EnemyScan() · 169 EnemyLine() · 191 EnemyApply() · 215 EnemySumFn() · 229 EnemyReport() · 243 MapQuiet() · 248 QuietCall() · 259 EnemyInstall()
 - `20_map_spawn.c` (312) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
   46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 170 SpawnScanFn() · 188 SpawnTick() · 213 SpawnSetDepth() · 222 SpawnPlayerDepth() · 232 SpawnPickFn() · 246 SpawnSelfTest() · 279 MapDay() · 289 SpawnReport() · 300 SpawnInstall()
 - `21_map_mission.c` (231) — World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on.
   37 MissionStr() · 51 MissionStrSet() · 67 MissionCrewText() · 85 MissionCrewSet() · 101 HookMissionStart() · 125 MissionFromLine() · 149 MissionEmit() · 160 MissionScene() · 168 MissionTick() · 190 MissionSelfTest() · 213 HookCrewSpawn() · 221 MissionInstall()
+- `22_map_digest.c` (139) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
+  27 MapCampaign() · 40 DigestMoney() · 49 DigestCrew() · 72 MapDigest() · 84 DigestFromLine() · 106 DigestTick() · 119 DigestStart() · 127 DigestMapStart() · 134 DigestInstall()

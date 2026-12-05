@@ -138,6 +138,7 @@ static void FollowRead(void)
             followOffset += (long long)n;
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(strchr(line + 8, 'x'));
             else if (strncmp(line, "mapmission ", 11) == 0) MissionFromLine(line + 11, NetTcpBase() + followOffset - (long long)n);
+            else if (strncmp(line, "mapdigest ", 10) == 0) DigestFromLine(line + 10);
             else if (strncmp(line, "map", 3) == 0) EnemyLine(line + 3);
         }
     fclose(f);

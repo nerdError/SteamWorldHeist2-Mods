@@ -25,6 +25,11 @@ static void WatchTick(void);
 static void FollowStart(char *sim);
 static void FollowTick(char *sim, int post);
 static void EnemyInstall(void);
+static void DigestStart(void);
+static void DigestMapStart(char *sim);
+static void DigestTick(char *sim);
+static void DigestFromLine(const char *p);
+static void DigestInstall(void);
 
 static int MapRead(const void *at, void *out, size_t n)
 {
@@ -154,6 +159,7 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         WatchStop();
         if (probeLog) fprintf(probeLog, "%llu map runs, sim %p\n", now - probeStart, sim);
         FollowStart((char *)sim);
+        DigestMapStart((char *)sim);
         if (probeLog) fflush(probeLog);
     }
     mapTick = now;
@@ -163,6 +169,7 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         MapDump((char *)sim);
     }
     if (probeLog) WatchTick();
+    DigestTick((char *)sim);
     FollowTick((char *)sim, 0);
     ULONG_PTR r = realMapUpdate(sim, dt);
     FollowTick((char *)sim, 1);
@@ -183,5 +190,6 @@ static void MapInstall(void)
     static const unsigned char mapUpdate[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00 };
     realMapUpdate = (MapUpdate_t)InlineHook(RVA_MapUpdate, mapUpdate, sizeof mapUpdate, (void *)HookMapUpdate);
     if (realMapUpdate) EnemyInstall();
+    DigestInstall();
     if (probeLog) { fprintf(probeLog, "# map hook %s\n",realMapUpdate ? "in" : "NOT in"); fflush(probeLog); }
 }

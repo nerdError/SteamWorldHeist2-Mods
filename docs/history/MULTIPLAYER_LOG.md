@@ -723,3 +723,9 @@ resent every 8 s while that mission has no `# mission over`. Stand `--map-missio
 map_dive_endgame.dat`: map → mission → map ×3 on both, 0 DIFF, 7 identical checkpoints, the guest's crew = the host's every
 mission (3rd: empty → both filled from the roster), the conversation synced from line 1, no menu trip. Defeat / restart /
 abandon from the map are not stand-tested yet.
+
+## Coop 2.19.0 (2026-12-05, stand --map-missions 2) — P4 step 1 map digest
+Host logs `mapdigest day= money= crew=` every 2 s on the map; guest compares. Crew names read with the wrong std::string
+layout at first (pointer taken from +0x18 = capacity) — now `MissionStr`. A first version counted map actors: 420/421 on
+the host from live spawns, dropped. Stand: both map visits `# map digest equal: day=5 money=2789 crew=10:05b539c3`, 0 DIFF,
+5 checkpoints identical. No resync on DIFF yet.

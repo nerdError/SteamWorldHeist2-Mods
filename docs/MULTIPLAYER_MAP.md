@@ -211,7 +211,27 @@ digests equal.
 **P4 — revised after P0.5: save sync instead of an op channel for host-side changes.** The guest already holds the host's
 newest save (P1) and is only a spectator outside missions, so at quiet points (map entry after the reward screens, before
 an encounter start) it compares a digest and, on mismatch or always on map entry, loads the host's map save through the
-existing rejoin path. Ops stay only for the guest's own UIs (P5). Original plan: **P4 — Op channel for host-side changes.** All mutators from P0.5 hooked on both: host logs `op <kind> <args>` after each
+existing rejoin path. Ops stay only for the guest's own UIs (P5).
+**P4 RE (2026-12-01, Steam RVAs) — what the digest reads.** One object holds the campaign state, reached by the service
+locator `0xd4210(ctx, 0)`: `+0x10` CrewState (roster vector `+0x368/+0x370`, 0x58-byte entries, persona std::string at
+`+0x0`), `+0x18` wallet (money = `**`), `+0x20` change signal. Money writers: `SetMoney 0x1421d0`, `GiveMoney 0x141d00`,
+`TakeMoney 0x141f50` — all `(owner, int)`, in-place `*(int*)*[owner+0x18]` then signal `0xcfb10([owner+0x20])`; clamp
+`0x3473bc0`; a negative amount is a warning and is ignored. GiveLoot `0x13f410` and GiveCrew `0x140120` take the same
+`owner`, so a probe hooking money/crew/loot learns how to reach it at run time (no hardcoded chain to the map sim yet).
+Day is already read (`20_map_spawn.c MapDay`: int at `GameState+0x1fc`, GameState = `[DaySim(mapSim+0x358)+0x10]`); the
+map actor count/sum already exists (`SpawnReport` / `EnemySumFn`). Items: no inventory getter found yet — use
+`GetAllRecruitedCrewmatePersonas 0x3296e0` for crew and skip items in digest v1 (money+day+crew+actors is enough to catch
+stale host saves), or read the inventory through the same owner once the probe names its offset.
+Digest plan: host logs `mapdigest day=<d> money=<m> crew=<hash> actors=<n>` at map entry and every N s; guest compares the
+first line of each map visit, on mismatch (or no line within 10 s) → `Rejoin()`/`wantsave` (06_request.c), i.e. the guest
+loads the host's map save.
+**P4 step 1 BUILT (Coop 2.19.0, stand passed): digest only, no resync yet.** `22_map_digest.c`: host logs
+`mapdigest day= money= crew=<n>:<hash>` every 2 s on its map; the guest compares with its own (`# map digest equal: ...`
+once per map visit, else `# DIFF: map digest: host [..] here [..]` once). Chain verified: `[mapSim+0x338]+8` = ctx,
+`0xd4210(ctx)` = campaign object (stand: day=5 money=2789 crew=10). Map actor count left out: live spawns made it 420/421
+on the host (false DIFF). Next (step 2): resync on DIFF — `wantsave` makes the host save only in battle
+(08_replay.c `saveForGuest`), so a map save trigger on the host is needed first; also clear `mapDigestSim` when the guest
+leaves its map (late lines compare a stale sim; MapRead/`__try` keep it safe). Original plan: **P4 — Op channel for host-side changes.** All mutators from P0.5 hooked on both: host logs `op <kind> <args>` after each
 call (origin noted), guest suppresses its local calls and applies host ops through the same functions. Covers loot
 pickup on the map, mission rewards, quest rewards, day change, story Lua. Gate: stand loop with loot + rewards: digest
 equal at every check, guest slot copy loads with the same state.
@@ -268,4 +288,6 @@ guest" first.
 | Rare buyback list (vendor stock) | `0x140bf0` (vendorsimulator `0x425980`) → `0x1419f0` per item | rolls on map/bar entry |
 | Bounty | purchase `0x127450` (→ loot `0x13fbd0`), excess → money `0x127c70`; UI `0x6e3e10` | |
 | Persistent load | `0x55b9b0` (persistent.cpp) → ship `0x11f920`, quest state `0x11cd50` | on save load |
+| Money (per-campaign wallet) | `SetMoney 0x1421d0(owner, int)`, `GiveMoney 0x141d00(owner, int)`, `TakeMoney 0x141f50(owner, int)`, all `(owner, int)`; `0x1428d0`/`0x142430`/`0x142680` = siblings (same body, other wallet ops: 0x142430 takes no amount = reset?) | **value = `*(int*)*[owner+0x18]`**, written in place then signal `0xcfb10([owner+0x20])`; negative = warning + ignore; clamp `0x3473bc0` (54997056). GiveMoney adds, TakeMoney subtracts, SetMoney assigns |
+| Game services object (`owner` above) | reached as `d4210(ctx, 0)` where the locator `0xd4210` = `rbx = rcx + 8; return [rbx + idx*8]` with `idx = [0xe9fb98]` (per-instance service index, guard `0xe9fba4`); `ctx` at callers = `[something+8]` | `+0x10` = CrewState (`+0x368/+0x370` roster vector), `+0x18` = wallet int*, `+0x20` = signal target for money changes. Callers of money writers: bounty buy `0x127e74` (`0x127c70`), GiveLoot `0x13f68f` (`0x13f410`, case 2), `0x13fea3`, loot roll `0x140988` (`0x140920`), `0x142eab`, `0x143444`. GiveLoot/GiveCrew take the same `owner` in `rcx` → **hook either to learn the pointer, then read money/crew from it** |
 | Other mutator candidates | see P0.5 | GiveLoot/GiveMoney/GiveCrew not yet seen in a probe |
