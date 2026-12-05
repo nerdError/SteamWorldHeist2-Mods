@@ -221,8 +221,18 @@ static void SpawnSetDepth(char *mapSim, void *depthTable, int id, int d)
 /* Guest sub: depth from the snapshot (OnPlayerDepthChanged is not fired: the host's Lua runs it). */
 static void SpawnPlayerDepth(char *mapSim, char *scene, int player, int d)
 {
+    static ULONGLONG nextLog;
+    static long sets;
     int cur;
     if (d == DEPTH_NONE || !MapRead(scene + SCENE_PLAYER_DEPTH, &cur, 4) || cur == d) return;
+    /* in the net log: the dive-layer flicker (2026-12-05) had no guest-side trace */
+    sets++;
+    if (GetTickCount64() >= nextLog)
+    {
+        void *table = MapTableCall(mapDepthTable);
+        NetLog("# map depth: sub %d -> %d (host's), component %d, %ld sets so far", cur, d, MapDepthOf(table, player), sets);
+        nextLog = GetTickCount64() + 2000;
+    }
     SpawnSetDepth(mapSim, MapTableCall(mapDepthTable), player, d);
     __try { *(int *)(scene + SCENE_PLAYER_DEPTH) = d; }
     __except (EXCEPTION_EXECUTE_HANDLER) { }

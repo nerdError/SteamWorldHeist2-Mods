@@ -750,3 +750,10 @@ the host from live spawns, dropped. Stand: both map visits `# map digest equal: 
 - "Guest leaves mission -> main menu" = host_left (host left its battle first) forces the guest to the menu by design.
 - No log evidence for: dive flicker (mapsnap positions smooth, <= 76 units), turrets/crates on guest map, frozen sub animations (solo scene, netplay stands aside), guest-initiated map mission, host cutscene skip on guest, dash / word master (no such cmd lines in the last run).
 - Bar mission entry: `# ERROR: conversation sync faulted: off for this scene` (both).
+
+## Human game logs2 (2026-12-05, guest-side archives) → Coop 2.20.2
+- Guest stuck in main menu after a battle the host left unwon (host back on the map): HostMovedOn sent the guest to the menu waiting for a save > its played byte, but the host never saves on the map unasked, and its "wantsave" sat in the TCP queue because HostPump runs only in battles. Fix: HostMovedOn sends "wantsave"; host map frame polls "wantsave" (MapSaveRequests, 22_map_digest.c) -> saveForGuest -> map save (HookGameUpdate). Also makes map-digest rejoins get their save.
+- Old crash (2.20.0): guest log ends at "quit to the main menu from the battle" after 4x "quit waits: game state level 0" during map->battle load (NetQuitToMenu mid-load, 12_menu_session.c ~140). No dump. Unfixed; guard idea: no quit while level 0 / battle null.
+- Dive flicker inverted (other layer flashes ~1/s when not diving, then stops): host mapsnap d= steady; guest depth writes were unlogged. 2.20.2 logs "# map depth: sub X -> Y (host's), component Z, N sets" (<= 1 per 2 s).
+- Enemy ships killed by the host before the guest joined stay on the guest as static bodies: guest joined from the host's older on-disk map save (byte 0); mapgone lines before its join are skipped (FollowRead starts at file end); digest has no actor state. Unfixed; options: host forces a map save before serving the join save, or guest asks for a full actor-id list at map entry.
+- N2: digest DIFF on inv after shop gop ops (host inv=267, guest 265) — not money-only, resync now goes through the map save.

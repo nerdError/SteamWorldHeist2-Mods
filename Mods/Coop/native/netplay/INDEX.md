@@ -16,7 +16,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   2 HookRequestAction() · 97 HookFactionDone() · 217 SyncDone() · 235 Rejoin() · 269 Resync() · 276 SyncRequest()
 - `07_names.c` (179) — Nicknames in the game's string table, main-menu net info labels.
   3 TextValue() · 26 SetText() · 49 ApplyNames() · 103 Fill() · 122 MenuInfo() · 155 SetName()
-- `08_replay.c` (479) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
+- `08_replay.c` (482) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
   2 LoadGuestPlay() · 32 GuestPlayPump() · 59 Refuse() · 66 HostPlay() · 226 HostPump() · 266 FollowVictory() · 277 HostMovedOn() · 282 Pump()
 - `09_watch.c` (691) — Per-frame watches: AP, evacuation, TurnWatch, WatchOther, SelectWatch, AI crew in tests, stuck/diagnostics, recast.
   3 CutsceneNow() · 16 CurrentFactionActors() · 40 QuietReport() · 63 EndsPlayed() · 70 ApWatch() · 120 EvacReady() · 137 GuestEvacNote() · 151 GuestGatherCheck() · 164 HookPlayerTurnOver() · 184 EvacInstead() · 201 TurnWatch() · 237 WatchOther() · 327 SelectWatch() · 383 AiCrewFactions() · 432 AiOwnFilter() · 450 AiHostHold() · 461 AiGuestDone() · 482 HookTurnOver() · 497 HookBeginFaction() · 511 AiCrewReport() · 540 StuckWatch() · 560 LuaStale() · 569 Diagnostics() · 603 PathRefresh() · 638 RecastWatch() · 676 SoloTick()
@@ -40,12 +40,12 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   39 MapTableOf() · 55 MapEachIn() · 72 MapFindFn() · 81 MapComponentOf() · 89 FollowScene() · 98 FollowStart() · 111 FollowFromLine() · 123 FollowRead() · 149 FollowDist() · 159 MapPlace() · 190 MapExtrapolate() · 203 FollowWrite() · 214 FollowTick() · 275 NetMapFollow()
 - `19_map_enemies.c` (272) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   44 EnemySlotOf() · 61 MapFindIn() · 68 MapTableCall() · 76 EnemyStart() · 95 EnemyFlush() · 103 EnemyScanFn() · 145 EnemyScan() · 169 EnemyLine() · 191 EnemyApply() · 215 EnemySumFn() · 229 EnemyReport() · 243 MapQuiet() · 248 QuietCall() · 259 EnemyInstall()
-- `20_map_spawn.c` (312) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
-  46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 170 SpawnScanFn() · 188 SpawnTick() · 213 SpawnSetDepth() · 222 SpawnPlayerDepth() · 232 SpawnPickFn() · 246 SpawnSelfTest() · 279 MapDay() · 289 SpawnReport() · 300 SpawnInstall()
+- `20_map_spawn.c` (322) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
+  46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 170 SpawnScanFn() · 188 SpawnTick() · 213 SpawnSetDepth() · 222 SpawnPlayerDepth() · 242 SpawnPickFn() · 256 SpawnSelfTest() · 289 MapDay() · 299 SpawnReport() · 310 SpawnInstall()
 - `21_map_mission.c` (231) — World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on.
   37 MissionStr() · 51 MissionStrSet() · 67 MissionCrewText() · 85 MissionCrewSet() · 101 HookMissionStart() · 125 MissionFromLine() · 149 MissionEmit() · 160 MissionScene() · 168 MissionTick() · 190 MissionSelfTest() · 213 HookCrewSpawn() · 221 MissionInstall()
-- `22_map_digest.c` (227) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
-  34 MapCampaign() · 47 DigestMoney() · 57 DigestCrew() · 87 DigestInventory() · 113 MapDigest() · 129 DigestTakeHostMoney() · 145 DigestFromLine() · 179 DigestProbeMoney() · 191 DigestTick() · 206 DigestStart() · 215 DigestMapStart() · 222 DigestInstall()
+- `22_map_digest.c` (239) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
+  34 MapCampaign() · 47 DigestMoney() · 57 DigestCrew() · 87 DigestInventory() · 113 MapDigest() · 129 DigestTakeHostMoney() · 145 DigestFromLine() · 179 DigestProbeMoney() · 192 MapSaveRequests() · 203 DigestTick() · 218 DigestStart() · 227 DigestMapStart() · 234 DigestInstall()
 - `23_owners.c` (66) — Crew ownership by persona (docs/MULTIPLAYER_MAP.md P5): the host's map persona -> owner, kept per campaign in the side file's "owners=" line, sent to…
   5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
 - `24_gop.c` (285) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).

@@ -187,13 +187,25 @@ static void DigestProbeMoney(void)
     probeMoney = 0;
 }
 
+/* Host on the map: the guest's "wantsave" (its map digest differed, or it left a battle the host left unwon). HostPump,
+ * which takes it in a battle, doesn't run on the map; HookGameUpdate saves once saveForGuest is set. */
+static void MapSaveRequests(void)
+{
+    char line[16];
+    while (NetTcpPollPrefix("wantsave", line, sizeof line))
+    {
+        if (!saveForGuest) NetLog("# the guest wants a save of the host's map: save asked for");
+        saveForGuest = 1;
+    }
+}
+
 /* Every map frame (both): keep this game's map sim for DigestFromLine. Host: the digest goes out every DIGEST_MS. */
 static void DigestTick(char *sim)
 {
     char line[160];
     ULONGLONG now = GetTickCount64();
     mapDigestSim = sim;
-    if (me == 1 && hosting) GopHostPump(sim);
+    if (me == 1 && hosting) { MapSaveRequests(); GopHostPump(sim); }
     if (me == 2 && gopHeldLen) GopGuestPump(sim);
     if (me != 1 || !hosting || now < mapDigestNext) return;
     mapDigestNext = now + DIGEST_MS;

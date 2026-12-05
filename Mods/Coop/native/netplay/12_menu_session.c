@@ -557,7 +557,7 @@ void NetIdle(void)
             if (leftMid) NetLog("# the host's save from its battle (host log byte %lld): Continue joins it", from);
             else
             {
-                NetLog("# the host is in its next battle (its save at host log byte %lld): to the main menu, Continue joins it", from);
+                NetLog("# the host is %s (its save at host log byte %lld): to the main menu, Continue joins it", battle ? "in its next battle" : "on the map", from);
                 if (!menuSince) NetQuitToMenu();
             }
         }

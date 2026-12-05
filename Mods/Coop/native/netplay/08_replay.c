@@ -324,6 +324,9 @@ static void Pump(void *sim)
                  * writes after this scene line (HookSceneCreate asks for one) joins. */
                 if (sceneByte[scenePos] > needFrom) needFrom = sceneByte[scenePos];
                 rejoinAskedAt = joinStartedAt = GetTickCount64();
+                /* A host back on the world map writes no save by itself: without asking, this guest stood in the main
+                 * menu for good (2026-12-05 play test). On the map MapSaveRequests takes it; in a restarted battle HostPlay. */
+                NetTcpSend("wantsave");
             }
             else NetLog("# the host went on to another scene: this battle's replay stops here");
         }
