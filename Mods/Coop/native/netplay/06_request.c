@@ -260,7 +260,7 @@ static void Rejoin(const char *why)
     times[2] = times[1]; times[1] = times[0]; times[0] = now;
     rejoinAskedAt = now;
     joinStartedAt = now;
-    NetLog("# DIFF: %s: rejoining the host's battle from a new save of it", why);
+    NetLog("# DIFF: %s: rejoining the host from a new save of it", why);
     NetTcpSend("wantsave");
     needFrom = NetTcpBase() + scriptOffset;
     NetQuitToMenu();

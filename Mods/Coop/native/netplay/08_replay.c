@@ -92,7 +92,7 @@ static void HostPlay(void *sim, const char *line)
     if (strcmp(line, "wantsave") == 0)
     {
         /* The guest rejoins (stuck, or a hard correction): from a save of now, not an old one. */
-        NetLog("# the guest rejoins: a save of this battle asked for; its crewmates are the host's until it is back");
+        NetLog("# the guest rejoins: a save of now asked for; its crewmates are the host's until it is back");
         saveForGuest = 1;
         /* Its game loads the battle again (main menu, Continue): meanwhile no one would play its crewmates. */
         if (!guestAway) Notify("guest_desync", 0);

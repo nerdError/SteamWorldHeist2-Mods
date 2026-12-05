@@ -113,6 +113,13 @@ static ULONG_PTR HookGameUpdate(void *game, void *dt)
         *((unsigned char *)game + 0xb4) = 1;
         NetLog("# host: the guest left the battle: save asked for (it comes back from that one)");
     }
+    if (saveForGuest && !battle && gameLevel >= 2 && hosting)
+    {
+        /* World map (the guest's map digest differed): the game saves when 0xcc360 says it is safe. */
+        saveForGuest = 0;
+        *((unsigned char *)game + 0xb4) = 1;
+        NetLog("# host: the guest rejoins on the map: save asked for (it comes back from that one)");
+    }
     if (checkpointWanted && battle && ticking)
     {
         checkpointWanted = 0;

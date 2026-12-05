@@ -356,9 +356,9 @@ public static class NetTest
                 }
                 // --map-missions: both games are in the host's mission (the guest's own log says so, the host's mission script
                 // runs) — the guest can enter its copy before the host finishes loading, and a cheat older than CheatMenu's
-                // 10 s expires there, so the win waits for both and is resent while the mission is still running.
+                // 10 s expires there, so the win waits for both and is resent while the mission is still running. A guest that rejoined from a save (map digest DIFF) enters it that way.
                 if (mapMissions > 0 && size > 0 && inAt == null && winsSent < mapMissions &&
-                    Count(ReadShared(log), "# the host's mission from the map runs here") > winsSent &&
+                    Count(ReadShared(log), "# the host's mission from the map runs here") + Count(ReadShared(log), "# joining the host's battle from its save") > winsSent &&
                     Count(ReadShared(RecordLog), "# mission script ") > winsSent) inAt = DateTime.Now;
                 if (inAt != null && winSec > 0 && !winSent && (DateTime.Now - inAt.Value).TotalSeconds >= winSec)
                 {

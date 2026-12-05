@@ -229,9 +229,18 @@ loads the host's map save.
 `mapdigest day= money= crew=<n>:<hash>` every 2 s on its map; the guest compares with its own (`# map digest equal: ...`
 once per map visit, else `# DIFF: map digest: host [..] here [..]` once). Chain verified: `[mapSim+0x338]+8` = ctx,
 `0xd4210(ctx)` = campaign object (stand: day=5 money=2789 crew=10). Map actor count left out: live spawns made it 420/421
-on the host (false DIFF). Next (step 2): resync on DIFF — `wantsave` makes the host save only in battle
-(08_replay.c `saveForGuest`), so a map save trigger on the host is needed first; also clear `mapDigestSim` when the guest
-leaves its map (late lines compare a stale sim; MapRead/`__try` keep it safe). Original plan: **P4 — Op channel for host-side changes.** All mutators from P0.5 hooked on both: host logs `op <kind> <args>` after each
+on the host (false DIFF).
+
+**P4 step 2 BUILT (Coop 2.19.1, stand passed): resync on DIFF.** A digest DIFF lasting `DIGEST_RESYNC_MS` (5 s)
+makes the guest `Rejoin` (06_request.c: `wantsave`, quit to menu, Continue from the host's next save). Host: `saveForGuest`
+on its map (`!battle && gameLevel >= 2`) sets `[GameState+0xb4]` (12_menu_session.c; the game saves when 0xcc360 says it is
+safe; other writers of +0xb4: 0xccc00, 0x293c90). Self-test: guest probe file line `money <delta>` (15_probe.c) changes
+the guest's money once after the first equal digest. Stand (`--start <abs path>/map_dive_endgame.dat --win 20
+--map-missions 1`, guest probe `money 500`): DIFF money 3289/2789 -> rejoin; the host had already started its map mission,
+so the guest joined that battle from a battle save (38 s), won, back on the map digest equal (money 2789). Checkpoint #2
+differs only because the guest was in its menu trip then (harness artifact). nettest counts `# joining the host's battle
+from its save` as entering a map mission. Not yet seen: a rejoin that lands on the map (host stays on it). Open: clear
+`mapDigestSim` when the guest leaves its map. Original plan: **P4 — Op channel for host-side changes.** All mutators from P0.5 hooked on both: host logs `op <kind> <args>` after each
 call (origin noted), guest suppresses its local calls and applies host ops through the same functions. Covers loot
 pickup on the map, mission rewards, quest rewards, day change, story Lua. Gate: stand loop with loot + rewards: digest
 equal at every check, guest slot copy loads with the same state.

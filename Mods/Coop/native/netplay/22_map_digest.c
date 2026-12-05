@@ -1,7 +1,9 @@
 /* World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every
  * DIGEST_MS ("mapdigest t= day= money= crew= n= sx= sy=", in the log stream); the guest computes the same from its own
  * game and compares. A mismatch means the guest's map is not the host's any more (an old save, a missed change) and is
- * repaired by loading the host's save (the save sync of P4), not by ops.
+ * repaired by loading the host's save (the save sync of P4), not by ops: a difference that lasts DIGEST_RESYNC_MS makes
+ * the guest Rejoin (06_request.c: "wantsave", the host saves on its map, the guest quits to the menu and Continues from
+ * it). Self-test: probe file line "money <delta>" on the guest changes its money once the first digest was equal.
  *
  * Where the state is: the campaign object is a service of the game context (locator 0xd4210(ctx) = ctx->services[idx],
  * see the address table) reached from the map: mapSim + 0x338 = WorldMapPlayerSim, its + 0x8 = ctx. That object:
@@ -14,14 +16,17 @@
 typedef char *(*MapService_t)(char *ctx);
 #define RVA_MapService 0xd4210
 #define DIGEST_MS 2000
+#define DIGEST_RESYNC_MS 5000   /* a change on the host reaches the guest's sim a moment later: only a lasting DIFF counts */
 
 static MapService_t mapService;
 static int mapDigestSeen;          /* guest: the host's digest was received on this map visit */
-static int mapDigestBad;           /* guest: DIFFs logged this map visit (log the first one) */
+static int mapDigestBad;           /* guest: a DIFF was logged this map visit (log the first one) */
+static ULONGLONG mapDiffSince;     /* guest: when the current run of differing digests began (0 = equal now) */
 static char mapDigestHost[128];    /* guest: the host's last line (without "mapdigest ") */
 static ULONGLONG mapDigestNext;    /* host: when the next digest line goes out */
 static char *mapDigestSim;         /* this game's map simulator (set by DigestMapStart / DigestTick) */
 static void MapDigest(char *sim, char *out, int cap);
+static void DigestProbeMoney(void);
 
 /* Campaign object of the map (money, crew), or NULL. */
 static char *MapCampaign(char *sim)
@@ -94,12 +99,33 @@ static void DigestFromLine(const char *p)
     if (strcmp(mapDigestHost, mine) == 0)
     {
         if (first) NetLog("# map digest equal: %s", mine);
+        mapDiffSince = 0;
+        if (probeMoney && me == 2) DigestProbeMoney();
         return;
     }
-    if (mapDigestBad) return;   /* log the first difference of a map visit, not every 2 s */
-    mapDigestBad = 1;
-    NetLog("# DIFF: map digest: host [%s] here [%s]", mapDigestHost, mine);
-    if (probeLog) fprintf(probeLog, "# DIFF: map digest: host [%s] here [%s]\n", mapDigestHost, mine);
+    ULONGLONG now = GetTickCount64();
+    if (!mapDiffSince) mapDiffSince = now;
+    if (!mapDigestBad)
+    {
+        mapDigestBad = 1;
+        NetLog("# DIFF: map digest: host [%s] here [%s]", mapDigestHost, mine);
+        if (probeLog) fprintf(probeLog, "# DIFF: map digest: host [%s] here [%s]\n", mapDigestHost, mine);
+    }
+    if (me != 2 || now - mapDiffSince < DIGEST_RESYNC_MS || rejoinAskedAt) return;
+    mapDiffSince = 0;
+    Rejoin("the map digest differs from the host's");
+}
+
+/* Self-test (guest): the probe file's "money <delta>" added to this game's money, once. */
+static void DigestProbeMoney(void)
+{
+    char *svc = MapCampaign(mapDigestSim), *wallet = NULL;
+    int m;
+    if (!svc || !MapRead(svc + 0x18, &wallet, 8) || !wallet || !MapRead(wallet, &m, 4)) return;
+    *(int *)wallet = m + probeMoney;
+    NetLog("# map digest self-test: money %d -> %d here only", m, m + probeMoney);
+    if (probeLog) fprintf(probeLog, "# map digest self-test: money %d -> %d\n", m, m + probeMoney);
+    probeMoney = 0;
 }
 
 /* Every map frame (both): keep this game's map sim for DigestFromLine. Host: the digest goes out every DIGEST_MS. */
@@ -120,6 +146,7 @@ static void DigestStart(void)
 {
     mapDigestSeen = 0;
     mapDigestBad = 0;
+    mapDiffSince = 0;
     mapDigestHost[0] = 0;
     mapDigestNext = 0;
 }
