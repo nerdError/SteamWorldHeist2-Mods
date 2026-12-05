@@ -128,7 +128,7 @@ static void FollowRead(void)
     if (_fseeki64(f, 0, SEEK_END) == 0)
     {
         long long size = _ftelli64(f);
-        if (followOffset < 0 || followOffset > size) { followOffset = size; gopLastApplied = 0; }   /* first call / rebased: from the end */
+        if (followOffset < 0 || followOffset > size) { followOffset = size; gopLastApplied = 0; gopHeldLen = 0; }   /* first call / rebased: from the end */
     }
     if (_fseeki64(f, followOffset, SEEK_SET) == 0)
         while (fgets(line, sizeof line, f))

@@ -740,3 +740,13 @@ the host from live spawns, dropped. Stand: both map visits `# map digest equal: 
 - Melee dash ability and "word master" ability do not replay on guest (unseen abilities).
 - Guest leaving mission to world map: dropped to main menu and stuck, "start" button unusable, no manual connect.
 - Shop: guest purchases do nothing (money not taken); host purchases take money, guest not updated. After shop guest looks disconnected, frozen on sub; other shops/missions on host have no effect on it.
+
+### Triage of the 2026-12-05 logs (host + guest zip) -> Coop 2.20.1
+- Guest logs cover only the last run (replay/replayed/join overwritten on each game start); the first crash (bug "join while host in mission", dll restart 20:58:14 guest clock) left no text. Mid-mission join logs `# ERROR: joined inside the host's mission, but no actor table from the host yet: asked again` (recovered).
+- Shop: every guest buy refused `gopfail n bad price/count` - vendor utility entries carry count 0 (host's own `op 1 buy 2 utility_knuckle_02 500 0 0` too). Fixed: host accepts count 0.
+- Host ops (`op n`) reaching the guest while it is in a shop/bar scene were dropped ("arrived off the map") -> later DIFF -> rejoin via main menu. Fixed: held, run on the next map frame (dropped on a replay rebase).
+- "Guest dropped to main menu mid-map" = P4 resync: money-only DIFF (host +20, likely map loot) -> `Rejoin`; it re-fired after the rejoin. Fixed: money-only DIFF -> guest SetMoney 0x1421d0 to the host's value, no rejoin (the `money <delta>` probe self-test no longer triggers a rejoin).
+- "Host gets 'guest back in battle'" = guest was in rejoin state since that DIFF.
+- "Guest leaves mission -> main menu" = host_left (host left its battle first) forces the guest to the menu by design.
+- No log evidence for: dive flicker (mapsnap positions smooth, <= 76 units), turrets/crates on guest map, frozen sub animations (solo scene, netplay stands aside), guest-initiated map mission, host cutscene skip on guest, dash / word master (no such cmd lines in the last run).
+- Bar mission entry: `# ERROR: conversation sync faulted: off for this scene` (both).

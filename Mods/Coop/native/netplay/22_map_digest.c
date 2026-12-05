@@ -121,6 +121,25 @@ static void MapDigest(char *sim, char *out, int cap)
     out[cap - 1] = 0;
 }
 
+/* Guest: money is the only difference (map loot crates, rewards the guest's map doesn't replay): this game takes the
+ * host's value instead of a full rejoin through the main menu. mine is recomputed. SetMoney 0x1421d0(campaign, int)
+ * assigns and fires the wallet's change signal (UI refresh). */
+#define RVA_SetMoney 0x1421d0
+typedef void (*SetMoney_t)(void *campaign, int money);
+static void DigestTakeHostMoney(char *mine, size_t cap)
+{
+    int hostDay, hostMoney, day, money;
+    const char *hostRest = strstr(mapDigestHost, " crew="), *rest = strstr(mine, " crew=");
+    char *svc = MapCampaign(mapDigestSim);
+    DWORD setRva = ExeRva(RVA_SetMoney);
+    if (!hostRest || !rest || strcmp(hostRest, rest) != 0) return;
+    if (sscanf(mapDigestHost, "day=%d money=%d", &hostDay, &hostMoney) != 2 || sscanf(mine, "day=%d money=%d", &day, &money) != 2) return;
+    if (day != hostDay || money == hostMoney || hostMoney < 0 || !svc || !setRva) return;
+    __try { ((SetMoney_t)((char *)base + setRva))(svc, hostMoney); } __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: map digest: SetMoney faulted"); return; }
+    NetLog("# map digest: money %d -> %d (the host's), no rejoin", money, hostMoney);
+    MapDigest(mapDigestSim, mine, cap);
+}
+
 /* Guest, FollowRead: the host's digest. Compared with this game's own; a difference is logged (the resync itself comes
  * with the save sync of P4 - the host's map save is loaded through the rejoin path). */
 static void DigestFromLine(const char *p)
@@ -134,6 +153,7 @@ static void DigestFromLine(const char *p)
     /* mapTick stale = this game left the map (sim pointer dangling): no comparison, no resync */
     if (!mapDigestSim || GetTickCount64() - mapTick > 2000) { mapDiffSince = 0; return; }
     MapDigest(mapDigestSim, mine, sizeof mine);
+    if (me == 2 && strcmp(mapDigestHost, mine) != 0) DigestTakeHostMoney(mine, sizeof mine);
     if (strcmp(mapDigestHost, mine) == 0)
     {
         if (first) NetLog("# map digest equal: %s", mine);
@@ -174,6 +194,7 @@ static void DigestTick(char *sim)
     ULONGLONG now = GetTickCount64();
     mapDigestSim = sim;
     if (me == 1 && hosting) GopHostPump(sim);
+    if (me == 2 && gopHeldLen) GopGuestPump(sim);
     if (me != 1 || !hosting || now < mapDigestNext) return;
     mapDigestNext = now + DIGEST_MS;
     MapDigest(sim, line, sizeof line);

@@ -31,6 +31,8 @@ static GopTakeMoney_t gopTakeMoney;
 static int gopApplying;              /* this game runs an op itself: the hooks pass through and log nothing */
 static int gopSeq;                   /* guest: seq of the ops sent */
 static int gopOpSeq;                 /* host: seq of the ops logged */
+#define GOP_HELD_MAX 32
+static char gopHeld[GOP_HELD_MAX][GOP_OP];   /* guest: ops that arrived off the map (shop/bar scene), run on the next map frame */
 static char gopTest[GOP_TEST_MAX][GOP_OP];   /* tests: ops the guest sends once the first map digest is equal */
 static int gopTestLen, gopTestNext;
 static ULONGLONG gopTestAt;
@@ -66,7 +68,8 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
     if (sscanf(op, "buy %d %127s %d %d %d", &type, name, &price, &count, &extra) == 5)
     {
         if (!gopAddItem || !gopTakeMoney) { strcpy(why, "not mapped"); return 0; }
-        if (check && (price < 0 || count <= 0)) { strcpy(why, "bad price/count"); return 0; }
+        /* count 0 is normal: vendor utility entries carry 0 (play test 2026-12-05) */
+        if (check && (price < 0 || count < 0)) { strcpy(why, "bad price/count"); return 0; }
         if (check && DigestMoney(campaign) < price) { strcpy(why, "not enough money"); return 0; }
         char entry[0x30], out[64];
         size_t len = strlen(name);
@@ -189,9 +192,34 @@ static void GopFromLine(const char *p)
     op++;
     if (n <= gopLastApplied) return;   /* replayed after a rejoin */
     gopLastApplied = n;
-    if (!mapDigestSim || GetTickCount64() - mapTick > 2000) { NetLog("# ERROR: gop op %d arrived off the map: this game is out of step until the digest repairs it", n); return; }
+    if (!mapDigestSim || GetTickCount64() - mapTick > 2000)
+    {
+        /* the host shops while this game is in a scene of its own: the map sim pointer is stale, run it back on the map */
+        if (gopHeldLen >= GOP_HELD_MAX) { NetLog("# ERROR: gop op %d arrived off the map, hold list full: out of step until the digest repairs it", n); return; }
+        _snprintf(gopHeld[gopHeldLen], GOP_OP - 1, "%d %s", n, op);
+        gopHeld[gopHeldLen][GOP_OP - 1] = 0;
+        gopHeld[gopHeldLen][strcspn(gopHeld[gopHeldLen], "\r\n")] = 0;
+        gopHeldLen++;
+        NetLog("# gop op %d arrived off the map: held until the map", n);
+        return;
+    }
     if (GopRun(MapCampaign(mapDigestSim), op, 0, why)) NetLog("# gop applied: op %d %s", n, op);
     else NetLog("# ERROR: gop op %d (%s) failed here: %s", n, op, why);
+}
+
+/* Guest, every map frame (before the next digest is compared): the held ops, in order. */
+static void GopGuestPump(char *sim)
+{
+    char why[64];
+    for (int i = 0; i < gopHeldLen; i++)
+    {
+        const char *op = strchr(gopHeld[i], ' ');
+        if (!op) continue;
+        op++;
+        if (GopRun(MapCampaign(sim), op, 0, why)) NetLog("# gop applied (held): op %s", gopHeld[i]);
+        else NetLog("# ERROR: held gop op %s failed here: %s", gopHeld[i], why);
+    }
+    gopHeldLen = 0;
 }
 
 static void GopFailFromLine(const char *p)

@@ -148,6 +148,8 @@ static void OwnersLog(void);
 static int OwnersParse(const char *text);
 static void GopStage(const char *op);   /* 24_gop.c */
 static int gopLastApplied;   /* guest: highest "op <n>" line seen; reset when the replay file is rebased */
+static int gopHeldLen;       /* guest: ops held off the map (24_gop.c); dropped on a rebase (the host's save has them) */
+static void GopGuestPump(char *sim);
 static void GopFromLine(const char *p);
 static void GopFailFromLine(const char *p);
 static int SlotOwner(int i)

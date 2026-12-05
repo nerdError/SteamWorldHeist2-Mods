@@ -2,8 +2,8 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `01_state.c` (548) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
-  21 OriginLabel() · 132 MappedOwner() · 138 OwnerStage() · 153 SlotOwner() · 164 SwapSet() · 175 SwapRead() · 191 NetSoloKey() · 203 ReadCrew() · 250 Notify() · 271 ApSet() · 282 RcOf() · 315 HasRecast() · 323 HasPoints() · 332 RecastList() · 349 RecastSet() · 375 WriteStatus() · 412 OwnerOf() · 419 Mine() · 428 FocusOn() · 454 OwnerOfPersona() · 461 ShowChild() · 482 SetChildLabel() · 501 PaintSlot() · 519 HookSlotUpdate() · 538 RepaintSlots()
+- `01_state.c` (550) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
+  21 OriginLabel() · 132 MappedOwner() · 138 OwnerStage() · 155 SlotOwner() · 166 SwapSet() · 177 SwapRead() · 193 NetSoloKey() · 205 ReadCrew() · 252 Notify() · 273 ApSet() · 284 RcOf() · 317 HasRecast() · 325 HasPoints() · 334 RecastList() · 351 RecastSet() · 377 WriteStatus() · 414 OwnerOf() · 421 Mine() · 430 FocusOn() · 456 OwnerOfPersona() · 463 ShowChild() · 484 SetChildLabel() · 503 PaintSlot() · 521 HookSlotUpdate() · 540 RepaintSlots()
 - `02_select_camera_skip.c` (677) — Unit selection lock, camera target/pan hooks, cutscene skip and dialogue line sync, cutscene hold of the replay.
   4 HookCanSelect() · 23 HookCameraPan() · 60 CamLog() · 71 CamDeferRun() · 80 HookCameraTarget() · 136 CameraToActor() · 166 HookSkipMode() · 205 SkipState() · 222 SkippableNow() · 239 FirstSequence() · 248 IsConversation() · 256 SkipApply() · 296 SkipWatch() · 303 HookSkipUpdate() · 349 ConvFromLine() · 358 ConvTell() · 366 ConvReset() · 379 ConvBase() · 387 ConvWanted() · 393 ConvEnter() · 400 ConvNode() · 407 IsSpeak() · 415 HookConvContinue() · 436 ConvWatch() · 533 SkipGateOpen() · 587 CutsceneHold()
 - `03_log_sync.c` (511) — Netplay log writing, command targets as bytes, RNG / entity counter sync, actor lookup and ordinals, sending commands.
@@ -44,9 +44,9 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 170 SpawnScanFn() · 188 SpawnTick() · 213 SpawnSetDepth() · 222 SpawnPlayerDepth() · 232 SpawnPickFn() · 246 SpawnSelfTest() · 279 MapDay() · 289 SpawnReport() · 300 SpawnInstall()
 - `21_map_mission.c` (231) — World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on.
   37 MissionStr() · 51 MissionStrSet() · 67 MissionCrewText() · 85 MissionCrewSet() · 101 HookMissionStart() · 125 MissionFromLine() · 149 MissionEmit() · 160 MissionScene() · 168 MissionTick() · 190 MissionSelfTest() · 213 HookCrewSpawn() · 221 MissionInstall()
-- `22_map_digest.c` (206) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
-  34 MapCampaign() · 47 DigestMoney() · 57 DigestCrew() · 87 DigestInventory() · 113 MapDigest() · 126 DigestFromLine() · 159 DigestProbeMoney() · 171 DigestTick() · 185 DigestStart() · 194 DigestMapStart() · 201 DigestInstall()
+- `22_map_digest.c` (227) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
+  34 MapCampaign() · 47 DigestMoney() · 57 DigestCrew() · 87 DigestInventory() · 113 MapDigest() · 129 DigestTakeHostMoney() · 145 DigestFromLine() · 179 DigestProbeMoney() · 191 DigestTick() · 206 DigestStart() · 215 DigestMapStart() · 222 DigestInstall()
 - `23_owners.c` (66) — Crew ownership by persona (docs/MULTIPLAYER_MAP.md P5): the host's map persona -> owner, kept per campaign in the side file's "owners=" line, sent to…
   5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
-- `24_gop.c` (257) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
-  41 GopIsUi() · 50 GopRun() · 107 GopSend() · 123 GopLogLocal() · 128 GopGuestInterceptsNow() · 134 GopPersona() · 145 HookEquipU() · 157 HookVendorBuy() · 171 HookRemoveItem() · 183 GopFromLine() · 197 GopFailFromLine() · 203 GopHostPump() · 226 GopStage() · 235 GopTestTick() · 244 GopInstall()
+- `24_gop.c` (285) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
+  43 GopIsUi() · 52 GopRun() · 110 GopSend() · 126 GopLogLocal() · 131 GopGuestInterceptsNow() · 137 GopPersona() · 148 HookEquipU() · 160 HookVendorBuy() · 174 HookRemoveItem() · 186 GopFromLine() · 211 GopGuestPump() · 225 GopFailFromLine() · 231 GopHostPump() · 254 GopStage() · 263 GopTestTick() · 272 GopInstall()
