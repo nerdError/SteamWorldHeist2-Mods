@@ -729,3 +729,14 @@ Host logs `mapdigest day= money= crew=` every 2 s on the map; guest compares. Cr
 layout at first (pointer taken from +0x18 = capacity) — now `MissionStr`. A first version counted map actors: 420/421 on
 the host from live spawns, dropped. Stand: both map visits `# map digest equal: day=5 money=2789 crew=10:05b539c3`, 0 DIFF,
 5 checkpoints identical. No resync on DIFF yet.
+
+## 2026-12-05 human play test (host+guest on the map, Coop ~2.20.0, user report; most is P2-P4 map sync, not P5)
+- Guest connecting while host is in a mission: game crash.
+- Host dives: guest screen flickers badly. Guest boat jerks while moving.
+- Loot crate visible on guest; host picks it up, nothing happens on guest. Rocket turrets attack on host, nothing on guest.
+- Guest dropped to main menu mid-map; manual rejoin loads onto the sub, movable, all animations frozen.
+- Guest starts mission from map: loadout window opens, can't start; host sees nothing.
+- Mission start: cutscene skip by host not applied on guest; host gets "guest back in battle" notice though guest never left.
+- Melee dash ability and "word master" ability do not replay on guest (unseen abilities).
+- Guest leaving mission to world map: dropped to main menu and stuck, "start" button unusable, no manual connect.
+- Shop: guest purchases do nothing (money not taken); host purchases take money, guest not updated. After shop guest looks disconnected, frozen on sub; other shops/missions on host have no effect on it.

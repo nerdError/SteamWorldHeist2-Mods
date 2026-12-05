@@ -11,7 +11,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   21 class CoopMod · 25 Apply() · 85 AddStrings() · 257 AddCounters() · 282 HookWorldMap() · 289 AddPopups() · 310 AddNameTags() · 372 AddPartySlotOwner() · 403 CrewAi() · 437 AddMenuInfo() · 463 FitSlotName()
 - `CoopShared.cs` (156) — Install parts shared by NE Co-op (Coop, network play) and NE Remote Play Coop (RemoteCoop, one game over Parsec): both use the same Lua (Mods/Coop/Lu…
   13 class CoopInstall · 25 CheckAlone() · 64 AddDllLoader() · 97 AddModifiers() · 113 CleanName() · 121 CoopLua() · 140 HookMissions() · 149 Resource()
-- `CoopTools.cs` (131) — Loader window (Network game…: NetPlayForm) and swh2 nettest (network game + developer tests, NetTest).
+- `CoopTools.cs` (133) — Loader window (Network game…: NetPlayForm) and swh2 nettest (network game + developer tests, NetTest).
   8 class CoopMod · 12 OpenTool() · 34 RunCommand()
 - `JoinForm.cs` (201) — The join, step by step, in a small window over the Network game one (instead of a wall of text): connect to the host, compare the mods, get its save,…
   16 class JoinForm · 195 Log()
