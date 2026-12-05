@@ -120,6 +120,17 @@ static ULONG_PTR HookGameUpdate(void *game, void *dt)
         *((unsigned char *)game + 0xb4) = 1;
         NetLog("# host: the guest rejoins on the map: save asked for (it comes back from that one)");
     }
+    if (!battle && gameLevel >= 2 && hosting && NetTcpTakeFreshSave())
+    {
+        /* A guest's loader is joining: it gets this save, not the older one on disk (nettcp.c WaitFreshSave). */
+        *((unsigned char *)game + 0xb4) = 1;
+        NetLog("# host: a guest is joining on the map: save asked for (it joins from that one)");
+    }
+    switch (NetTcpFreshSaveResult())
+    {
+    case 1: NetLog("# host: the joining guest got the fresh map save"); break;
+    case 2: NetLog("# ERROR: the map save for the joining guest wasn't written within 12 s: it got the older save"); break;
+    }
     if (checkpointWanted && battle && ticking)
     {
         checkpointWanted = 0;
@@ -360,6 +371,7 @@ static const char *Place(void)
     if (menuSince) return "menu";
     if (gameTick && now - gameTick < 1000 && gameLevel >= 2) return "map";
     if (battleTick && now - battleTick < 2000) return combatScene == 1 && !soloScene ? "battle" : "base";
+    if (sceneTick && now - sceneTick < 2000 && combatScene == 0) return "base";
     return "loading";
 }
 

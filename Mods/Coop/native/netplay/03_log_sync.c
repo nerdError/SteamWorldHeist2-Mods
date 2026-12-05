@@ -43,6 +43,127 @@ static void GuestLogFlush(void)
     glogAt += start;   /* up to the last complete line sent (or skipped) */
 }
 
+/* The per-run logs are cleared at every game start; what matters survives in two places:
+ * - swh2_coop_history.log: every "#" line (events, errors) with date, time (ms) and role, across game starts, so host
+ *   and guest timelines line up. Over 8 MB it moves to swh2_coop_history.old.log.
+ * - coop_logs\<stem>-<yyyyMMdd-HHmmss>.log: the previous runs' full logs (NetLogKeep), last KEEP_RUNS per stem. */
+#define KEEP_RUNS 10
+static wchar_t historyPath[MAX_PATH];
+
+static void LogHistory(const char *text)
+{
+    if (!historyPath[0]) return;
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (GetFileAttributesExW(historyPath, GetFileExInfoStandard, &fa) && (fa.nFileSizeHigh || fa.nFileSizeLow > (8u << 20)))
+    {
+        wchar_t old[MAX_PATH];
+        _snwprintf(old, MAX_PATH, L"%.*s.old.log", (int)wcslen(historyPath) - 4, historyPath);
+        MoveFileExW(historyPath, old, MOVEFILE_REPLACE_EXISTING);
+    }
+    FILE *f = _wfopen(historyPath, L"a");
+    if (!f) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    fprintf(f, "%04d-%02d-%02d %02d:%02d:%02d.%03d %s %s\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
+            t.wMilliseconds, me == 1 ? "host " : me == 2 ? "guest" : "solo ", text);
+    fclose(f);
+}
+
+/* Moves dir\name (a log about to be cleared) to dir\coop_logs\<stem>-<its write time>.log; keeps the newest KEEP_RUNS. */
+static void NetLogKeep(const wchar_t *dir, const wchar_t *name)
+{
+    wchar_t from[MAX_PATH], keep[MAX_PATH], stem[64], pattern[MAX_PATH];
+    _snwprintf(from, MAX_PATH, L"%s\\%s", dir, name);
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(from, GetFileExInfoStandard, &fa) || (!fa.nFileSizeHigh && !fa.nFileSizeLow)) return;
+    const wchar_t *dot = wcsrchr(name, L'.');
+    _snwprintf(stem, 64, L"%.*s", dot ? (int)(dot - name) : (int)wcslen(name), name);
+    _snwprintf(keep, MAX_PATH, L"%s\\coop_logs", dir);
+    CreateDirectoryW(keep, NULL);
+    FILETIME local;
+    SYSTEMTIME t;
+    FileTimeToLocalFileTime(&fa.ftLastWriteTime, &local);
+    FileTimeToSystemTime(&local, &t);
+    _snwprintf(keep, MAX_PATH, L"%s\\coop_logs\\%s-%04d%02d%02d-%02d%02d%02d.log", dir, stem, t.wYear, t.wMonth, t.wDay,
+               t.wHour, t.wMinute, t.wSecond);
+    MoveFileExW(from, keep, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
+    /* Names sort by time: delete the oldest beyond KEEP_RUNS. */
+    _snwprintf(pattern, MAX_PATH, L"%s\\coop_logs\\%s-*.log", dir, stem);
+    static wchar_t names[64][64];
+    int n = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do if (n < 64 && wcslen(fd.cFileName) < 64) wcscpy(names[n++], fd.cFileName);
+    while (FindNextFileW(h, &fd));
+    FindClose(h);
+    qsort(names, n, sizeof names[0], (int (*)(const void *, const void *))wcscmp);
+    for (int i = 0; i < n - KEEP_RUNS; i++)
+    {
+        _snwprintf(from, MAX_PATH, L"%s\\coop_logs\\%s", dir, names[i]);
+        DeleteFileW(from);
+    }
+}
+
+/* A game crash used to leave no text (2026-12-05: guest crash on join). The unhandled-exception filter logs the code,
+ * the faulting address and exe return addresses found on the stack (Steam RVAs on Steam; GOG: map back with gog.map),
+ * writes coop_logs\crash-<time>.dmp (small minidump) and hands on to the previous filter. */
+static LPTOP_LEVEL_EXCEPTION_FILTER previousCrashFilter;
+static wchar_t crashDir[MAX_PATH];
+void NetLog(const char *fmt, ...);
+
+static LONG WINAPI CrashFilter(EXCEPTION_POINTERS *e)
+{
+    static volatile LONG once;
+    if (InterlockedExchange(&once, 1)) return previousCrashFilter ? previousCrashFilter(e) : EXCEPTION_CONTINUE_SEARCH;
+    ULONG_PTR at = (ULONG_PTR)e->ExceptionRecord->ExceptionAddress, exe = (ULONG_PTR)base, exeEnd = exe + 0x2000000;
+    HMODULE mod = NULL;
+    wchar_t modName[MAX_PATH] = L"?";
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)at, &mod))
+        GetModuleFileNameW(mod, modName, MAX_PATH);
+    const wchar_t *shortName = wcsrchr(modName, L'\\') ? wcsrchr(modName, L'\\') + 1 : modName;
+    NetLog("# CRASH: exception %08lX at %S+0x%llx (exe rva 0x%llx), access %llx/%llx", e->ExceptionRecord->ExceptionCode,
+           shortName, (unsigned long long)(at - (ULONG_PTR)mod), at >= exe && at < exeEnd ? (unsigned long long)(at - exe) : 0ull,
+           e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[0] : 0ull,
+           e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[1] : 0ull);
+    char stack[600];
+    int len = 0, found = 0;
+    ULONG_PTR *sp = (ULONG_PTR *)e->ContextRecord->Rsp;
+    for (int i = 0; i < 512 && found < 24 && !IsBadReadPtr(sp + i, sizeof *sp); i++)
+        if (sp[i] > exe + 0x1000 && sp[i] < exeEnd) { len += sprintf(stack + len, " %llx", (unsigned long long)(sp[i] - exe)); found++; }
+    stack[len] = 0;
+    NetLog("# CRASH: exe addresses on the stack (rva):%s", stack);
+    if (crashDir[0])
+    {
+        HMODULE dbghelp = LoadLibraryW(L"dbghelp.dll");
+        typedef BOOL(WINAPI * Dump_t)(HANDLE, DWORD, HANDLE, int, void *, void *, void *);
+        Dump_t dump = dbghelp ? (Dump_t)GetProcAddress(dbghelp, "MiniDumpWriteDump") : NULL;
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        wchar_t path[MAX_PATH];
+        CreateDirectoryW(crashDir, NULL);
+        _snwprintf(path, MAX_PATH, L"%s\\crash-%04d%02d%02d-%02d%02d%02d.dmp", crashDir, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+        HANDLE f = dump ? CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL) : INVALID_HANDLE_VALUE;
+        if (f != INVALID_HANDLE_VALUE)
+        {
+            struct { DWORD thread; EXCEPTION_POINTERS *pointers; BOOL client; } info = { GetCurrentThreadId(), e, FALSE };
+            BOOL ok = dump(GetCurrentProcess(), GetCurrentProcessId(), f, 0 /* MiniDumpNormal */, &info, NULL, NULL);
+            CloseHandle(f);
+            NetLog(ok ? "# CRASH: dump written: %S" : "# CRASH: dump failed: %S", path);
+        }
+    }
+    return previousCrashFilter ? previousCrashFilter(e) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* At install (13_install.c), once dir is known: history file + crash filter. */
+static void NetLogStart(const wchar_t *dir)
+{
+    _snwprintf(historyPath, MAX_PATH, L"%s\\swh2_coop_history.log", dir);
+    _snwprintf(crashDir, MAX_PATH, L"%s\\coop_logs", dir);
+    static int installed;
+    if (!installed) { installed = 1; previousCrashFilter = SetUnhandledExceptionFilter(CrashFilter); }
+}
+
 void NetLog(const char *fmt, ...)
 {
     if (!outPath[0]) return;
@@ -50,6 +171,16 @@ void NetLog(const char *fmt, ...)
     if (!f) return;
     va_list a;
     va_start(a, fmt);
+    if (fmt[0] == '#')
+    {
+        char line[1024];
+        va_list b;
+        va_copy(b, a);
+        _vsnprintf(line, sizeof line - 1, fmt, b);
+        line[sizeof line - 1] = 0;
+        va_end(b);
+        LogHistory(line);
+    }
     vfprintf(f, fmt, a);
     va_end(a);
     fputc('\n', f);

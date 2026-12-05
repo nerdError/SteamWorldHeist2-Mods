@@ -52,6 +52,7 @@ static void ProbeInstall(const wchar_t *dir)
     FILE *f = _wfopen(path, L"r");
     if (!f) return;
     _snwprintf(path, MAX_PATH, L"%s\\swh2_probe.log", dir);
+    NetLogKeep(dir, L"swh2_probe.log");
     probeLog = _wfopen(path, L"w");
     probeStart = GetTickCount64();
     unsigned char *code = (unsigned char *)VirtualAlloc(NULL, PROBE_MAX * 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);

@@ -355,11 +355,47 @@ static int EndsBefore(const wchar_t *path, long long bytes)
     return ends;
 }
 
+/* "getsave 2 0 fresh" (a joining guest's loader): the on-disk save can be minutes older than the host's map (enemy
+ * ships it sank since then stand on the guest's map), so the game thread is asked for a save first.
+ * freshSave: 1 = wanted (host thread), 2 = the game thread asked the game for it (NetTcpTakeFreshSave, on the map only).
+ * freshResult for the game thread's log: 1 = a new save was sent, 2 = none came in time (the old one was sent). */
+static volatile LONG freshSave, freshResult;
+
+int NetTcpTakeFreshSave(void) { return InterlockedCompareExchange(&freshSave, 2, 1) == 1; }
+int NetTcpFreshSaveResult(void) { return (int)InterlockedExchange(&freshResult, 0); }
+
+static unsigned long long SaveFileStamp(const wchar_t *path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &fa)) return 0;
+    return ((unsigned long long)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
+}
+
+/* Waits (host thread) for the game to write the shared save anew. Not taken within 1 s = the game isn't on the map
+ * (battle: its own saves are current; main menu / loading): no wait. Written = stamp unchanged for 300 ms. */
+static void WaitFreshSave(void)
+{
+    unsigned long long before = SaveFileStamp(sharedSave), seen = before, start = GetTickCount64(), steady = 0;
+    InterlockedExchange(&freshSave, 1);
+    int got = 0;
+    while (GetTickCount64() - start < 12000)
+    {
+        Sleep(100);
+        if (freshSave == 1 && GetTickCount64() - start > 1000) break;
+        unsigned long long now = SaveFileStamp(sharedSave);
+        if (now != seen) { seen = now; steady = GetTickCount64(); continue; }
+        if (seen != before && GetTickCount64() - steady >= 300) { got = 1; break; }
+    }
+    LONG state = InterlockedExchange(&freshSave, 0);
+    if (state == 2) InterlockedExchange(&freshResult, got ? 1 : 2);
+}
+
 /* Answers a loader's "getsave" (v2 = "getsave 2 <known stamp>", see the top): the shared save file, then the
  * connection is closed by the caller. */
-static void SendSave(SOCKET s, int v2, unsigned long long known)
+static void SendSave(SOCKET s, int v2, unsigned long long known, int fresh)
 {
     char head[MAX_PATH * 3 + 64];
+    if (fresh && sharedSave[0]) { WaitFreshSave(); WatchSave(); }   /* WatchSave: saveAtLog = the log's size now */
     HANDLE f = sharedSave[0] ? CreateFileW(sharedSave, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL)
                              : INVALID_HANDLE_VALUE;
     LARGE_INTEGER size;
@@ -430,7 +466,7 @@ static SOCKET AcceptOne(SOCKET ls, int ms, char *buf, int *len, char *first, int
     *ok = FirstLine(s, buf, len, CHUNK, first, firstMax, 3000);
     if (*ok && (strcmp(first, "getsave") == 0 || strncmp(first, "getsave 2 ", 10) == 0))
     {
-        SendSave(s, first[7] != 0, first[7] ? _strtoui64(first + 10, NULL, 10) : 0);
+        SendSave(s, first[7] != 0, first[7] ? _strtoui64(first + 10, NULL, 10) : 0, strstr(first, " fresh") != NULL);
         closesocket(s);
         return INVALID_SOCKET;
     }

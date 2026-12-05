@@ -388,7 +388,10 @@ void NetInstall(char *exeBase, const wchar_t *dir)
         _snwprintf(hostInfo, 160, L"%S:%d", arg, guestPort);
         if (live) { FILE *empty = _wfopen(replayPath, L"wb"); if (empty) fclose(empty); }   /* no old record */
     }
-    _snwprintf(outPath, MAX_PATH, L"%s\\%s", dir, wanted == NET_REPLAY && !autoplay ? L"swh2_net_replayed.log" : L"swh2_net_record.log");
+    const wchar_t *runLog = wanted == NET_REPLAY && !autoplay ? L"swh2_net_replayed.log" : L"swh2_net_record.log";
+    _snwprintf(outPath, MAX_PATH, L"%s\\%s", dir, runLog);
+    NetLogStart(dir);
+    NetLogKeep(dir, runLog);   /* the previous run's log -> coop_logs\ */
     DeleteFileW(outPath);
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -446,11 +449,10 @@ void NetInstall(char *exeBase, const wchar_t *dir)
     }
     if (me == 1)
     {
-        /* The guest's own log, sent as it plays (GuestLogPush): the previous game's is kept once. */
-        wchar_t guestLog[MAX_PATH], prev[MAX_PATH];
+        /* The guest's own log, sent as it plays (GuestLogPush): the previous games' go to coop_logs\. */
+        wchar_t guestLog[MAX_PATH];
         _snwprintf(guestLog, MAX_PATH, L"%s\\swh2_net_guest.log", dir);
-        _snwprintf(prev, MAX_PATH, L"%s\\swh2_net_guest.prev.log", dir);
-        MoveFileExW(guestLog, prev, MOVEFILE_REPLACE_EXISTING);
+        NetLogKeep(dir, L"swh2_net_guest.log");
         FILE *gf = _wfopen(guestLog, L"w");
         if (gf)
         {

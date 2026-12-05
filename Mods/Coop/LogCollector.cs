@@ -30,8 +30,12 @@ public static class LogCollector
             if (Directory.Exists(data))
             {
                 AddFolder(archive, data, "", added);
+                AddKept(archive, data, "", added);
                 foreach (var dir in Directory.GetDirectories(data, "instance*"))
+                {
                     AddFolder(archive, dir, Path.GetFileName(dir) + "/", added);
+                    AddKept(archive, dir, Path.GetFileName(dir) + "/", added);
+                }
             }
             if (game != null)
             {
@@ -60,6 +64,18 @@ public static class LogCollector
             if (name.Contains("_user_")) continue;   // the developer's kept copies of old sessions
             AddFile(archive, path, prefix + name, added);
         }
+    }
+
+    /// <summary>coop_logs\ (Coop dll NetLogKeep / CrashFilter): previous runs' logs of the last 2 days + the newest crash dump.</summary>
+    static void AddKept(ZipArchive archive, string dir, string prefix, List<string> added)
+    {
+        string kept = Path.Combine(dir, "coop_logs");
+        if (!Directory.Exists(kept)) return;
+        var since = DateTime.Now.AddDays(-2);
+        foreach (var path in Directory.GetFiles(kept, "*.log").Where(p => File.GetLastWriteTime(p) >= since))
+            AddFile(archive, path, prefix + "coop_logs/" + Path.GetFileName(path), added);
+        var dump = Directory.GetFiles(kept, "crash-*.dmp").OrderByDescending(p => p).FirstOrDefault();
+        if (dump != null) AddFile(archive, dump, prefix + "coop_logs/" + Path.GetFileName(dump), added);
     }
 
     static void AddFile(ZipArchive archive, string path, string entryName, List<string> added)

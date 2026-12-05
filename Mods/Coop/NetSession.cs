@@ -267,8 +267,9 @@ public static class NetSession
     {
         using var client = Connect(host, port, timeoutMs);
         var stream = client.GetStream();
-        // "getsave 2 0": "save2 <size> <log bytes> <turn ends> <battle|map> <stamp> <campaign> <host nick>	<file>" (nettcp.c)
-        string line = Ask(stream, "getsave 2 0", host, port);
+        // "getsave 2 0 fresh": "save2 <size> <log bytes> <turn ends> <battle|map> <stamp> <campaign> <host nick>	<file>" (nettcp.c);
+        // "fresh": a host on the map saves first (up to ~12 s), so the guest's map has what the host did since its last save
+        string line = Ask(stream, "getsave 2 0 fresh", host, port);
         if (line.StartsWith("nosave ", StringComparison.Ordinal)) throw new InvalidOperationException("The host has no save to give: " + line.Substring(7));
         string v2File = "", campaign = "", hostNick = "";
         ulong stamp = 0;

@@ -49,9 +49,10 @@ static int guestIn;
  * main menu and into the bar after it, came there late, and missed the host's real mission that followed. Only a combat
  * mission's script carries the Co-op mission hook: its C.Enter writes swh2_net_combat.txt (deleted with every new
  * scene). combatScene: -1 not known yet, 0 not a combat mission (known after COMBAT_WAIT frames), 1 combat. battleTick =
- * the world update's heartbeat in a combat mission only: saves "in a battle", "out of the battle" of a guest. */
+ * the world update's heartbeat in a combat mission only: saves "in a battle", "out of the battle" of a guest.
+ * sceneTick = the same heartbeat in any scene (Place(): submarine / bar / shop = "base", not "loading"). */
 static int combatScene = -1;
-static ULONGLONG battleTick;
+static ULONGLONG battleTick, sceneTick;
 static wchar_t combatPath[MAX_PATH];
 #define COMBAT_WAIT 180
 /* Guest: a scene of this game alone (the world map, its own bar / submarine / shop, a mission it started itself): the

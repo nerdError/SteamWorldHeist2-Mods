@@ -70,6 +70,10 @@ int NetTcpRebase(long long to);
 /* Guest: fetch the host's save in the background; take the result (1 = got it, data is the caller's to free; -1 failed;
  * 0 still running / nothing started). */
 int NetTcpFetchStart(void);
+/* Host, game thread on the map: 1 = a joining guest's loader waits for a fresh save (ask the game for one now);
+ * result once the wait ended: 1 = sent a fresh save, 2 = timed out (sent the older one), 0 = nothing new. */
+int NetTcpTakeFreshSave(void);
+int NetTcpFreshSaveResult(void);
 int NetTcpFetchTake(char **data, int *len, long long *from, int *ends, int *battle);
 /* Guest, after a take: the host save's stamp (its write time, FILETIME), campaign id and host nick ("save2"). */
 void NetTcpFetchInfo(unsigned long long *stamp, char *campaign, int campaignMax, char *nick, int nickMax);
