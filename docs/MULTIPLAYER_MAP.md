@@ -285,6 +285,24 @@ Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `
 0x13fca0:removeitem 0x425510:vendorbuy 0x142f30:equipu 0x1432f0:equipw 0x1433d9:equipx 0x143790:setjob 0xe0310:assigncog
 0x150d90:shipup 0x151330:shipbuilt 0x1c8130:shipeq 0x49f1d0:persupg`.
 
+**P5 stage 1 probe run (1 game, loadout + shop; `swh2_probe.log`).** V = observed.
+- Loadout (ui = `a1` of loadout_*; crew list idx = rdx): open → `loadout_assign 0x1adae0` ×N from `0x1ac783` (init per slot) and
+  `loadout_reassign 0x1ad940` from `0x1ac9ca` (init); user toggle on slot idx → `loadout_assign` from `0x184aed` (rdx idx, r8 0/1)
+  → `crew_unassign 0x168620` from `0x1add12` → `loadout_commit 0x1ad6c0` from `0x1ade2b`; user picks a persona → `loadout_reassign`
+  from `0x1ae43d` (rdx idx, r8 = persona entry ptr) → `crew_assign 0x168270` from `0x1ad985` → commit from `0x1adaae`.
+  Also `crew_assign` from `0x168067` (rebuild, 2 per swap). Final commit from `0x1ad671` (leaving loadout / start mission).
+  So hook points for ownership: `loadout_reassign`/`loadout_assign` entry (idx + persona), commit = done. V
+- `equipu 0x142f30` from `0x1b15f9` (LoadoutUI equip utility): a1 campaign, a2 &{char* persona,len}, a3 slot, a4 item id (0xfa). V
+- Shop: `additem 0x13f410` from `0x42556c` = vendor buy (inside `0x425510`); `removeitem 0x13fca0` from `0x1951b5` = sell. V
+- Run 2 (user did all UI actions; misses = hook problem): `equipu` from `0x183ebf` (loadout utility slots 1,2: a4 item id) and
+  `0x1b15f9` (slot 0, item 0xc0 = probably weapon via same fn); `equipw 0x1432f0` + `shipeq 0x1c8130` fire TOGETHER from
+  `0x1caf3b`/`0x1c82c2`/`0x19896a` = ship equipment UI (a2 = slot 7/8, a3 = item id 0x100/0xc5) → equipw is ship equipment,
+  not crew weapons. `additem` also from `0x6a2cac` (loot/reward, items 0x4d1, 0x48f). `setjob 0x143790`: 12 calls from
+  `0x181159` at the time of the job UI (G = job change; others at load: `0x40992c`, `0x5fa9d3`, `0x3a5386`, `0x40ead4`).
+  `assigncog` load only. Never hit: `shipup 0x150d90`, `shipbuilt 0x151330`, `persupg 0x49f1d0` (UI fn; hook on the wrong
+  function or the action goes elsewhere) — find the real commit via TakeFragments `0x142680` caller probe instead.
+
+
 **P6 — Interiors together (bar, sub, shops).** Both enter the host's interior scene (same mechanism as P3 for roaming
 encounters); each walks its own captain locally (no position sync; optional ghost of the other captain), guest may open
 only whitelisted UIs (shop/job/upgrade); story NPCs/dialogues host-only, presented on both via conv sync. Gate: stand
