@@ -94,7 +94,8 @@ static void DigestFromLine(const char *p)
     strncpy(mapDigestHost, p, sizeof mapDigestHost - 1);
     mapDigestHost[sizeof mapDigestHost - 1] = 0;
     mapDigestHost[strcspn(mapDigestHost, "\r\n")] = 0;
-    if (!mapDigestSim) return;
+    /* mapTick stale = this game left the map (sim pointer dangling): no comparison, no resync */
+    if (!mapDigestSim || GetTickCount64() - mapTick > 2000) { mapDiffSince = 0; return; }
     MapDigest(mapDigestSim, mine, sizeof mine);
     if (strcmp(mapDigestHost, mine) == 0)
     {

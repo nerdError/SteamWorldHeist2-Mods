@@ -44,5 +44,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 170 SpawnScanFn() · 188 SpawnTick() · 213 SpawnSetDepth() · 222 SpawnPlayerDepth() · 232 SpawnPickFn() · 246 SpawnSelfTest() · 279 MapDay() · 289 SpawnReport() · 300 SpawnInstall()
 - `21_map_mission.c` (231) — World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on.
   37 MissionStr() · 51 MissionStrSet() · 67 MissionCrewText() · 85 MissionCrewSet() · 101 HookMissionStart() · 125 MissionFromLine() · 149 MissionEmit() · 160 MissionScene() · 168 MissionTick() · 190 MissionSelfTest() · 213 HookCrewSpawn() · 221 MissionInstall()
-- `22_map_digest.c` (166) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
-  32 MapCampaign() · 45 DigestMoney() · 54 DigestCrew() · 77 MapDigest() · 89 DigestFromLine() · 120 DigestProbeMoney() · 132 DigestTick() · 145 DigestStart() · 154 DigestMapStart() · 161 DigestInstall()
+- `22_map_digest.c` (167) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
+  32 MapCampaign() · 45 DigestMoney() · 54 DigestCrew() · 77 MapDigest() · 89 DigestFromLine() · 121 DigestProbeMoney() · 133 DigestTick() · 146 DigestStart() · 155 DigestMapStart() · 162 DigestInstall()
