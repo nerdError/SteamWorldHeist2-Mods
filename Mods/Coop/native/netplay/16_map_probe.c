@@ -30,6 +30,7 @@ static void DigestMapStart(char *sim);
 static void DigestTick(char *sim);
 static void DigestFromLine(const char *p);
 static void DigestInstall(void);
+static void GopInstall(void);
 
 static int MapRead(const void *at, void *out, size_t n)
 {
@@ -191,5 +192,6 @@ static void MapInstall(void)
     realMapUpdate = (MapUpdate_t)InlineHook(RVA_MapUpdate, mapUpdate, sizeof mapUpdate, (void *)HookMapUpdate);
     if (realMapUpdate) EnemyInstall();
     DigestInstall();
+    GopInstall();
     if (probeLog) { fprintf(probeLog, "# map hook %s\n",realMapUpdate ? "in" : "NOT in"); fflush(probeLog); }
 }

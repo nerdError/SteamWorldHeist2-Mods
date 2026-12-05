@@ -39,6 +39,7 @@ int NetTcpState(void);
  * lines that arrived (1 = one copied to out). */
 int NetTcpSend(const char *line);
 int NetTcpPoll(char *out, int max);
+int NetTcpPollPrefix(const char *prefix, char *out, int max);
 /* Guest: a line sent first on every connect (the nickname). */
 void NetTcpSetHello(const char *line);
 /* Host: the save slot file the guest's loader fetches with "getsave" before it starts the guest's game. */

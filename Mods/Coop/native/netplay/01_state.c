@@ -146,6 +146,10 @@ static char *OwnersText(char *out);   /* "persona=1 persona=2", "-" when empty *
 static void OwnersStart(void);
 static void OwnersLog(void);
 static int OwnersParse(const char *text);
+static void GopStage(const char *op);   /* 24_gop.c */
+static int gopLastApplied;   /* guest: highest "op <n>" line seen; reset when the replay file is rebased */
+static void GopFromLine(const char *p);
+static void GopFailFromLine(const char *p);
 static int SlotOwner(int i)
 {
     int o = MappedOwner(crewPersona[i]);

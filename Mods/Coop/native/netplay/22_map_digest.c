@@ -10,8 +10,8 @@
  *   + 0x10 CrewState (roster vector at + 0x368/+ 0x370, 0x58-byte entries, persona std::string at + 0x00)
  *   + 0x18 int* money (Money writes: SetMoney 0x1421d0, GiveMoney 0x141d00, TakeMoney 0x141f50)
  * Day: MapDay (20_map_spawn.c). Map actors are not in it: they are mirrored live (P2) and their count changes with
- * spawns the guest sees a moment later (host 420/421 on the stand) - a false DIFF. Items not in it yet (no inventory
- * getter found): money + day + crew already catch a stale save. */
+ * spawns the guest sees a moment later (host 420/421 on the stand) - a false DIFF. Inventory and equipment are in it
+ * (inv=, eq=) so the P5 ops (24_gop.c) that change them show up as a DIFF when they diverge. */
 
 typedef char *(*MapService_t)(char *ctx);
 #define RVA_MapService 0xd4210
@@ -22,11 +22,13 @@ static MapService_t mapService;
 static int mapDigestSeen;          /* guest: the host's digest was received on this map visit */
 static int mapDigestBad;           /* guest: a DIFF was logged this map visit (log the first one) */
 static ULONGLONG mapDiffSince;     /* guest: when the current run of differing digests began (0 = equal now) */
-static char mapDigestHost[128];    /* guest: the host's last line (without "mapdigest ") */
+static char mapDigestHost[160];    /* guest: the host's last line (without "mapdigest ") */
 static ULONGLONG mapDigestNext;    /* host: when the next digest line goes out */
 static char *mapDigestSim;         /* this game's map simulator (set by DigestMapStart / DigestTick) */
 static void MapDigest(char *sim, char *out, int cap);
 static void DigestProbeMoney(void);
+static void GopTestTick(void);
+static void GopHostPump(char *sim);
 
 /* Campaign object of the map (money, crew), or NULL. */
 static char *MapCampaign(char *sim)
@@ -50,26 +52,60 @@ static int DigestMoney(char *svc)
     return m;
 }
 
-/* Crew roster of the campaign object as count + order-independent name hash. */
-static void DigestCrew(char *svc, int *count, unsigned *hash)
+/* Crew roster of the campaign object as count + order-independent name hash; equip = hash over each crewmate's name and
+ * the three equipped item ids (entry + 0x24). */
+static void DigestCrew(char *svc, int *count, unsigned *hash, unsigned *equip)
 {
     char *crew = NULL, *at = NULL, *end = NULL;
-    unsigned h = 2166136261u;
+    unsigned h = 2166136261u, q = 0;
     int n = 0;
     *count = -1;
     *hash = 0;
+    *equip = 0;
     if (!svc || !MapRead(svc + 0x10, &crew, 8) || !crew) return;
     if (!MapRead(crew + 0x368, &at, 8) || !MapRead(crew + 0x370, &end, 8) || end < at || (end - at) % 0x58 || end - at > 0x58 * 64) return;
     for (; at < end; at += 0x58)
     {
         char name[MISSION_STR];
+        int items[3] = { -1, -1, -1 };
         unsigned e = 2166136261u;
         if (!MissionStr(at, name)) name[0] = 0;
         for (size_t i = 0; name[i]; i++) e = DigestAdd(e, (unsigned char)name[i]);
         h ^= e + 0x9e3779b9u + (h << 6) + (h >> 2);
+        MapRead(at + 0x24, items, sizeof items);
+        for (int k = 0; k < 3; k++) e = DigestAdd(e, (unsigned)items[k]);
+        q += e * 0x9e3779b1u;
         n++;
     }
     *count = n;
+    *hash = h;
+    *equip = q;
+}
+
+/* Inventory (campaign + 0x10 CrewState + 0x260: 0x30-byte entries {int id, int type, std::string name, int count, int
+ * extra} between + 0x28 and + 0x30 of it) as count + order-independent hash of (id, type, name, count) (sell/equip pass ids between games). */
+static void DigestInventory(char *svc, int *count, unsigned *hash)
+{
+    char *state = NULL, *at = NULL, *end = NULL;
+    unsigned h = 0;
+    *count = -1;
+    *hash = 0;
+    if (!svc || !MapRead(svc + 0x10, &state, 8) || !state) return;
+    if (!MapRead(state + 0x260 + 0x28, &at, 8) || !MapRead(state + 0x260 + 0x30, &end, 8) || end < at || (end - at) % 0x30 || end - at > 0x30 * 4096) return;
+    *count = (int)((end - at) / 0x30);
+    for (; at < end; at += 0x30)
+    {
+        char name[MISSION_STR];
+        int type = -1, amount = -1, id = -1;
+        unsigned e = 2166136261u;
+        MapRead(at, &id, 4);
+        if (!MissionStr(at + 8, name)) name[0] = 0;
+        MapRead(at + 4, &type, 4);
+        MapRead(at + 0x28, &amount, 4);
+        for (size_t i = 0; name[i]; i++) e = DigestAdd(e, (unsigned char)name[i]);
+        e = DigestAdd(DigestAdd(DigestAdd(e, (unsigned)type), (unsigned)amount), (unsigned)id);
+        h += e * 0x9e3779b1u;
+    }
     *hash = h;
 }
 
@@ -77,10 +113,11 @@ static void DigestCrew(char *svc, int *count, unsigned *hash)
 static void MapDigest(char *sim, char *out, int cap)
 {
     char *svc = MapCampaign(sim);
-    int crewCount = -1;
-    unsigned crewHash = 0;
-    DigestCrew(svc, &crewCount, &crewHash);
-    _snprintf(out, cap - 1, "day=%d money=%d crew=%d:%08x", MapDay(sim), DigestMoney(svc), crewCount, crewHash);
+    int crewCount = -1, invCount = -1;
+    unsigned crewHash = 0, equipHash = 0, invHash = 0;
+    DigestCrew(svc, &crewCount, &crewHash, &equipHash);
+    DigestInventory(svc, &invCount, &invHash);
+    _snprintf(out, cap - 1, "day=%d money=%d crew=%d:%08x inv=%d:%08x eq=%08x", MapDay(sim), DigestMoney(svc), crewCount, crewHash, invCount, invHash, equipHash);
     out[cap - 1] = 0;
 }
 
@@ -88,7 +125,7 @@ static void MapDigest(char *sim, char *out, int cap)
  * with the save sync of P4 - the host's map save is loaded through the rejoin path). */
 static void DigestFromLine(const char *p)
 {
-    char mine[128];
+    char mine[160];
     int first = !mapDigestSeen;
     mapDigestSeen = 1;
     strncpy(mapDigestHost, p, sizeof mapDigestHost - 1);
@@ -102,6 +139,7 @@ static void DigestFromLine(const char *p)
         if (first) NetLog("# map digest equal: %s", mine);
         mapDiffSince = 0;
         if (probeMoney && me == 2) DigestProbeMoney();
+        GopTestTick();
         return;
     }
     ULONGLONG now = GetTickCount64();
@@ -132,9 +170,10 @@ static void DigestProbeMoney(void)
 /* Every map frame (both): keep this game's map sim for DigestFromLine. Host: the digest goes out every DIGEST_MS. */
 static void DigestTick(char *sim)
 {
-    char line[128];
+    char line[160];
     ULONGLONG now = GetTickCount64();
     mapDigestSim = sim;
+    if (me == 1 && hosting) GopHostPump(sim);
     if (me != 1 || !hosting || now < mapDigestNext) return;
     mapDigestNext = now + DIGEST_MS;
     MapDigest(sim, line, sizeof line);

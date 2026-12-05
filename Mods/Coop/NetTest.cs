@@ -24,6 +24,10 @@ public static class NetTest
     // --own persona=host|guest,...: the host's crew ownership by persona (control lines "own <persona> <host|guest>").
     public static string? OwnerSpec;
     static string OwnLines => string.Concat((OwnerSpec ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(o => o.Split('=')).Where(o => o.Length == 2).Select(o => $"own {o[0]} {o[1]}\n"));
+    // --gop "op;op": the guest sends these P5 ops once the first map digest is equal (control lines "gop <op>"), e.g.
+    // "equipu <persona> <slot> <item>;buy <type> <name> <price> <count> <extra>;sell <id>".
+    public static string? GopSpec;
+    static string GopLines => string.Concat((GopSpec ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(o => $"gop {o.Trim()}\n"));
     /// <summary>Tests (<c>nettest run --mission ID</c>): 5 s into the start's mission the CheatMenu cheat "mission ID" takes the
     /// game into that mission (from its landing: OnCrewDeployed, the turn order built anew).</summary>
     public static string? MissionCheat;
@@ -273,7 +277,7 @@ public static class NetTest
         File.Copy(startFile, guestSlot, true);
         if (File.Exists(guestSlot + ".backup")) File.Delete(guestSlot + ".backup");
         Directory.CreateDirectory(GuestDir);
-        string guestControl = $"replay connect 127.0.0.1:{port}{(guestPlays && !AiCrew ? " play" : "")}\n" + AiLine + (names is [_, var guestName, ..] ? $"name {guestName}\n" : "") +
+        string guestControl = $"replay connect 127.0.0.1:{port}{(guestPlays && !AiCrew ? " play" : "")}\n" + AiLine + (names is [_, var guestName, ..] ? $"name {guestName}\n" : "") + GopLines +
             $"slot {guestSlot}\n" + (stand ? "continue\n" : "") +
             (dropSec > 0 ? $"drop {dropSec}\n" : "");
         File.WriteAllText(Path.Combine(GuestDir, "swh2_net.txt"), guestControl);

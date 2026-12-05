@@ -1,0 +1,256 @@
+/* Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3). Whitelisted campaign commits - equip
+ * utility, vendor buy, sell - run on the host only: the guest's hook swallows its own UI call and sends "gop <seq> <op>"
+ * (TCP); the host runs the op (GopHostPump, a map frame), logs "op <n> <op>" and both games apply that line through the
+ * same game function (GopApply; gopApplying keeps the hooks out of it). The host's own UI commits run locally and log the
+ * same line. Refused (not the guest's persona, no money): "gopfail <seq> <why>" in the host's log, nothing applied.
+ * Ops (one token each, no spaces):  equipu <persona> <slot> <item>  |  buy <type> <name> <price> <count> <extra>  |
+ * sell <id>.  buy = AddItem(campaign, &out, entry) + TakeMoney(price) with the vendor's entry (vendor + 8, same layout as an
+ * inventory entry: int id, int type, std::string name, int count, int extra) and price at vendor + 0x38 (0x425510).
+ * The vendor's own stock bookkeeping is not repeated (neither game runs it for a guest buy). */
+
+#define RVA_EquipU 0x142f30
+#define RVA_VendorBuy 0x425518     /* after the entry's "test dl, dl; je": dl is set here */
+#define RVA_RemoveItem 0x13fca0
+#define RVA_AddItem 0x13f410
+#define RVA_TakeMoney 0x141f50
+#define GOP_OP 160
+#define GOP_TEST_MAX 8
+#define GOP_TEST_GAP_MS 3000
+
+typedef ULONG_PTR (*GopEquipU_t)(void *campaign, const void *persona, int slot, int item);
+typedef ULONG_PTR (*GopBuy_t)(void *vendor, ULONG_PTR flag);
+typedef ULONG_PTR (*GopRemove_t)(void *campaign, int id);
+typedef ULONG_PTR (*GopAddItem_t)(void *campaign, void *out, const void *entry);
+typedef ULONG_PTR (*GopTakeMoney_t)(void *campaign, int amount);
+
+static GopEquipU_t realEquipU;
+static GopBuy_t realBuy;
+static GopRemove_t realRemove;
+static GopAddItem_t gopAddItem;
+static GopTakeMoney_t gopTakeMoney;
+static int gopApplying;              /* this game runs an op itself: the hooks pass through and log nothing */
+static int gopSeq;                   /* guest: seq of the ops sent */
+static int gopOpSeq;                 /* host: seq of the ops logged */
+static char gopTest[GOP_TEST_MAX][GOP_OP];   /* tests: ops the guest sends once the first map digest is equal */
+static int gopTestLen, gopTestNext;
+static ULONGLONG gopTestAt;
+
+static DWORD GopCaller(void *ret) { return (DWORD)SteamRva((DWORD)((char *)ret - base)); }
+
+/* The UI's commit calls (return addresses, Steam RVAs, probe run 1 and 2 of the stage 1 notes). */
+static int GopIsUi(DWORD from, const DWORD *list, int n)
+{
+    for (int i = 0; i < n; i++) if (list[i] == from) return 1;
+    return 0;
+}
+static const DWORD gopEquipCallers[] = { 0x1b15f9, 0x183ebf };
+static const DWORD gopSellCallers[] = { 0x1951b5 };
+
+/* Runs one op on this game's campaign. 0 = refused/failed, why says. Calls the originals (the trampolines). */
+static int GopRun(char *campaign, const char *op, int check, char *why)
+{
+    char persona[64], name[MISSION_STR];
+    int slot, item, id, type, price, count, extra;
+    why[0] = 0;
+    if (!campaign) { strcpy(why, "no campaign"); return 0; }
+    if (sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3)
+    {
+        if (!realEquipU) { strcpy(why, "not hooked"); return 0; }
+        if (check && MappedOwner(persona) != 2) { sprintf(why, "persona %.40s is not the guest's", persona); return 0; }
+        struct { const char *text; size_t len; } p = { persona, strlen(persona) };
+        gopApplying = 1;
+        __try { realEquipU(campaign, &p, slot, item); } __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(why, "equip faulted"); }
+        gopApplying = 0;
+        return !why[0];
+    }
+    if (sscanf(op, "buy %d %127s %d %d %d", &type, name, &price, &count, &extra) == 5)
+    {
+        if (!gopAddItem || !gopTakeMoney) { strcpy(why, "not mapped"); return 0; }
+        if (check && (price < 0 || count <= 0)) { strcpy(why, "bad price/count"); return 0; }
+        if (check && DigestMoney(campaign) < price) { strcpy(why, "not enough money"); return 0; }
+        char entry[0x30], out[64];
+        size_t len = strlen(name);
+        memset(entry, 0, sizeof entry);
+        memset(out, 0, sizeof out);
+        *(int *)(entry + 4) = type;
+        *(int *)(entry + 0x28) = count;
+        *(int *)(entry + 0x2c) = extra;
+        if (len < 16) memcpy(entry + 8, name, len + 1);
+        else
+        {
+            DWORD newRva = ExeRva(RVA_OpNew);   /* the game's heap: it may move and free the string */
+            char *heap = newRva ? (char *)((OpNew_t)(base + newRva))(len + 1) : NULL;
+            if (!heap) { strcpy(why, "out of memory"); return 0; }
+            memcpy(heap, name, len + 1);
+            *(char **)(entry + 8) = heap;
+        }
+        *(size_t *)(entry + 0x18) = len;
+        *(size_t *)(entry + 0x20) = len < 16 ? 15 : len;
+        gopApplying = 1;
+        __try { gopAddItem(campaign, out, entry); gopTakeMoney(campaign, price); } __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(why, "buy faulted"); }
+        gopApplying = 0;
+        return !why[0];
+    }
+    if (sscanf(op, "sell %d", &id) == 1)
+    {
+        if (!realRemove) { strcpy(why, "not hooked"); return 0; }
+        gopApplying = 1;
+        __try { realRemove(campaign, id); } __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(why, "sell faulted"); }
+        gopApplying = 0;
+        return !why[0];
+    }
+    strcpy(why, "unknown op");
+    return 0;
+}
+
+/* Guest: the op goes to the host. Own check first (a refused one never leaves). */
+static void GopSend(const char *op)
+{
+    char line[GOP_OP + 32], persona[64];
+    int slot, item;
+    if (sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 && MappedOwner(persona) != 2)
+    {
+        NetLog("# gop refused: %.40s is not your crewmate", persona);
+        return;
+    }
+    _snprintf(line, sizeof line - 1, "gop %d %s", ++gopSeq, op);
+    line[sizeof line - 1] = 0;
+    if (NetTcpSend(line)) NetLog("# gop sent: %s", line + 4);
+    else NetLog("# ERROR: gop not sent (no connection): %s", op);
+}
+
+/* Host: a commit of its own UI is logged for the guest to apply. */
+static void GopLogLocal(const char *op)
+{
+    if (me == 1 && hosting && !gopApplying) NetLog("op %d %s", ++gopOpSeq, op);
+}
+
+static int GopGuestInterceptsNow(void)
+{
+    return me == 2 && !gopApplying && mapDigestSeen && NetTcpState() == NET_TCP_CONNECTED;
+}
+
+/* Persona of an EquipUtility argument ({char *text, size_t len}); one token or empty. */
+static int GopPersona(const void *arg, char *out)
+{
+    const char *text = NULL;
+    size_t len = 0;
+    out[0] = 0;
+    if (!MapRead(arg, &text, 8) || !MapRead((const char *)arg + 8, &len, 8) || len == 0 || len >= 48 || !MapRead(text, out, len)) return 0;
+    out[len] = 0;
+    for (size_t i = 0; i < len; i++) if ((unsigned char)out[i] <= ' ') return 0;
+    return 1;
+}
+
+static ULONG_PTR HookEquipU(void *campaign, const void *persona, int slot, int item)
+{
+    DWORD from = GopCaller(_ReturnAddress());
+    char who[48], op[GOP_OP];
+    int ui = me && !gopApplying && GopIsUi(from, gopEquipCallers, 2) && GopPersona(persona, who);
+    if (ui) { _snprintf(op, sizeof op, "equipu %s %d %d", who, slot, item); op[sizeof op - 1] = 0; }
+    if (ui && GopGuestInterceptsNow()) { GopSend(op); return 0; }
+    ULONG_PTR r = realEquipU(campaign, persona, slot, item);
+    if (ui) GopLogLocal(op);
+    return r;
+}
+
+static ULONG_PTR HookVendorBuy(void *vendor, ULONG_PTR flag)
+{
+    char name[MISSION_STR], op[GOP_OP];
+    int type = 0, count = 0, extra = 0, price = 0;
+    int ui = me && !gopApplying && MapRead((char *)vendor + 8 + 4, &type, 4) && MapRead((char *)vendor + 8 + 0x28, &count, 4) &&
+         MapRead((char *)vendor + 8 + 0x2c, &extra, 4) && MapRead((char *)vendor + 0x38, &price, 4) && MissionStr((char *)vendor + 8 + 8, name);
+    for (size_t i = 0; ui && name[i]; i++) if ((unsigned char)name[i] <= ' ') ui = 0;   /* one token; the original runs locally */
+    if (ui) { _snprintf(op, sizeof op, "buy %d %s %d %d %d", type, name, price, count, extra); op[sizeof op - 1] = 0; }
+    if (ui && GopGuestInterceptsNow()) { GopSend(op); return 0; }
+    ULONG_PTR r = realBuy(vendor, flag);
+    if (ui) GopLogLocal(op);
+    return r;
+}
+
+static ULONG_PTR HookRemoveItem(void *campaign, int id)
+{
+    int ui = me && !gopApplying && GopIsUi(GopCaller(_ReturnAddress()), gopSellCallers, 1);
+    char op[GOP_OP];
+    if (ui) { _snprintf(op, sizeof op, "sell %d", id); op[sizeof op - 1] = 0; }
+    if (ui && GopGuestInterceptsNow()) { GopSend(op); return 0; }
+    ULONG_PTR r = realRemove(campaign, id);
+    if (ui) GopLogLocal(op);
+    return r;
+}
+
+/* Both games apply a logged op "<n> <op>" (guest: FollowRead; host: its own just-run ops are not read back). */
+static void GopFromLine(const char *p)
+{
+    char why[64];
+    int n;
+    const char *op = strchr(p, ' ');
+    if (me != 2 || sscanf(p, "%d", &n) != 1 || !op) return;
+    op++;
+    if (n <= gopLastApplied) return;   /* replayed after a rejoin */
+    gopLastApplied = n;
+    if (!mapDigestSim || GetTickCount64() - mapTick > 2000) { NetLog("# ERROR: gop op %d arrived off the map: this game is out of step until the digest repairs it", n); return; }
+    if (GopRun(MapCampaign(mapDigestSim), op, 0, why)) NetLog("# gop applied: op %d %s", n, op);
+    else NetLog("# ERROR: gop op %d (%s) failed here: %s", n, op, why);
+}
+
+static void GopFailFromLine(const char *p)
+{
+    NetLog("# gop refused by the host: %.100s", p);
+}
+
+/* Host, every map frame: the guest's ops, run in arrival order. */
+static void GopHostPump(char *sim)
+{
+    char line[GOP_OP + 48], why[64];
+    while (NetTcpPollPrefix("gop ", line, sizeof line))
+    {
+        int seq;
+        char *op = strchr(line + 4, ' ');
+        if (sscanf(line + 4, "%d", &seq) != 1 || !op) { NetLog("# gop line unreadable: %.60s", line); continue; }
+        op++;
+        if (GopRun(MapCampaign(sim), op, 1, why))
+        {
+            NetLog("op %d %s", ++gopOpSeq, op);
+            NetLog("# gop applied: op %d %s (guest's %d)", gopOpSeq, op, seq);
+        }
+        else
+        {
+            NetLog("gopfail %d %s", seq, why);
+            NetLog("# gop refused: guest's %d %s: %s", seq, op, why);
+        }
+    }
+}
+
+/* Tests: control-file / probe-file line "gop <op>" (guest). Sent one by one once the first map digest is equal. */
+static void GopStage(const char *op)
+{
+    if (gopTestLen >= GOP_TEST_MAX) return;
+    strncpy(gopTest[gopTestLen], op, GOP_OP - 1);
+    gopTest[gopTestLen][strcspn(gopTest[gopTestLen], "\r\n")] = 0;
+    gopTestLen++;
+}
+
+/* Guest, from DigestFromLine when the digests are equal. */
+static void GopTestTick(void)
+{
+    ULONGLONG now = GetTickCount64();
+    if (me != 2 || gopTestNext >= gopTestLen || now < gopTestAt) return;
+    gopTestAt = now + GOP_TEST_GAP_MS;
+    NetLog("# gop self-test: %s", gopTest[gopTestNext]);
+    GopSend(gopTest[gopTestNext++]);
+}
+
+static void GopInstall(void)
+{
+    static const unsigned char equipU[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xac, 0x24, 0x00, 0xff, 0xff, 0xff };
+    static const unsigned char vendorBuy[] = { 0x48, 0x8b, 0xc4, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0x68, 0xa1, 0x48, 0x81, 0xec, 0xc0, 0x00, 0x00, 0x00 };
+    static const unsigned char removeItem[] = { 0x48, 0x89, 0x5c, 0x24, 0x18, 0x89, 0x54, 0x24, 0x10, 0x55, 0x56, 0x57, 0x41, 0x54 };
+    if (ExeRva(RVA_AddItem)) gopAddItem = (GopAddItem_t)((char *)base + ExeRva(RVA_AddItem));
+    if (ExeRva(RVA_TakeMoney)) gopTakeMoney = (GopTakeMoney_t)((char *)base + ExeRva(RVA_TakeMoney));
+    realEquipU = (GopEquipU_t)InlineHook(RVA_EquipU, equipU, sizeof equipU, (void *)HookEquipU);
+    realBuy = (GopBuy_t)InlineHook(RVA_VendorBuy, vendorBuy, sizeof vendorBuy, (void *)HookVendorBuy);
+    realRemove = (GopRemove_t)InlineHook(RVA_RemoveItem, removeItem, sizeof removeItem, (void *)HookRemoveItem);
+    if (probeLog) fprintf(probeLog, "# gop hooks: equip %s, buy %s, sell %s, add/take money %s\n", realEquipU ? "in" : "NOT in", realBuy ? "in" : "NOT in",
+                          realRemove ? "in" : "NOT in", gopAddItem && gopTakeMoney ? "mapped" : "NOT mapped");
+}

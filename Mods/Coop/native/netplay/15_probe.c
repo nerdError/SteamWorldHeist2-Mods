@@ -61,6 +61,7 @@ static void ProbeInstall(const wchar_t *dir)
         unsigned int rva, len;
         char hex[128], name[48] = "-";
         if (sscanf(line, "mission %127s", probeMission) == 1) { fprintf(probeLog, "# mission self-test: %s\n", probeMission); continue; }
+        if (strncmp(line, "gop ", 4) == 0) { GopStage(line + 4); fprintf(probeLog, "# gop self-test: %s", line + 4); continue; }
         if (strncmp(line, "own ", 4) == 0) { OwnerStage(line + 4); fprintf(probeLog, "# ownership self-test: %s", line + 4); continue; }
         if (sscanf(line, "money %d", &probeMoney) == 1) { fprintf(probeLog, "# map digest self-test: money %+d\n", probeMoney); continue; }
         if (line[0] == '#' || sscanf(line, "%x %u %127s %47s", &rva, &len, hex, name) < 3 || len > 32 || strlen(hex) != len * 2) continue;

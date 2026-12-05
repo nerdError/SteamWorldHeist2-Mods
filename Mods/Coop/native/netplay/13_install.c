@@ -362,6 +362,7 @@ void NetInstall(char *exeBase, const wchar_t *dir)
             /* test stand: Continue on the slot by itself at game start, as a loader's guest (nothing pressed in the menu) */
             if (strcmp(line, "continue") == 0) { loaderSlot = 1; inputBlockUntil = GetTickCount64() + 40000; }
             if (strncmp(line, "own ", 4) == 0) OwnerStage(line + 4);   /* tests: "own <persona> <host|guest>" */
+            if (strncmp(line, "gop ", 4) == 0) GopStage(line + 4);   /* tests, guest: an op sent once the map digest is equal (24_gop.c) */
             if (strcmp(line, "aicrew") == 0) aiCrew = 1;   /* tests: the game's AI plays the crew */
         }
         fclose(f);

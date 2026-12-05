@@ -223,11 +223,18 @@ static void Queue(const char *text, int n)
     LeaveCriticalSection(&lock);
 }
 
-int NetTcpPoll(char *out, int max)
+/* The oldest queued line that has (wanted) or has not (!wanted) the prefix; the others stay queued. */
+static int PollFiltered(const char *prefix, int wanted, char *out, int max)
 {
+    size_t n = strlen(prefix);
     EnterCriticalSection(&lock);
-    Line *l = inHead;
-    if (l) { inHead = l->next; if (!inHead) inTail = NULL; }
+    Line *prev = NULL, *l = inHead;
+    while (l && (strncmp(l->text, prefix, n) == 0) != wanted) { prev = l; l = l->next; }
+    if (l)
+    {
+        if (prev) prev->next = l->next; else inHead = l->next;
+        if (inTail == l) inTail = prev;
+    }
     LeaveCriticalSection(&lock);
     if (!l) return 0;
     strncpy(out, l->text, max - 1);
@@ -235,6 +242,12 @@ int NetTcpPoll(char *out, int max)
     free(l);
     return 1;
 }
+
+/* Every line except "gop " ones (those wait for the map's GopHostPump; in a battle they stay queued). */
+int NetTcpPoll(char *out, int max) { return PollFiltered("gop ", 0, out, max); }
+
+/* The oldest queued line starting with prefix (the others stay for HostPump). */
+int NetTcpPollPrefix(const char *prefix, char *out, int max) { return PollFiltered(prefix, 1, out, max); }
 
 int NetTcpSend(const char *line)
 {

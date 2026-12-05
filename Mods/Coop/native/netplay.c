@@ -96,3 +96,4 @@ typedef void *(*ActorStorage_t)(void *components, void *out);
 #include "netplay/21_map_mission.c"
 #include "netplay/22_map_digest.c"
 #include "netplay/23_owners.c"
+#include "netplay/24_gop.c"
