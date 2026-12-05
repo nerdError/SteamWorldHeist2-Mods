@@ -1,7 +1,8 @@
 /* Shared campaign (docs/MULTIPLAYER_MAP.md, P1): the host's save slot is the campaign; the guest keeps a byte copy of
  * every new host save in its co-op slot (guestSlotPath), its own game's saving off in a net session so nothing
  * overwrites the copy. Side file <slot file>.coop.txt, key=value lines (loader: Mods/Coop/CoopCampaign.cs):
- *   campaign=<id>   role=host|guest   host=<nick>   partner=<nick>   stamp=<the host save's write time, FILETIME> */
+ *   campaign=<id>   role=host|guest   host=<nick>   partner=<nick>   stamp=<the host save's write time, FILETIME>
+ *   owners=<persona=1|2 ...>   (crew ownership, 23_owners.c; "-" = none) */
 
 /* Byte: the disableSave cheat's flag. CanSave 0xcc640 (every save request: map, mission, quit) returns false while it
  * is set; the map checkpoint 0xc75b0 only logs a warning. Nothing in the release writes it. The guest never loads its
@@ -79,6 +80,7 @@ static void CampaignStart(void)
         NetTcpSetCampaign(campaignId, myName);
         NetLog("# campaign %s: the host's slot %d is the shared campaign", campaignId, hostSlotIndex + 1);
     }
+    if (me == 1) OwnersStart();
     if (me == 2)
     {
         DWORD rva = ExeRva(RVA_SavesDisabled);

@@ -354,6 +354,11 @@ static void ParseScriptLine(const char *line)
         if (me == 2 && (sw != 0) != (ownerSwap != 0)) { SwapSet(sw != 0, "the host's choice"); if (sw) Notify("solo_you", 0); }
         return;
     }
+    if (strncmp(line, "owners ", 7) == 0)
+    {
+        if (me == 2) OwnersParse(line + 7);
+        return;
+    }
     if (sscanf(line, "scene r=%x:%x", &z, &w) == 2)
     {
         if (me == 2) SwapSet(0, "the host's next scene");

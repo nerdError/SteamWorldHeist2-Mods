@@ -124,7 +124,36 @@ static char guestState[64];   /* host: the guest's last "gstate" word (battle, m
  * plays it (the mission Lua asks, coop.lua C.netSolo -> swh2_net_swap.txt); "swap 1" in the host's log turns the deal
  * round in both games (1st crewmate = guest, 2nd = host...). One battle long; sent again to a guest that (re)joins. */
 static int ownerSwap;
-#define SLOT_OWNER(i) ((((i) % 2 == 0) != (ownerSwap != 0)) ? 1 : 2)
+/* Persona -> owner (1 host, 2 guest), per campaign (23_owners.c); the host's word, sent to the guest as the log line
+ * "owners". Crewmates whose persona is not in it alternate among themselves (host first, ownerSwap turns it round). */
+static struct { char persona[48]; int owner; } ownerMap[32];
+static int ownerMapLen;
+static char ownerStaged[256];   /* test control lines "own <persona> <host|guest>" as "persona=1 ...", applied by OwnersStart */
+static int MappedOwner(const char *persona)
+{
+    for (int k = 0; persona[0] && k < ownerMapLen; k++)
+        if (strcmp(ownerMap[k].persona, persona) == 0) return ownerMap[k].owner;
+    return 0;
+}
+static void OwnerStage(const char *args)   /* "<persona> <host|guest>" */
+{
+    char persona[48], who[16];
+    if (sscanf(args, "%47s %15s", persona, who) != 2 || (strcmp(who, "host") && strcmp(who, "guest"))) return;
+    if (strlen(ownerStaged) < sizeof ownerStaged - 64) sprintf(ownerStaged + strlen(ownerStaged), "%.47s=%d ", persona, strcmp(who, "host") ? 2 : 1);
+}
+#define OWNERS_TEXT 700
+static char *OwnersText(char *out);   /* "persona=1 persona=2", "-" when empty */
+static void OwnersStart(void);
+static void OwnersLog(void);
+static int OwnersParse(const char *text);
+static int SlotOwner(int i)
+{
+    int o = MappedOwner(crewPersona[i]);
+    if (o) return o;
+    int rank = 0;
+    for (int j = 0; j < i; j++) rank += !MappedOwner(crewPersona[j]);
+    return ((rank % 2 == 0) != (ownerSwap != 0)) ? 1 : 2;
+}
 static wchar_t swapPath[MAX_PATH];   /* swh2_net_swap.txt "<mission script> <0|1>" (the guest's dll writes "* <0|1>") */
 static char combatScript[128];       /* this battle's mission script (the combat file's 1st line) */
 static int crewLen;
@@ -194,7 +223,7 @@ static void ReadCrew(void)
         RepaintSlots();
         char list[400] = "";
         for (int i = 0; i < n && strlen(list) < sizeof list - 16; i++)
-            sprintf(list + strlen(list), " %d=%s", crewIds[i], SLOT_OWNER(i) == 1 ? "host" : "guest");
+            sprintf(list + strlen(list), " %d=%s(%s)", crewIds[i], SlotOwner(i) == 1 ? "host" : "guest", crewPersona[i]);
         NetLog("# owners:%s", list);
     }
 }
@@ -348,9 +377,9 @@ static void WriteStatus(void *sim)
         void *a = FindActor(sim, crewIds[i]);
         if (a && HasPoints(a))
         {
-            left[SLOT_OWNER(i)]++;
-            if (SLOT_OWNER(i) != me && (follow < 0 || crewIds[i] == otherActive)) follow = crewIds[i];
-            if (SLOT_OWNER(i) == me && own < 0) own = crewIds[i];
+            left[SlotOwner(i)]++;
+            if (SlotOwner(i) != me && (follow < 0 || crewIds[i] == otherActive)) follow = crewIds[i];
+            if (SlotOwner(i) == me && own < 0) own = crewIds[i];
         }
     }
     static int reconnectsSeen;
@@ -379,7 +408,7 @@ static void WriteStatus(void *sim)
 static int OwnerOf(int id)
 {
     for (int i = 0; i < crewLen; i++)
-        if (crewIds[i] == id) return SLOT_OWNER(i);
+        if (crewIds[i] == id) return SlotOwner(i);
     return 0;
 }
 
@@ -421,7 +450,7 @@ static struct { void *slot; char persona[48]; } slots[MAX_SLOTS];
 static int OwnerOfPersona(const char *persona)
 {
     for (int i = 0; i < crewLen; i++)
-        if (persona[0] && strcmp(crewPersona[i], persona) == 0) return SLOT_OWNER(i);
+        if (persona[0] && strcmp(crewPersona[i], persona) == 0) return SlotOwner(i);
     return 0;
 }
 

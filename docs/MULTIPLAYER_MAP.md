@@ -252,6 +252,7 @@ own crewmates, ship upgrades. Each commit → `gop` → host executes through th
 Host UIs limited the same way for the guest's crewmates. Gate: stand script exercises each UI via real input
 (`nettest_keys.ps1`-style), digests equal, conflicting purchase resolved.
 
+
 **P5 stage 1 RE (static, Steam RVAs; V = seen in disasm, G = guess, check by call probe `swh2_probe.txt`).**
 `campaign` = `0xd4210([mapSim+0x338]+8)`; `[campaign+0x10]` = persistent data: `+0x260` Inventory, `+0x368/+0x370`
 roster vector, `+0x190` another container (used by `0x1432f0`). Ops can replay through the campaign-level functions
@@ -301,7 +302,14 @@ Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `
   `0x181159` at the time of the job UI (G = job change; others at load: `0x40992c`, `0x5fa9d3`, `0x3a5386`, `0x40ead4`).
   `assigncog` load only. Never hit: `shipup 0x150d90`, `shipbuilt 0x151330`, `persupg 0x49f1d0` (UI fn; hook on the wrong
   function or the action goes elsewhere) — find the real commit via TakeFragments `0x142680` caller probe instead.
+- Static xref V: TakeFragments `0x142680` has exactly 2 callers: `0x150f3c` in ship upgrade build `0x150d90` (only caller: ship
+  upgrade UI `0x1ccf90` at `0x1cd0cd`) and `0x49f2c7` in personal upgrade UI `0x49f1d0` (true entry, no direct callers = vtable).
+  Both `0x151330` marks at `0x150f8d`/`0x49f377`; third caller `0x14f8b0` (loop, "celestial") = load/rebuild. So the addresses
+  were right: "never hit" = purchase not possible in that run (user: test save had max-level crew and a fully upgraded ship). Rerun
+  on a save with unspent upgrades, or accept static evidence.
 
+
+**P5 stage 2 BUILT (Coop 2.19.2, stand not run yet): persona ownership.** `netplay/01_state.c` `ownerMap` (persona -> 1 host / 2 guest) + `SlotOwner(i)`: mapped persona -> its owner, unmapped ones alternate among themselves (rank among unmapped; empty map = old rule; `ownerSwap`/F7 turns only the unmapped). `netplay/23_owners.c`: host loads the map from the side file key `owners=<persona=n ...>` at `CampaignStart` (`WriteSide` keeps it), logs `owners <persona=n ...>` at start and on guest `joined`/`rejoin` (next to `swap`); guest replaces its map on that line (`11_scene.c`). Test set: control-file / probe-file (`swh2_probe.txt`) lines `own <persona> <host|guest>` (nettest `--own p=host,q=guest`, host only) applied over the saved map and saved to the side file. Check: `# owners:` lines now `<id>=<host|guest>(<persona>)` in both logs, `# owners map:` on change. No in-game way to set it until stage 3 (`gop`).
 
 **P6 — Interiors together (bar, sub, shops).** Both enter the host's interior scene (same mechanism as P3 for roaming
 encounters); each walks its own captain locally (no position sync; optional ghost of the other captain), guest may open

@@ -74,7 +74,7 @@ static void ApWatch(void *sim)
     if (scene != scenesMade) { scene = scenesMade; for (int i = 0; i < 64; i++) { sent[i] = -99; sentRc[i][0] = 0; } apPendLen = 0; }
     for (int i = 0; i < crewLen && i < 64; i++)
     {
-        if (SLOT_OWNER(i) != me) continue;
+        if (SlotOwner(i) != me) continue;
         void *a = FindActor(sim, crewIds[i]);
         int ap = -99, ao = OrdinalOf(crewIds[i]);
         if (!a || ao < 0) continue;

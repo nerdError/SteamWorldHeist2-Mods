@@ -21,6 +21,9 @@ public static class NetTest
     /// "aicrew"; needs the install's Coop setting testAi).</summary>
     public static bool AiCrew;
     static string AiLine => AiCrew ? "aicrew\n" : "";
+    // --own persona=host|guest,...: the host's crew ownership by persona (control lines "own <persona> <host|guest>").
+    public static string? OwnerSpec;
+    static string OwnLines => string.Concat((OwnerSpec ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(o => o.Split('=')).Where(o => o.Length == 2).Select(o => $"own {o[0]} {o[1]}\n"));
     /// <summary>Tests (<c>nettest run --mission ID</c>): 5 s into the start's mission the CheatMenu cheat "mission ID" takes the
     /// game into that mission (from its landing: OnCrewDeployed, the turn order built anew).</summary>
     public static string? MissionCheat;
@@ -228,7 +231,7 @@ public static class NetTest
         if (guestPlays) { Directory.CreateDirectory(GuestDir); File.Copy(RecordLog, Path.Combine(GuestDir, "swh2_net_guestplay.log"), true); }
         var account0 = Saves(host) ?? throw new InvalidOperationException("No game saves found.");
         // --ai: the host records what its AI and the guest do (no old record autoplayed), both hand their crewmates to the AI.
-        File.WriteAllText(ControlFile, $"{(AiCrew ? "record" : "autoplay")} host 127.0.0.1:{port}\n" + AiLine + (names is [var hostName, ..] ? $"name {hostName}\n" : "") +
+        File.WriteAllText(ControlFile, $"{(AiCrew ? "record" : "autoplay")} host 127.0.0.1:{port}\n" + AiLine + OwnLines + (names is [var hostName, ..] ? $"name {hostName}\n" : "") +
             $"save {account0.SlotPath(slot)}\n");   // always: a guest's rejoin after a desync needs the host's save (2026-11-29)
         // --next: after the lost mission the host loads the checkpoint (its battle again, a new save there), the guest goes
         // to the world map: its dll is to see the host's new battle, quit to the main menu from the map and Continue into it.

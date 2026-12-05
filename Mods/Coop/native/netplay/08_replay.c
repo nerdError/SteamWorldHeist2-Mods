@@ -196,6 +196,7 @@ static void HostPlay(void *sim, const char *line)
     if (strcmp(line, "joined") == 0 || strcmp(line, "rejoin") == 0)
     {
         if (ownerSwap && combatScene == 1) NetLog("swap %d", ownerSwap);   /* a one-crewmate mission the guest plays */
+        OwnersLog();
         /* A guest connected (nettcp.c). For one that joins inside the mission (it gets the log from there): the host's
          * name and, in a battle, its actor ordinals (the guest numbers the actors of its loaded save the same way). */
         if (hostName[0]) NetLog("name host %s", hostName);

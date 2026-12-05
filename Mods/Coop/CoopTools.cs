@@ -25,7 +25,7 @@ public sealed partial class CoopMod : IModTool, IModCommand
         "  port [PORT] [--close | --force]   (open / close the host's port on the router through UPnP, and the Windows Firewall state; --force: even without a public address) |\n" +
         "  status | store SLOT | record SLOT [--no-launch] | replay SLOT [--no-launch] | compare [--all] |\n" +
         "  run SLOT [--record | --autoplay] [--timeout SEC] [--stall SEC] [--script FILE]   (unattended: autopilot into the mission, replay, close, compare) |\n" +
-        "  net SLOT [--guest DIR | --stand] [--start FILE] [--port N] [--timeout SEC] [--stall SEC] [--guest-plays] [--shots] [--names HOST,GUEST] [--drop SEC] [--late] [--rejoin SEC] [--after SEC] [--next] [--map-quit [--sail]] [--dive] [--win SEC] [--desync SEC] [--checkpoint SEC] [--menu-join] [--aim SEC]   (network test: this copy hosts, the GOG copy replays live over TCP;\n" +
+        "  net SLOT [--guest DIR | --stand] [--start FILE] [--own PERSONA=host|guest,...] [--port N] [--timeout SEC] [--stall SEC] [--guest-plays] [--shots] [--names HOST,GUEST] [--drop SEC] [--late] [--rejoin SEC] [--after SEC] [--next] [--map-quit [--sail]] [--dive] [--win SEC] [--desync SEC] [--checkpoint SEC] [--menu-join] [--aim SEC]   (network test: this copy hosts, the GOG copy replays live over TCP;\n" +
         "    --stand: host AND guest from this folder (a GOG copy for tests), game instances 8 and 9, the player's own games untouched;\n" +
         "    --guest-plays: the crew is split host/guest, each plays its own from the record; --drop: the guest's connection breaks once, SEC s in;\n" +
         "    --late: the guest joins inside the host's battle, from the host's save there;\n" +
@@ -100,6 +100,7 @@ public sealed partial class CoopMod : IModTool, IModCommand
                     var script = Opt("--script") is { } file ? File.ReadAllLines(file) : null;
                     NetTest.AiCrew = a.Contains("--ai");
                     NetTest.StartOverride = Opt("--start");
+                    NetTest.OwnerSpec = Opt("--own");
                     NetTest.MissionCheat = Opt("--mission");
                     ctx.Log(NetTest.Run(Game(), Slot(), replay: !a.Contains("--record"), timeout, stall, script, out bool runDiffers, autoplay: a.Contains("--autoplay"), standRun: a.Contains("--stand")));
                     return runDiffers ? 1 : 0;

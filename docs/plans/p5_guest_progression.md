@@ -7,4 +7,7 @@ Each stage: one session, stand gate, then commit + push + version bump.
    it instead of alternation (F7 stays for 1-unit missions). Gate: stand --map-missions 2, units split per ownership, 0 DIFF.
 3. [sonnet] Guest UI whitelist + `gop` ops (equip, shop) executed by host, logged op applied on both. Gate: digests equal.
 4. [sonnet] Job/perks/upgrades + conflicting purchase resolution; host UI limited for guest crew.
+Tags for /controller: stage 2 = code `[auto]` (hooks, side file, split logic, build, tests) then gate `[human]` (stand
+--map-missions 2). Stage 3 = code `[auto]`, gate `[human]`. Stage 4 = code `[auto]`; purchase probe needs a save with
+unspent upgrades `[human]`. Stage 1 done.
 Open before stage 3: item inventory digest (not in digest v1).

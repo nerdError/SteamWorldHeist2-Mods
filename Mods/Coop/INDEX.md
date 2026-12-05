@@ -11,7 +11,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   21 class CoopMod · 25 Apply() · 85 AddStrings() · 257 AddCounters() · 282 HookWorldMap() · 289 AddPopups() · 310 AddNameTags() · 372 AddPartySlotOwner() · 403 CrewAi() · 437 AddMenuInfo() · 463 FitSlotName()
 - `CoopShared.cs` (156) — Install parts shared by NE Co-op (Coop, network play) and NE Remote Play Coop (RemoteCoop, one game over Parsec): both use the same Lua (Mods/Coop/Lu…
   13 class CoopInstall · 25 CheckAlone() · 64 AddDllLoader() · 97 AddModifiers() · 113 CleanName() · 121 CoopLua() · 140 HookMissions() · 149 Resource()
-- `CoopTools.cs` (129) — Loader window (Network game…: NetPlayForm) and swh2 nettest (network game + developer tests, NetTest).
+- `CoopTools.cs` (130) — Loader window (Network game…: NetPlayForm) and swh2 nettest (network game + developer tests, NetTest).
   8 class CoopMod · 12 OpenTool() · 34 RunCommand()
 - `JoinForm.cs` (201) — The join, step by step, in a small window over the Network game one (instead of a wall of text): connect to the host, compare the mods, get its save,…
   16 class JoinForm · 195 Log()
@@ -21,8 +21,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   9 class NetPlayForm · 342 SetLabel() · 441 record ShareItem · 443 ToString() · 466 Caption() · 467 Indent() · 468 Hint() · 470 Row()
 - `NetSession.cs` (520) — Starting a network game (the loader's Network game… window, swh2 nettest play): the player's profile (nickname, last address) and the session file th…
   24 class NetSession · 27 SessionFile() · 30 class Profile · 53 Load() · 80 Save() · 96 PutNewGame() · 118 CleanName() · 137 ParseAddressSafe() · 144 class HostUnreachableException · 150 Start() · 253 SharedSlot() · 264 record Fetched · 266 FetchSave() · 307 Connect() · 327 Ask() · 345 FetchInfo() · 355 record HostStatus · 357 Unreachable() · 364 FetchStatus() · 396 Fingerprint() · 414 DllId() · 435 LuaStale() · 450 Short() · 453 CheckSameGame() · 490 DataParts() · 503 LocalAddresses()
-- `NetTest.cs` (797) — The netplay record/replay test (native/netplay.c, docs/MULTIPLAYER.md) as steps for the loader window and swh2 nettest: keep a start save in a bank,…
-  14 class NetTest · 45 Saves() · 51 StartFile() · 59 Games() · 69 StartGame() · 79 InstalledWithNetTest() · 99 Account() · 102 StoreStart() · 110 Prepare() · 149 DefaultAutoScript() · 164 Run() · 207 Count() · 214 RunNet() · 445 ClearControlFiles() · 454 OffScreenAll() · 463 Capture() · 482 struct Rect · 483 SetWindowPos() · 484 PrintWindow() · 485 GetClientRect() · 487 MinimizeAll() · 501 LastSlot() · 519 Guard() · 531 PutBack() · 537 Windowed() · 547 RunGame() · 596 ShowWindow() · 602 MinimizeGame() · 611 ReadShared() · 618 Status() · 640 record Checkpoint · 642 Fields() · 657 MaskPath() · 674 Checkpoints() · 723 StateDiff() · 751 Compare()
+- `NetTest.cs` (800) — The netplay record/replay test (native/netplay.c, docs/MULTIPLAYER.md) as steps for the loader window and swh2 nettest: keep a start save in a bank,…
+  14 class NetTest · 48 Saves() · 54 StartFile() · 62 Games() · 72 StartGame() · 82 InstalledWithNetTest() · 102 Account() · 105 StoreStart() · 113 Prepare() · 152 DefaultAutoScript() · 167 Run() · 210 Count() · 217 RunNet() · 448 ClearControlFiles() · 457 OffScreenAll() · 466 Capture() · 485 struct Rect · 486 SetWindowPos() · 487 PrintWindow() · 488 GetClientRect() · 490 MinimizeAll() · 504 LastSlot() · 522 Guard() · 534 PutBack() · 540 Windowed() · 550 RunGame() · 599 ShowWindow() · 605 MinimizeGame() · 614 ReadShared() · 621 Status() · 643 record Checkpoint · 645 Fields() · 660 MaskPath() · 677 Checkpoints() · 726 StateDiff() · 754 Compare()
 - `NetTestForm.cs` (109) — Loader window for the netplay record/replay test: the four steps of NetTest as buttons.
   9 class NetTestForm · 72 Row()
 - `mod.json` (22)

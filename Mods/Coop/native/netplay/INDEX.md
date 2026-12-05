@@ -2,8 +2,8 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `01_state.c` (515) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
-  21 OriginLabel() · 131 SwapSet() · 142 SwapRead() · 158 NetSoloKey() · 170 ReadCrew() · 217 Notify() · 238 ApSet() · 249 RcOf() · 282 HasRecast() · 290 HasPoints() · 299 RecastList() · 316 RecastSet() · 342 WriteStatus() · 379 OwnerOf() · 386 Mine() · 395 FocusOn() · 421 OwnerOfPersona() · 428 ShowChild() · 449 SetChildLabel() · 468 PaintSlot() · 486 HookSlotUpdate() · 505 RepaintSlots()
+- `01_state.c` (544) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
+  21 OriginLabel() · 132 MappedOwner() · 138 OwnerStage() · 149 SlotOwner() · 160 SwapSet() · 171 SwapRead() · 187 NetSoloKey() · 199 ReadCrew() · 246 Notify() · 267 ApSet() · 278 RcOf() · 311 HasRecast() · 319 HasPoints() · 328 RecastList() · 345 RecastSet() · 371 WriteStatus() · 408 OwnerOf() · 415 Mine() · 424 FocusOn() · 450 OwnerOfPersona() · 457 ShowChild() · 478 SetChildLabel() · 497 PaintSlot() · 515 HookSlotUpdate() · 534 RepaintSlots()
 - `02_select_camera_skip.c` (677) — Unit selection lock, camera target/pan hooks, cutscene skip and dialogue line sync, cutscene hold of the replay.
   4 HookCanSelect() · 23 HookCameraPan() · 60 CamLog() · 71 CamDeferRun() · 80 HookCameraTarget() · 136 CameraToActor() · 166 HookSkipMode() · 205 SkipState() · 222 SkippableNow() · 239 FirstSequence() · 248 IsConversation() · 256 SkipApply() · 296 SkipWatch() · 303 HookSkipUpdate() · 349 ConvFromLine() · 358 ConvTell() · 366 ConvReset() · 379 ConvBase() · 387 ConvWanted() · 393 ConvEnter() · 400 ConvNode() · 407 IsSpeak() · 415 HookConvContinue() · 436 ConvWatch() · 533 SkipGateOpen() · 587 CutsceneHold()
 - `03_log_sync.c` (511) — Netplay log writing, command targets as bytes, RNG / entity counter sync, actor lookup and ordinals, sending commands.
@@ -16,21 +16,21 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   2 HookRequestAction() · 97 HookFactionDone() · 217 SyncDone() · 235 Rejoin() · 269 Resync() · 276 SyncRequest()
 - `07_names.c` (179) — Nicknames in the game's string table, main-menu net info labels.
   3 TextValue() · 26 SetText() · 49 ApplyNames() · 103 Fill() · 122 MenuInfo() · 155 SetName()
-- `08_replay.c` (478) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
-  2 LoadGuestPlay() · 32 GuestPlayPump() · 59 Refuse() · 66 HostPlay() · 225 HostPump() · 265 FollowVictory() · 276 HostMovedOn() · 281 Pump()
+- `08_replay.c` (479) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
+  2 LoadGuestPlay() · 32 GuestPlayPump() · 59 Refuse() · 66 HostPlay() · 226 HostPump() · 266 FollowVictory() · 277 HostMovedOn() · 282 Pump()
 - `09_watch.c` (691) — Per-frame watches: AP, evacuation, TurnWatch, WatchOther, SelectWatch, AI crew in tests, stuck/diagnostics, recast.
   3 CutsceneNow() · 16 CurrentFactionActors() · 40 QuietReport() · 63 EndsPlayed() · 70 ApWatch() · 120 EvacReady() · 137 GuestEvacNote() · 151 GuestGatherCheck() · 164 HookPlayerTurnOver() · 184 EvacInstead() · 201 TurnWatch() · 237 WatchOther() · 327 SelectWatch() · 383 AiCrewFactions() · 432 AiOwnFilter() · 450 AiHostHold() · 461 AiGuestDone() · 482 HookTurnOver() · 497 HookBeginFaction() · 511 AiCrewReport() · 540 StuckWatch() · 560 LuaStale() · 569 Diagnostics() · 603 PathRefresh() · 638 RecastWatch() · 676 SoloTick()
 - `10_world.c` (532) — World update hooks: fixed steps and lockstep pace, skeleton poses, camera once per frame, motion/jerk/anim diagnostics.
   2 HookSimUpdate() · 126 HookActorPose() · 132 HookSkinned() · 138 PoseStep() · 202 HookCamUpdate() · 212 LagWantHeld() · 249 MotionReset() · 259 MotionTrace() · 345 StdString() · 356 HookAnimComp() · 401 StepCap() · 408 HookWorldUpdate()
-- `11_scene.c` (603) — AI step / enemy turn hooks, spawns, scene creation, record parsing (ReadMore/LoadScript), join reset, logo skip.
-  6 HookAiStep() · 35 HookEnemyTurn() · 63 WaitForHost() · 71 SpawnHook() · 91 HookSpawnReinf() · 96 HookSpawnEntrance() · 101 HookSceneCreate() · 225 HookPopupShow() · 233 FromHex() · 249 NetParseLine() · 299 Append() · 314 ParseScriptLine() · 475 ReadMore() · 491 LoadScript() · 507 ResetForJoin() · 584 SkipLogoMovie()
+- `11_scene.c` (608) — AI step / enemy turn hooks, spawns, scene creation, record parsing (ReadMore/LoadScript), join reset, logo skip.
+  6 HookAiStep() · 35 HookEnemyTurn() · 63 WaitForHost() · 71 SpawnHook() · 91 HookSpawnReinf() · 96 HookSpawnEntrance() · 101 HookSceneCreate() · 225 HookPopupShow() · 233 FromHex() · 249 NetParseLine() · 299 Append() · 314 ParseScriptLine() · 480 ReadMore() · 496 LoadScript() · 512 ResetForJoin() · 589 SkipLogoMovie()
 - `12_menu_session.c` (589) — Checkpoint load, pause menu, GameState update, quit, main menu auto-continue, Steam join/version, state watch, NetIdle.
   2 HookCheckpoint() · 27 HookPauseSystem() · 49 NetLogFind() · 79 NetLogTake() · 87 NetQuitToMenu() · 95 HookGameUpdate() · 156 HookQuit() · 177 GuestSlotIndex() · 191 BankGuestSlot() · 232 HookMenuUpdate() · 302 SteamJoinWatch() · 330 SteamVersionCheck() · 357 Place() · 369 StateWatch() · 422 ByeBox() · 428 GuestBye() · 440 GuestHostWatch() · 496 NetIdle()
-- `13_install.c` (625) — Cosmetic RNG redirect, co-op slot mark in the menu, inline hooks, session/mode files, NetInstall (all hooks).
+- `13_install.c` (626) — Cosmetic RNG redirect, co-op slot mark in the menu, inline hooks, session/mode files, NetInstall (all hooks).
   3 RedirectRng() · 20 CosmeticRng() · 73 WriteCoopSlot() · 85 SlotLog() · 99 HookSlotFill() · 136 InlineHook() · 160 Enabled() · 171 SetFrom() · 189 SetSharedSave() · 213 DefaultGuestSlot() · 251 SteamLaunchSession() · 277 ReadSession() · 309 NetInstall()
-- `14_campaign.c` (123) — Shared campaign (docs/MULTIPLAYER_MAP.md, P1): the host's save slot is the campaign; the guest keeps a byte copy of every new host save in its co-op…
-  17 ReadSide() · 35 WriteAtomic() · 48 WriteSide() · 58 WriteStamp() · 64 CampaignStart() · 92 CampaignWatch() · 105 CampaignStore()
-- `15_probe.c` (84) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
+- `14_campaign.c` (125) — Shared campaign (docs/MULTIPLAYER_MAP.md, P1): the host's save slot is the campaign; the guest keeps a byte copy of every new host save in its co-op…
+  18 ReadSide() · 36 WriteAtomic() · 49 WriteSide() · 59 WriteStamp() · 65 CampaignStart() · 94 CampaignWatch() · 107 CampaignStore()
+- `15_probe.c` (85) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
   15 ProbeHit() · 29 ProbeThunk() · 48 ProbeInstall()
 - `16_map_probe.c` (196) — World map update hook + map state probe.
   34 MapRead() · 43 MapClassOf() · 56 MapPos() · 71 MapDefName() · 82 MapHex() · 95 MapDump() · 151 HookMapUpdate() · 180 MapInstall()
@@ -46,3 +46,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   37 MissionStr() · 51 MissionStrSet() · 67 MissionCrewText() · 85 MissionCrewSet() · 101 HookMissionStart() · 125 MissionFromLine() · 149 MissionEmit() · 160 MissionScene() · 168 MissionTick() · 190 MissionSelfTest() · 213 HookCrewSpawn() · 221 MissionInstall()
 - `22_map_digest.c` (167) — World map digest (docs/MULTIPLAYER_MAP.md P4), netplay on: the host logs the campaign state it has on the map every DIGEST_MS ("mapdigest t= day= mon…
   32 MapCampaign() · 45 DigestMoney() · 54 DigestCrew() · 77 MapDigest() · 89 DigestFromLine() · 121 DigestProbeMoney() · 133 DigestTick() · 146 DigestStart() · 155 DigestMapStart() · 162 DigestInstall()
+- `23_owners.c` (66) — Crew ownership by persona (docs/MULTIPLAYER_MAP.md P5): the host's map persona -> owner, kept per campaign in the side file's "owners=" line, sent to…
+  5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
