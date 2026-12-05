@@ -252,6 +252,39 @@ own crewmates, ship upgrades. Each commit → `gop` → host executes through th
 Host UIs limited the same way for the guest's crewmates. Gate: stand script exercises each UI via real input
 (`nettest_keys.ps1`-style), digests equal, conflicting purchase resolved.
 
+**P5 stage 1 RE (static, Steam RVAs; V = seen in disasm, G = guess, check by call probe `swh2_probe.txt`).**
+`campaign` = `0xd4210([mapSim+0x338]+8)`; `[campaign+0x10]` = persistent data: `+0x260` Inventory, `+0x368/+0x370`
+roster vector, `+0x190` another container (used by `0x1432f0`). Ops can replay through the campaign-level functions
+(rcx = campaign), not per UI; UI refreshes (`0x17f990`/`0x181040`/`0x1803d0`/`0x180150`) follow a commit.
+Crew selection (loadout):
+- `0x1ad6c0(ui)` V: rebuilds `[[ui]]+0x5a0` (`[ui]` = mission state, G that it is `[state+0xa0]`) after EVERY slot
+  toggle: clears via `0xce8d0`, loops crew list `[ui+0xd8]..[ui+0xe0]` (CrewMember*), push_back persona (`0x162bb0`) of
+  each with `[crew+0x7e8] != 0`; order = crew list order, not slot order.
+- Callers V: assign `0x1adae0(ui, idx)` (unassign `0x168620(crew)`, "Tried to unassign incorrect slot index"; from slot
+  builder `0x1ac310`), reassign `0x1ad940(ui, idx)` (`0x168270(crew, [ui])` assign; from `0x1ac7c0`, `0x1ae360`),
+  `0x1ad5d0` from ValidateLoadout `0x1aca90`. Entry points of `0x1adae0`/`0x1ad940` approximate (G).
+- Other `+0x5a0` writers G: `0xc4560`, `0xc7470` (copy/serialize), `0xc1390` (init), `0xc6c50` unknown, `0xca280` (keep).
+Campaign mutators:
+| UI | commit | args | writes | status |
+|---|---|---|---|---|
+| any item add (Lua GiveItem `0x328320`, loot `0x6a2870`, shop) | `0x13f410` | campaign, &item params, &out | Inventory::AddItem `0xd9e80(inv,&outId,type,&item)`; money items → GiveMoney | V fn, G args |
+| item remove (Lua RemoveItem `0x26e2c0`→`0x13ffa0`, sell) | `0x13fca0` | campaign, item id, count/flag | inventory; calls GiveMoney at `0x13fea3` | V fn, G args |
+| shop buy | `0x425510` (vendor, vtable) | vendor sim, item | AddItem `0x425567` + TakeMoney `0x42557e` | V calls, G entry |
+| shop sell | `0x194f20` (also `0x1b3940`) | UI | price `0x140920(campaign,&item)`, then `0x13fca0` | V order, G args |
+| money | GiveMoney `0x141d00`, TakeMoney `0x141f50`, SetMoney `0x1421d0`/`0x1428d0`, TakeFragments `0x142680` | campaign, amount | `+0x18` money / fragments | V |
+| equip utility | `0x142f30` EquipUtility | campaign, &{char*,len} persona, slot, item id | crew slot `+0x24`; from LoadoutUI `0x183e60`, `0x166aa0`, `0x1b1520` | V |
+| equip weapon | `0x1432f0` / `0x1433d9` | campaign, item id, flag, slot | crewmate weapon | G |
+| hat | EquipHat `0xdac10` (Lua SetHat `0x3287c0`), EquipCaptainHat `0xdaff0` | inventory-level | persona hat | V fn, G args |
+| personal upgrade | `0x49f1d0` (UI) | UI | `0x116800(roster,persona)`, TakeFragments, `[crew+0x88]` = level+1, `0x151330`/`0x151760` | V |
+| job / cogs | JobUI `0x1a3840`; setters G `0x143790` (job), `0xe0310` (cogs), `0x143480`, `0xda1a0`, `0xda980` | ? | ? | G |
+| ship upgrade | `0x150d90` ShipUpgradeSimulator build | sim, upgrade | TakeFragments + `0x151330` (mark built) | V fn, G args |
+| ship equipment | ShipEquipmentUI `0x1c8130` | UI | ? | G |
+| recruit | GiveCrew `0x140120` | campaign, persona | roster append | V |
+Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `0x1ad6c0:loadout_commit
+0x1adae0:loadout_assign 0x1ad940:loadout_reassign 0x168270:crew_assign 0x168620:crew_unassign 0x13f410:additem
+0x13fca0:removeitem 0x425510:vendorbuy 0x142f30:equipu 0x1432f0:equipw 0x1433d9:equipx 0x143790:setjob 0xe0310:assigncog
+0x150d90:shipup 0x151330:shipbuilt 0x1c8130:shipeq 0x49f1d0:persupg`.
+
 **P6 — Interiors together (bar, sub, shops).** Both enter the host's interior scene (same mechanism as P3 for roaming
 encounters); each walks its own captain locally (no position sync; optional ghost of the other captain), guest may open
 only whitelisted UIs (shop/job/upgrade); story NPCs/dialogues host-only, presented on both via conv sync. Gate: stand
