@@ -48,7 +48,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   34 MapCampaign() · 47 DigestMoney() · 57 DigestCrew() · 87 DigestInventory() · 113 MapDigest() · 129 DigestTakeHostMoney() · 145 DigestFromLine() · 179 DigestProbeMoney() · 192 MapSaveRequests() · 203 DigestTick() · 219 DigestStart() · 228 DigestMapStart() · 235 DigestInstall()
 - `23_owners.c` (66) — Crew ownership by persona (docs/MULTIPLAYER_MAP.md P5): the host's map persona -> owner, kept per campaign in the side file's "owners=" line, sent to…
   5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
-- `24_gop.c` (374) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
-  58 GopIsUi() · 68 GopInventoryEntry() · 82 GopRun() · 142 GopSend() · 165 GopLogLocal() · 170 GopGuestInterceptsNow() · 176 GopPersona() · 187 HookEquipU() · 199 HookVendorBuy() · 215 HookSellPrice() · 221 HookRemoveItem() · 233 GopFromLine() · 264 GopGuestPump() · 278 GopFailFromLine() · 285 GopHostPump() · 313 GopSceneCampaign() · 324 GopSceneTick() · 337 GopStage() · 346 GopTestTick() · 355 GopInstall()
+- `24_gop.c` (451) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
+  72 GopIsUi() · 83 GopInventoryEntry() · 97 GopCrewEntry() · 108 GopRun() · 188 GopSend() · 211 GopLogLocal() · 216 GopGuestInterceptsNow() · 222 GopPersona() · 233 HookEquipU() · 247 HookEquipW() · 271 HookVendorBuy() · 287 HookSellPrice() · 293 HookRemoveItem() · 305 GopFromLine() · 336 GopGuestPump() · 350 GopFailFromLine() · 357 GopHostPump() · 385 GopSceneCampaign() · 396 GopSceneTick() · 409 GopStage() · 418 GopTestTick() · 427 GopInstall()
 - `25_map_loot.c` (113) — World map loot pickups mirrored to the guest, netplay on.
   24 LootRead() · 35 LootLog() · 49 HookStartEncounter() · 65 LootFromLine() · 74 LootTick() · 106 LootInstall()

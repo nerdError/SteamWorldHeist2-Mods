@@ -854,3 +854,8 @@ skipped (guest stuck until host skipped); desyncs + "catching up" freeze; reaper
   probe 0x55b790 + 0x1a7eae while changing job / toggling a cog (lines in MULTIPLAYER_MAP.md probe list).
 - Turn-end faction mismatch at turn end 47 (guest 'navy', host 'cowbots') after replay FIX remaps involving
   douse_burning (status action in host's list) -> 20 s spawn wait. Not analysed.
+
+### Coop 2.20.13 (2026-12-06, untested)
+- Job change = weapon pick (0x197b70). New gop op `equipw <persona> <item>`: guest's pick goes to the host, the guest's
+  UI call runs with the current weapon (no local change); host logs `op n equipw ..` for its own picks. Digest `eq=` now
+  hashes the weapon (+0x20) too. Cogs still open (set owner unknown).

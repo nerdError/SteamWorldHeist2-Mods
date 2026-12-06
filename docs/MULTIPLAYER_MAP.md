@@ -303,16 +303,16 @@ Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `
 
 **Job/cog probe run (2026-12-06, 1 game, user changed a job + toggled a cog).** V = observed in probe log, S = static read.
 - Probe list lines must be `rva len hex name` (`python tools/re/probe_list.py 0xRVA:name`); bare `rva:name` is skipped silently.
-- Job change: `refreshcrew 0x55b790` from `0x197cb0`. Caller (S): job entry list (stride 0x58, job id at +0x20) -> if new
-  job != `[entry+0x20]`: `0xdb280([campaign+0x260], job, r15)` check -> `0x142c10(rcx=persona wrapper, edx=job)` (clears that
-  job id out of the persona's job slots `[[rcx+0x10]+0x368..0x370]` stride?, +0x20 / +0x24..+0x30) -> `[entry+0x20]=job` ->
-  `0x55b790([rbx+0x10], &persona)`. V (caller), S (rest). Job id = int; job setter candidate = this block 0x197c6b..0x197cb0.
+- Job change = weapon pick (S, 2.20.13): the job follows the equipped weapon. `0x197b70(loadout ui, &persona view, item,
+  x)` (callers 0x197549/0x19e342 = UI) finds the roster entry (CrewState+0x368..0x370, stride 0x58, persona string at +0,
+  weapon id +0x20); if item != weapon: `0xdb280(CrewState+0x260, item, 1)` inventory check (kind 1 weapon, 2 utility) ->
+  `0x142c10(campaign, item)` (item off every crewmate's +0x20 / +0x24..+0x30, refreshes them) -> `[entry+0x20]=item` ->
+  `0x55b790(CrewState, &persona)`. Built as gop op `equipw <persona> <item>` (24_gop.c); digest `eq=` now covers +0x20.
 - Cog toggle: `refreshcrew` from `0x1a8235` (turn on) and `0x1a7fe1` (turn off), a2 = persona string. V. Static (S):
   `0x116800(table,&name)` = cog definition lookup, cost `[def+0x48][i].+0x20` vs free points `[rbp-9]`; set = `r14+0x90`
   (r14 origin not traced); `0xdfa10(set,&name)` find, `0xdf610(set,it)` erase (off), `0xdcc30(set,&out,&name)` insert (on).
-  Ops plan: hook `0xdcc30`/`0xdf610` from 0x1a8209/0x1a7fb2 and `0x142c10` from 0x197c95; guest sends `cog <persona> <name>
-  on|off` / `job <persona> <id>`; host runs it. Open: owner of the cog set (persona record?), how to reach it from campaign +
-  persona name (crew lookup `0x1185b0`).
+  Ops plan: hook `0xdcc30`/`0xdf610` from 0x1a8209/0x1a7fb2; guest sends `cog <persona> <name> on|off`. Open: owner of
+  the cog set (persona record?), how to reach it from campaign + persona name (crew lookup `0x1185b0`).
 - Static xref V: TakeFragments `0x142680` has exactly 2 callers: `0x150f3c` in ship upgrade build `0x150d90` (only caller: ship
   upgrade UI `0x1ccf90` at `0x1cd0cd`) and `0x49f2c7` in personal upgrade UI `0x49f1d0` (true entry, no direct callers = vtable).
   Both `0x151330` marks at `0x150f8d`/`0x49f377`; third caller `0x14f8b0` (loop, "celestial") = load/rebuild. So the addresses

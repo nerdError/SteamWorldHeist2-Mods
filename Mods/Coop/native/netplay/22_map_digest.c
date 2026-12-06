@@ -53,7 +53,7 @@ static int DigestMoney(char *svc)
 }
 
 /* Crew roster of the campaign object as count + order-independent name hash; equip = hash over each crewmate's name and
- * the three equipped item ids (entry + 0x24). */
+ * the weapon + three utility item ids (entry + 0x20). */
 static void DigestCrew(char *svc, int *count, unsigned *hash, unsigned *equip)
 {
     char *crew = NULL, *at = NULL, *end = NULL;
@@ -67,13 +67,13 @@ static void DigestCrew(char *svc, int *count, unsigned *hash, unsigned *equip)
     for (; at < end; at += 0x58)
     {
         char name[MISSION_STR];
-        int items[3] = { -1, -1, -1 };
+        int items[4] = { -1, -1, -1, -1 };
         unsigned e = 2166136261u;
         if (!MissionStr(at, name)) name[0] = 0;
         for (size_t i = 0; name[i]; i++) e = DigestAdd(e, (unsigned char)name[i]);
         h ^= e + 0x9e3779b9u + (h << 6) + (h >> 2);
-        MapRead(at + 0x24, items, sizeof items);
-        for (int k = 0; k < 3; k++) e = DigestAdd(e, (unsigned)items[k]);
+        MapRead(at + 0x20, items, sizeof items);
+        for (int k = 0; k < 4; k++) e = DigestAdd(e, (unsigned)items[k]);
         q += e * 0x9e3779b1u;
         n++;
     }
