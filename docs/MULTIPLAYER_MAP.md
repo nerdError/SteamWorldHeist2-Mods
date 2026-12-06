@@ -277,13 +277,13 @@ Campaign mutators:
 | equip weapon | `0x1432f0` / `0x1433d9` | campaign, item id, flag, slot | crewmate weapon | G |
 | hat | EquipHat `0xdac10` (Lua SetHat `0x3287c0`), EquipCaptainHat `0xdaff0` | inventory-level | persona hat | V fn, G args |
 | personal upgrade | `0x49f1d0` (UI) | UI | `0x116800(roster,persona)`, TakeFragments, `[crew+0x88]` = level+1, `0x151330`/`0x151760` | V |
-| job / cogs | JobUI `0x1a3840`; setters G `0x143790` (job), `0xe0310` (cogs), `0x143480`, `0xda1a0`, `0xda980` | ? | ? | G |
+| job / cogs | JobUI toggle handler `0x1a7eae` (pending set = hash map `[ui+0x90]`); apply G `0x55b790(campaign,&persona)` from `0x1a7fe1`/`0x1a8235`/`0x1a62af`; outset JobName/JobLevel/Cogs in `0x557500` -> G `0x55a4f0`/`0x55b000`; crew lookup `0x1185b0(campaign,&persona)` (string at record+0x1f0 = G job) | ? | storage not found | G |
 | ship upgrade | `0x150d90` ShipUpgradeSimulator build | sim, upgrade | TakeFragments + `0x151330` (mark built) | V fn, G args |
 | ship equipment | ShipEquipmentUI `0x1c8130` | UI | ? | G |
 | recruit | GiveCrew `0x140120` | campaign, persona | roster append | V |
 Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `0x1ad6c0:loadout_commit
 0x1adae0:loadout_assign 0x1ad940:loadout_reassign 0x168270:crew_assign 0x168620:crew_unassign 0x13f410:additem
-0x13fca0:removeitem 0x425510:vendorbuy 0x142f30:equipu 0x1432f0:equipw 0x1433d9:equipx 0x143790:setjob 0xe0310:assigncog
+0x13fca0:removeitem 0x425510:vendorbuy 0x142f30:equipu 0x1432f0:equipw 0x1433d9:equipx 0x55b790:refreshcrew 0x1a7eae:jobui_toggle 0x55a4f0:outset_a 0x55b000:outset_b
 0x150d90:shipup 0x151330:shipbuilt 0x1c8130:shipeq 0x49f1d0:persupg`.
 
 **P5 stage 1 probe run (1 game, loadout + shop; `swh2_probe.log`).** V = observed.
@@ -298,9 +298,7 @@ Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `
 - Run 2 (user did all UI actions; misses = hook problem): `equipu` from `0x183ebf` (loadout utility slots 1,2: a4 item id) and
   `0x1b15f9` (slot 0, item 0xc0 = probably weapon via same fn); `equipw 0x1432f0` + `shipeq 0x1c8130` fire TOGETHER from
   `0x1caf3b`/`0x1c82c2`/`0x19896a` = ship equipment UI (a2 = slot 7/8, a3 = item id 0x100/0xc5) → equipw is ship equipment,
-  not crew weapons. `additem` also from `0x6a2cac` (loot/reward, items 0x4d1, 0x48f). `setjob 0x143790`: 12 calls from
-  `0x181159` at the time of the job UI (G = job change; others at load: `0x40992c`, `0x5fa9d3`, `0x3a5386`, `0x40ead4`).
-  `assigncog` load only. Never hit: `shipup 0x150d90`, `shipbuilt 0x151330`, `persupg 0x49f1d0` (UI fn; hook on the wrong
+  not crew weapons. `additem` also from `0x6a2cac` (loot/reward, items 0x4d1, 0x48f). `0x143790` = component getter (V, not a setter; its `0x181159` hits = equipment stats UI); `0xe0310` = vector clear (V). Never hit: `shipup 0x150d90`, `shipbuilt 0x151330`, `persupg 0x49f1d0` (UI fn; hook on the wrong
   function or the action goes elsewhere) — find the real commit via TakeFragments `0x142680` caller probe instead.
 - Static xref V: TakeFragments `0x142680` has exactly 2 callers: `0x150f3c` in ship upgrade build `0x150d90` (only caller: ship
   upgrade UI `0x1ccf90` at `0x1cd0cd`) and `0x49f2c7` in personal upgrade UI `0x49f1d0` (true entry, no direct callers = vtable).

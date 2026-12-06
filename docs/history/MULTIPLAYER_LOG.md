@@ -844,3 +844,13 @@ skipped (guest stuck until host skipped); desyncs + "catching up" freeze; reaper
   sub depth, RNG before the call); guest finds its encounter at that place (0x69cf30), sets RNG, runs the same
   StartEncounter. Guest's own loot pickups swallowed while following (MapQuiet). Check in logs: "# the host picked up
   map loot", "# ERROR: the host's map loot ... no loot here".
+
+## 2026-12-06 guest logs 17:22 (Coop 2.20.11) -> 2.20.12
+- Opening dialogue waited for the guest's own skip: the host's conversation 1 was followed directly by conversation 2,
+  ConvEnter switched without telling "conv 1 9999" (ENDED was only told when a non-conversation came first). Fix:
+  ConvEnter tells ENDED for the conversation it replaces.
+- Crew action lists differ (host daisy warcry_upgraded, guest's has smoke_bomb/wheel_n_deal/sidestep/piercing): job /
+  cog choices not synced. RE: 0x143790/0xe0310 refuted; candidate apply 0x55b790 from JobUI 0x1a7fe1/0x1a8235. Next:
+  probe 0x55b790 + 0x1a7eae while changing job / toggling a cog (lines in MULTIPLAYER_MAP.md probe list).
+- Turn-end faction mismatch at turn end 47 (guest 'navy', host 'cowbots') after replay FIX remaps involving
+  douse_burning (status action in host's list) -> 20 s spawn wait. Not analysed.

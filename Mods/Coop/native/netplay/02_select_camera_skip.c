@@ -390,9 +390,13 @@ static int ConvWanted(void)
     return convWant[k].n == convCount ? convWant[k].presses : 0;
 }
 
+/* A conversation straight after another one ends the previous here: told like the end ConvWatch sees with no
+ * conversation in front (else a guest joined inside the first one waits at it until its own skip). */
 static void ConvEnter(char *seq)
 {
-    if (seq != convSeq) { convSeq = seq; convCount++; convPresses = 0; }
+    if (seq == convSeq) return;
+    if (convSeq && ConvWanted() < CONV_ENDED) ConvTell(convCount, CONV_ENDED);
+    convSeq = seq; convCount++; convPresses = 0;
 }
 
 /* The node the conversation stands at, and whether it is a ConversationSpeak (MSVC RTTI: vtable[-1] = complete object
