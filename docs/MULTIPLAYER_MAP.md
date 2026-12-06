@@ -11,6 +11,8 @@ to the whole game. Write test/version results into the log, keep this file = pla
 - **Guest decides for itself**: equipment of its own crewmates (loadout), shop purchases (shared money/inventory),
   jobs/perks/personal upgrades of its own crewmates, ship upgrades.
 
+- 2026-12-06 narrowed: guest stays with the host outside missions (no solo bars/shops), see docs/plans/coop_stabilize.md.
+
 ## Current state (Coop 2.13.8; P1 in 2.14.0)
 - Missions: host-authoritative command log, guest replays; crew split alternately by appearance order.
 - Outside missions the guest is passive: after a win it sits on **its own** copy of the map (popup "waiting for host",

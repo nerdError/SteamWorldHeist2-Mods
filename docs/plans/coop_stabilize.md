@@ -1,0 +1,58 @@
+# Coop stabilization plan (replaces "fix per human test" loop; P5 stage 4 paused until S3)
+
+## Why (facts, 2026-12-05..06)
+- 2.20.0 -> 2.20.18 in 2 days: 18 versions, 16 never verified by a human; each human test brought 3-6 new symptoms.
+- Stand covers map follow, map missions, gop equip/buy/sell. Human bugs come from paths the stand never drives: join from
+  a sub/bar save, bars/shops interiors, crew/cog menus (UI refresh, real input), host quit/pause, dialogue skips.
+- ~40% of reports had no log evidence ("nothing logged") -> fix guessed or one more test round.
+- Progression drift (crew action lists) surfaced only later as battle desync (turn-end faction mismatch).
+- Each subsystem (loot, turrets, shop, cogs, hats, bar doors) = own RE + hook: unbounded tail without a scope line.
+
+## User decisions (2026-12-06)
+- Scope outside missions: **guest stays with the host**. Guest alone may only use crew/loadout/cog menus (+ shop UI while
+  the host is in that shop). Guest never enters bars/shops/interiors on its own: it follows the host in or waits on the
+  map. Drop work on "guest alone in a scene". This narrows the 2026-11-30 decision in MULTIPLAYER_MAP.md.
+- Human tests in batches with the S4 checklist; between them only the stand suite.
+
+## Rules from now
+1. A human bug is fixed only with evidence: log lines, a mark (S0) or a stand repro. Otherwise status `needs-evidence`.
+2. Every fix: stand repro first where possible -> fix -> regression suite (S1) green -> then version.
+3. Batch: one version per batch of fixes, one human test per batch with the fixed checklist (S4). No version per micro-fix.
+4. Raw logs never in the main context: `tools/coop_triage.py` output or `swh2-coop-logs` agent only.
+5. Bug backlog lives in one table (below); each item: status evidence / repro / fixed / verified-human.
+
+## Stages
+- **S0 [sonnet] Evidence.** (a) Mark key (F9, both games): writes `# MARK n` + state snapshot (place, scene, follow/mute,
+  map menu open, frame dt, last op n, replay offset, digest) into both logs; user reports "mark 3 = guest can't walk".
+  (b) 5 s heartbeat line with the same snapshot (catches silent freezes). (c) `tools/coop_triage.py host.log guest.log`
+  -> merged timeline by clock offset, marks with +-10 s context, counts of ERROR/DIFF/refused/faulted. Gate: stand run
+  with a scripted mark shows it in both logs; triage script on 2026-12-06 logs gives the known timeline.
+- **S1 [sonnet] Regression suite.** `tools/coop_regress.sh`: named stand scenarios, each checked by log greps, prints a
+  PASS/FAIL table (run by `runner`). Scenarios: map follow+dive; map mission x2; join from map save; join from sub save
+  (host on map); join while host in bar; join while host in mission; host bar/shop buys reach guest; guest gop
+  equipu/equipw/cog/buy/sell; map loot; opening dialogue skip; host quits while guest in menu; host leaves battle unwon.
+  New nettest options only where a scenario needs one. Gate: suite runs unattended; current failures listed as backlog.
+- **S2 [opus] Battle-entry invariant.** Digest gains per-persona ability list + job + cogs. At each mapmission both
+  compare a full crew/progression digest; mismatch -> guest takes a fresh host save BEFORE the battle (wantsave path),
+  not a replay that breaks later. Gate: stand with probe-induced drift (guest cog changed locally) -> resync before
+  battle, 0 DIFF in battle.
+- **S3 [opus/sonnet per item] Backlog burn-down** in batches by area (join/scene, map follow, shop/bar, crew UI), each
+  batch: evidence -> stand repro -> fix -> suite -> version. Then one human test (S4).
+- **S4 Human test protocol** `docs/COOP_TESTPLAN.md` (RU+EN): ~12 numbered steps matching S1 scenarios, user notes
+  pass/fail per step and presses the mark key on any failure, then Collect logs.
+- After S4 passes twice in a row: resume P5 stage 4 (docs/plans/p5_guest_progression.md).
+
+## Backlog (open, 2026-12-06; status)
+| Item | Status |
+|---|---|
+| Guest joins with frozen poses / can't walk (2.20.18 LockstepWorld) | fixed?, verify |
+| Guest sub ~2 s behind / jerk, 0.8 s stalls | needs-evidence (follow stats + mark) |
+| Host crew change not redrawn in guest UI until reopen | RE done (MULTIPLAYER_MAP "Crew UI refresh"), needs probe run |
+| Map menu arrows dead (2.20.18 MapUiWatch) | fixed?, verify |
+| Guest enters bars/shops alone -> block; follow host into bar/shop (2.20.10 'kick' on host leaving interior) | S3 [opus] design |
+| Hat change not synced | no op yet |
+| Turrets/crates on guest map | needs-evidence |
+| Dash / word master abilities not replayed | needs-evidence |
+| `conversation sync faulted` on bar mission entry | needs repro |
+| gop buy sent 3x (applied 1x or 3x?) | needs check in logs |
+| Floating "partner did X" text | user wish, after S4 |
