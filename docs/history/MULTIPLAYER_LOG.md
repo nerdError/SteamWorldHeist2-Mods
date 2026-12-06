@@ -799,3 +799,18 @@ the host from live spawns, dropped. Stand: both map visits `# map digest equal: 
   in the net log; host "# host place: X (the guest: Y)" and "# apart: host X, guest Y for 10 s" / "same place again after N s".
 - Guest behind (10:07-10:09): guest went into a scene of its own 50 s before the host left its submarine; base scenes
   (sub, bar) are not followed except via mapmission. Open: needs the new "apart" lines from the next test.
+
+## 2026-12-06 test 13:15 (Coop 2.20.8) -> 2.20.9
+- Dive follow fixed (guest "# map depth: sub 0 (target 0) -> 1 (host's)").
+- Shop: every op faulted in the shop scene on BOTH games (host "gop refused: guest's 1 sell 354: sell faulted", guest
+  "gop op 5 (buy 4 ship_equipment_torpedo_02 ...) failed here: buy faulted"); run 1 the guest's game hung right after the
+  faulted buy (no further log). Cause: 0xd4210(ctx) returns a 0x30-byte wrapper built per scene ctx (initializers 0x47e720 /
+  0x6d1c50 -> ctor 0x13f360: +0x10 shared persistent data, +0x18 wallet, +0x20 scene+0x128); 2.20.8 kept the map's wrapper
+  into the shop = dead. Fix (24_gop.c): hook both initializers, newest ctx = running scene; GopSceneTick takes
+  0xd4210(that ctx). Log "# gop: scene campaign P (ctx C, money M)"; probe "# gop hooks: ... scene ctx in/in".
+- Jerky guest sub: host mapsnap ~9 Hz (109 ms), guest extrapolated each new snapshot from its read time (read jitter,
+  velocity changes 100-200/snap). Fix (18_map_follow.c FollowSample): ring of snapshots with host t, guest shows host
+  time - 220 ms interpolated between the two around it (host clock offset = min(read - t)); past the newest: extrapolate.
+- Guest leaving the bar alone sailed solo on the map. Fix: the last host snapshot is kept across scenes (forgotten at the
+  main menu); NetMapFollow (sailing muted) = connected + snapshot known, so the guest's sub waits at the host's last place.
+- Noise: fresh-save map join logs ~120 "# ERROR: map gone: host actor N has no actor here (never mapped)" at load.

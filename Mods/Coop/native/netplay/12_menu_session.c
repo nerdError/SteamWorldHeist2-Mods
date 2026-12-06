@@ -254,6 +254,7 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
     MenuInfo();
     if (!menuSince) menuSince = now;
     gopCampaign = NULL;   /* the next Continue loads a new campaign */
+    FollowForget();
     quitWanted = 0;
     DWORD flag = ExeRva(RVA_SlotsLoaded), load = ExeRva(RVA_LoadSlots);
     /* Once the game has read its slots itself (the menu's own job), a moment into the menu. */

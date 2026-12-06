@@ -154,6 +154,7 @@ static int gopHeldLen;       /* guest: ops held off the map (24_gop.c); dropped 
 static char *gopCampaign;   /* campaign object from the last map frame (24_gop.c); NULL from a combat scene / the main menu on */
 static void GopGuestPump(char *campaign);
 static void GopSceneTick(void);
+static void FollowForget(void);   /* 18_map_follow.c */
 static void GopFromLine(const char *p);
 static void GopFailFromLine(const char *p);
 static int SlotOwner(int i)

@@ -8,13 +8,17 @@
 
 #define FOLLOW_MS 100
 
-typedef struct { float x, y, hx, hy, vx, vy; int have, depth, day; ULONGLONG at; } MapSnap;
+typedef struct { float x, y, hx, hy, vx, vy; int have, depth, day; ULONGLONG at, t; } MapSnap;   /* at: read here; t: host's clock */
 #define DEPTH_NONE (-99999)
 #define FOLLOW_READ_MS 30
 #define FOLLOW_AHEAD_MAX 0.25f   /* s: extrapolation along the snapshot velocity at most this far */
 #define FOLLOW_STALE 0.5f        /* s: an older snapshot (host paused / left the map) holds the sub still */
-#define FOLLOW_LIVE_MS 2000      /* NetMapFollow: a snapshot this fresh mutes the guest's sailing input */
-static MapSnap followSnap;
+#define FOLLOW_LIVE_MS 2000      /* MapQuiet: a snapshot this fresh keeps the guest's own map simulators off */
+#define FOLLOW_DELAY_MS 220      /* the guest's sub shows the host's at host time - this: two snapshots (~110 ms apart) around it */
+#define FOLLOW_RING 16
+static MapSnap followSnap;       /* newest */
+static MapSnap followRing[FOLLOW_RING];   /* recent snapshots, oldest first */
+static int followRingLen;
 static long long followOffset = -1;
 static ULONGLONG followNextSnap, followNextLog, followNextRead;
 static char *followPos, *followBody, *followActor;   /* player components (node + 0x18), found on map entry */
@@ -103,9 +107,16 @@ static void FollowStart(char *sim)
     followBody = scene ? MapComponentOf(scene, player, "RigidPhysicsComponent") : NULL;
     followActor = scene ? MapComponentOf(scene, player, "WorldMapActorComponent") : NULL;
     followWrote = 0;
-    followSnap.have = 0;
     if (scene) EnemyStart(scene, player);
     if (probeLog) fprintf(probeLog, "# follow: player %d pos %p body %p actor %p (me %d)\n", player, followPos, followBody, followActor, me);
+}
+
+/* The snapshot is kept across the guest's own scenes (bar, shop): back on the map before the host, the guest's sub waits
+ * at the host's last place, sailing muted (it went off alone before). The main menu forgets it (a new campaign). */
+static void FollowForget(void)
+{
+    followSnap.have = 0;
+    followRingLen = 0;
 }
 
 static void FollowFromLine(const char *p)
@@ -113,9 +124,12 @@ static void FollowFromLine(const char *p)
     MapSnap s;
     s.depth = DEPTH_NONE;
     s.day = -1;
-    if (sscanf(p, "x=%f y=%f hx=%f hy=%f vx=%f vy=%f d=%d day=%d", &s.x, &s.y, &s.hx, &s.hy, &s.vx, &s.vy, &s.depth, &s.day) < 6) return;
+    if (sscanf(p, "t=%llu x=%f y=%f hx=%f hy=%f vx=%f vy=%f d=%d day=%d", &s.t, &s.x, &s.y, &s.hx, &s.hy, &s.vx, &s.vy, &s.depth, &s.day) < 7) return;
     s.have = 1;
     s.at = GetTickCount64();
+    if (followRingLen && s.t <= followRing[followRingLen - 1].t) followRingLen = 0;   /* the host's clock restarted */
+    if (followRingLen == FOLLOW_RING) memmove(followRing, followRing + 1, sizeof followRing - sizeof *followRing), followRingLen--;
+    followRing[followRingLen++] = s;
     followSnap = s;
 }
 
@@ -151,7 +165,7 @@ static void FollowRead(int onMap)
                 else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
                 continue;
             }
-            if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(strchr(line + 8, 'x'));
+            if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(line + 8);
             else if (strncmp(line, "mapmission ", 11) == 0) MissionFromLine(line + 11, NetTcpBase() + followOffset - (long long)n);
             else if (strncmp(line, "mapdigest ", 10) == 0) DigestFromLine(line + 10);
             else if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
@@ -201,7 +215,8 @@ static int MapPlace(char *pos, char *rigid, char *actor, const float *state, con
     return 1;
 }
 
-/* Snapshot -> state + velocity at now: extrapolated along its velocity (<= FOLLOW_AHEAD_MAX), still once stale. */
+/* Snapshot -> state + velocity at now: extrapolated along its velocity (<= FOLLOW_AHEAD_MAX), still once stale. Map
+ * enemies; the host's sub: FollowSample. */
 static void MapExtrapolate(const MapSnap *s, ULONGLONG now, float *state, float *vel)
 {
     float age = (now - s->at) / 1000.0f;
@@ -215,10 +230,43 @@ static void MapExtrapolate(const MapSnap *s, ULONGLONG now, float *state, float 
     state[3] = s->hy;
 }
 
+/* The host's sub at now, interpolated between the snapshots around host time - FOLLOW_DELAY_MS. Host time = guest time -
+ * the smallest (read here - host t) of the ring: the least delayed line, so the read jitter (FOLLOW_READ_MS, TCP/file
+ * batches) doesn't move the sub (each new snapshot restarting the extrapolation from its read time made it jerk). */
+static void FollowSample(ULONGLONG now, float *state, float *vel)
+{
+    const MapSnap *a, *b;
+    long long offset = (long long)followRing[0].at - (long long)followRing[0].t;
+    for (int i = 1; i < followRingLen; i++)
+        if ((long long)followRing[i].at - (long long)followRing[i].t < offset) offset = (long long)followRing[i].at - (long long)followRing[i].t;
+    long long rt = (long long)now - offset - FOLLOW_DELAY_MS;
+    int i = followRingLen - 1;
+    if (now - followSnap.at > FOLLOW_STALE * 1000) { MapExtrapolate(&followSnap, now, state, vel); return; }   /* held still */
+    if (followRingLen < 2 || rt >= (long long)followRing[i].t)
+    {
+        /* past the newest: along its velocity (MapExtrapolate's age = rt - its t) */
+        MapExtrapolate(&followSnap, followSnap.at + (rt > (long long)followSnap.t ? rt - (long long)followSnap.t : 0), state, vel);
+        return;
+    }
+    while (i > 0 && (long long)followRing[i - 1].t > rt) i--;
+    if (i == 0) { MapExtrapolate(&followRing[0], followRing[0].at, state, vel); return; }
+    a = &followRing[i - 1];
+    b = &followRing[i];
+    float f = (float)(rt - (long long)a->t) / (float)(b->t - a->t);
+    state[0] = a->x + (b->x - a->x) * f;
+    state[1] = a->y + (b->y - a->y) * f;
+    state[2] = a->hx + (b->hx - a->hx) * f;
+    state[3] = a->hy + (b->hy - a->hy) * f;
+    float len = sqrtf(state[2] * state[2] + state[3] * state[3]);
+    if (len > 1e-4f) state[2] /= len, state[3] /= len;
+    vel[0] = a->vx + (b->vx - a->vx) * f;
+    vel[1] = a->vy + (b->vy - a->vy) * f;
+}
+
 static void FollowWrite(void)
 {
     float state[4], vel[2];
-    MapExtrapolate(&followSnap, GetTickCount64(), state, vel);
+    FollowSample(GetTickCount64(), state, vel);
     if (!MapPlace(followPos, followBody, followActor, state, vel)) { followPos = NULL; return; }
     followWritten[0] = state[0];
     followWritten[1] = state[1];
@@ -286,9 +334,10 @@ static void FollowTick(char *sim, int post)
     }
 }
 
-/* Input lock (swh2coop.c): the guest is on its map and the host's sub is being followed. */
+/* Input lock (swh2coop.c): the guest is on its map, connected, and has the host's sub (fresh, or its last place while the
+ * host is in a bar / shop / mission: the guest waits there instead of sailing off alone). */
 int NetMapFollow(void)
 {
     ULONGLONG now = GetTickCount64();
-    return me == 2 && followPos && followSnap.have && now - followSnap.at < FOLLOW_LIVE_MS && mapTick && now - mapTick < 300;
+    return me == 2 && followPos && followSnap.have && NetTcpState() == NET_TCP_CONNECTED && mapTick && now - mapTick < 300;
 }

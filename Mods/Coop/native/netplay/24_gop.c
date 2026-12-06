@@ -7,9 +7,10 @@
  * sell <id>.  buy = AddItem(campaign, &out, entry) + TakeMoney(price) with the vendor's entry (vendor + 8, same layout as an
  * inventory entry: int id, int type, std::string name, int count, int extra) and price at vendor + 0x38 (0x425510).
  * The vendor's own stock bookkeeping is not repeated (neither game runs it for a guest buy).
- * Campaign: gopCampaign, taken on every map frame and kept through non-combat scenes (the shop is a scene of its own:
- * before, ops were run only on map frames, so guest buys/sells in the shop never ran and host shop ops reached the
- * guest only after the map, or never after its rebase - play test 2026-12-06). */
+ * Campaign: gopCampaign, taken on every map frame; in a bar / shop / submarine frame from that scene's own context. The
+ * campaign object (0xd4210(ctx)) is a 0x30-byte wrapper the game builds with every scene's ctx (ctx initializers
+ * 0x47e720 / 0x6d1c50, wrapper ctor 0x13f360: +0x10 shared persistent data, +0x18 wallet, +0x20 = scene + 0x128): the
+ * map's wrapper is dead in the shop (every op there faulted, the guest's game hung after a faulted buy). */
 
 #define RVA_EquipU 0x142f30
 #define RVA_VendorBuy 0x425518     /* after the entry's "test dl, dl; je": dl is set here */
@@ -19,6 +20,8 @@
 #define GOP_OP 160
 #define GOP_TEST_MAX 8
 #define GOP_TEST_GAP_MS 3000
+#define RVA_CtxInitA 0x47e720   /* (ctx, scene, data, x): stores the campaign wrapper in ctx's service slot */
+#define RVA_CtxInitB 0x6d1c50   /* the other scene kind, same */
 
 typedef ULONG_PTR (*GopEquipU_t)(void *campaign, const void *persona, int slot, int item);
 typedef ULONG_PTR (*GopBuy_t)(void *vendor, ULONG_PTR flag);
@@ -26,6 +29,9 @@ typedef ULONG_PTR (*GopRemove_t)(void *campaign, int id);
 typedef ULONG_PTR (*GopAddItem_t)(void *campaign, void *out, const void *entry);
 typedef ULONG_PTR (*GopTakeMoney_t)(void *campaign, int amount);
 
+typedef ULONG_PTR (*GopCtxInit_t)(char *ctx, void *scene, void *data, void *x);
+static GopCtxInit_t realCtxInitA, realCtxInitB;
+static char *gopSceneCtx;   /* newest scene context: the running scene's (bar, shop, submarine) */
 static GopEquipU_t realEquipU;
 static GopBuy_t realBuy;
 static GopRemove_t realRemove;
@@ -272,11 +278,26 @@ static void GopHostPump(char *campaign)
     }
 }
 
+static ULONG_PTR HookCtxInitA(char *ctx, void *scene, void *data, void *x) { ULONG_PTR r = realCtxInitA(ctx, scene, data, x); gopSceneCtx = ctx; return r; }
+static ULONG_PTR HookCtxInitB(char *ctx, void *scene, void *data, void *x) { ULONG_PTR r = realCtxInitB(ctx, scene, data, x); gopSceneCtx = ctx; return r; }
+
+/* The running non-map scene's campaign wrapper (NULL = unknown / faulted). */
+static char *GopSceneCampaign(void)
+{
+    static char *loggedCtx;
+    char *c = NULL;
+    if (!gopSceneCtx || !mapService) return NULL;
+    __try { c = mapService(gopSceneCtx); } __except (EXCEPTION_EXECUTE_HANDLER) { c = NULL; }
+    if (gopSceneCtx != loggedCtx) { loggedCtx = gopSceneCtx; NetLog("# gop: scene campaign %p (ctx %p, money %d)", c, gopSceneCtx, c ? DigestMoney(c) : -1); }
+    return c;
+}
+
 /* A shop / bar / submarine frame (10_world.c, netplay on): host runs the guest's ops, guest takes the host's op lines. */
 static void GopSceneTick(void)
 {
     static ULONGLONG next;
     ULONGLONG now = GetTickCount64();
+    gopCampaign = GopSceneCampaign();
     if (me == 1 && hosting) GopHostPump(gopCampaign);
     if (me != 2 || now < next) return;
     next = now + 100;
@@ -308,11 +329,15 @@ static void GopInstall(void)
     static const unsigned char equipU[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xac, 0x24, 0x00, 0xff, 0xff, 0xff };
     static const unsigned char vendorBuy[] = { 0x48, 0x8b, 0xc4, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0x68, 0xa1, 0x48, 0x81, 0xec, 0xc0, 0x00, 0x00, 0x00 };
     static const unsigned char removeItem[] = { 0x48, 0x89, 0x5c, 0x24, 0x18, 0x89, 0x54, 0x24, 0x10, 0x55, 0x56, 0x57, 0x41, 0x54 };
+    static const unsigned char ctxInit[] = { 0x4c, 0x89, 0x4c, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57 };
+    realCtxInitA = (GopCtxInit_t)InlineHook(RVA_CtxInitA, ctxInit, sizeof ctxInit, (void *)HookCtxInitA);
+    realCtxInitB = (GopCtxInit_t)InlineHook(RVA_CtxInitB, ctxInit, sizeof ctxInit, (void *)HookCtxInitB);
     if (ExeRva(RVA_AddItem)) gopAddItem = (GopAddItem_t)((char *)base + ExeRva(RVA_AddItem));
     if (ExeRva(RVA_TakeMoney)) gopTakeMoney = (GopTakeMoney_t)((char *)base + ExeRva(RVA_TakeMoney));
     realEquipU = (GopEquipU_t)InlineHook(RVA_EquipU, equipU, sizeof equipU, (void *)HookEquipU);
     realBuy = (GopBuy_t)InlineHook(RVA_VendorBuy, vendorBuy, sizeof vendorBuy, (void *)HookVendorBuy);
     realRemove = (GopRemove_t)InlineHook(RVA_RemoveItem, removeItem, sizeof removeItem, (void *)HookRemoveItem);
-    if (probeLog) fprintf(probeLog, "# gop hooks: equip %s, buy %s, sell %s, add/take money %s\n", realEquipU ? "in" : "NOT in", realBuy ? "in" : "NOT in",
-                          realRemove ? "in" : "NOT in", gopAddItem && gopTakeMoney ? "mapped" : "NOT mapped");
+    if (probeLog) fprintf(probeLog, "# gop hooks: equip %s, buy %s, sell %s, add/take money %s, scene ctx %s/%s\n", realEquipU ? "in" : "NOT in", realBuy ? "in" : "NOT in",
+                          realRemove ? "in" : "NOT in", gopAddItem && gopTakeMoney ? "mapped" : "NOT mapped", realCtxInitA ? "in" : "NOT in", realCtxInitB ? "in" : "NOT in");
+    if (!realCtxInitA || !realCtxInitB) NetLog("# ERROR: gop scene context hooks not installed: shop ops can't run in the shop");
 }
