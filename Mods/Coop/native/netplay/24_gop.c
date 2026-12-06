@@ -2,7 +2,7 @@
  * utility, vendor buy, sell - run on the host only: the guest's hook swallows its own UI call and sends "gop <seq> <op>"
  * (TCP); the host runs the op (GopHostPump: a map frame, or a shop / bar / submarine frame - GopSceneTick), logs "op <n> <op>" and both games apply that line through the
  * same game function (GopApply; gopApplying keeps the hooks out of it). The host's own UI commits run locally and log the
- * same line. Refused (not the guest's persona, no money): "gopfail <seq> <why>" in the host's log, nothing applied.
+ * same line. Refused (a persona the owners map gives the host, no money; unmapped ones are open to both): "gopfail <seq> <why>" in the host's log, nothing applied.
  * Ops (one token each, no spaces):  equipu <persona> <slot> <item>  |  buy <type> <name> <price> <count> <extra>  |
  * sell <id>  |  equipw <persona> <item>  |  cog <persona> <cog> <1 on|0 off>.  equipw = weapon (the weapon decides the job): replica of the commit inside the
  * loadout UI's 0x197b70 (inventory check 0xdb280(inv, item, 1), 0x142c10 takes the item off every crewmate, crew entry
@@ -132,7 +132,7 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
     if (sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3)
     {
         if (!realEquipU) { strcpy(why, "not hooked"); return 0; }
-        if (check && MappedOwner(persona) != 2) { sprintf(why, "persona %.40s is not the guest's", persona); return 0; }
+        if (check && MappedOwner(persona) == 1) { sprintf(why, "persona %.40s is the host's", persona); return 0; }
         struct { const char *text; size_t len; } p = { persona, strlen(persona) };
         gopApplying = 1;
         __try { realEquipU(campaign, &p, slot, item); } __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(why, "equip faulted"); }
@@ -142,7 +142,7 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
     if (sscanf(op, "equipw %63s %d", persona, &item) == 2)
     {
         if (!gopInvFind || !gopUnequipAll || !gopRefreshCrew) { strcpy(why, "not mapped"); return 0; }
-        if (check && MappedOwner(persona) != 2) { sprintf(why, "persona %.40s is not the guest's", persona); return 0; }
+        if (check && MappedOwner(persona) == 1) { sprintf(why, "persona %.40s is the host's", persona); return 0; }
         char *entry = GopCrewEntry(campaign, persona), *crew = NULL;
         int now = 0;
         if (!entry || !MapRead(entry + 0x20, &now, 4)) { sprintf(why, "no crewmate %.40s", persona); return 0; }
@@ -162,7 +162,7 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
     if (sscanf(op, "cog %63s %127s %d", persona, name, &count) == 3)
     {
         if (!gopCogRec || !gopCogFind || !realCogInsert || !realCogErase || !gopRefreshCrew) { strcpy(why, "not mapped"); return 0; }
-        if (check && MappedOwner(persona) != 2) { sprintf(why, "persona %.40s is not the guest's", persona); return 0; }
+        if (check && MappedOwner(persona) == 1) { sprintf(why, "persona %.40s is the host's", persona); return 0; }
         char *crew = NULL;
         if (!GopCrewEntry(campaign, persona) || !MapRead(campaign + 0x10, &crew, 8)) { sprintf(why, "no crewmate %.40s", persona); return 0; }
         struct { const char *text; size_t len; } p = { persona, strlen(persona) }, c = { name, strlen(name) };
@@ -227,9 +227,9 @@ static void GopSend(const char *op)
 {
     char line[GOP_OP + 32], persona[64];
     int slot, item;
-    if ((sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 || sscanf(op, "equipw %63s %d", persona, &item) == 2 || sscanf(op, "cog %63s", persona) == 1) && MappedOwner(persona) != 2)
+    if ((sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 || sscanf(op, "equipw %63s %d", persona, &item) == 2 || sscanf(op, "cog %63s", persona) == 1) && MappedOwner(persona) == 1)
     {
-        NetLog("# gop refused: %.40s is not your crewmate", persona);
+        NetLog("# gop refused: %.40s is the host's crewmate", persona);
         return;
     }
     if (gopPending[0] && strcmp(gopPending, op) == 0 && GetTickCount64() - gopPendingAt < GOP_ANSWER_MS)

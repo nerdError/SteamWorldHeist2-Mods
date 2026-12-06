@@ -864,3 +864,17 @@ skipped (guest stuck until host skipped); desyncs + "catching up" freeze; reaper
 - Host-only probe run: job changes + cog toggles hit refreshcrew from the expected UI callers. Cog set owner traced
   (docs/MULTIPLAYER_MAP.md "Cog toggle"). New gop op `cog <persona> <cog> <1|0>`: hooks on the generic string-set
   insert 0xdcc30 / erase 0xdf610, only for the cog UI's return addresses; guest swallows and sends, host logs `op n cog`.
+
+## 2026-12-06 evening test (Coop 2.20.14) -> 2.20.15
+User: guest joins often with frozen animations / no movement (rejoin fixes; nothing logged); guest sub ~2 s behind the
+host since 2.20.9; cogs/weapon: host change reaches the guest only after reopening the menu, guest change never applies,
+lists/skills sometimes stop scrolling until the menu is reopened; host quit on the map while the guest was paused ->
+guest stuck on the map.
+Logs: guest gop ops all "# gop refused: daisy is not your crewmate" (no owners map for this campaign -> MappedOwner 0);
+host ops cog/equipw reached and were applied on the guest (UI not refreshed). No host-lost line on the guest: the
+out-of-battle connection watch (12_menu_session.c) needed wasInBattle, false for a guest that joined on the map.
+2.20.15: unmapped personas open to both (refuse only owner 1); host-lost watch keyed on "was connected"; map follow clock
+offset jumps down to a line >150 ms faster (a late first line kept it seconds high, 3 ms/snapshot descent) + 30 s
+"# map follow:" stats; sailing mute off while the map stands (dt 0, guess: menu over the map) + "# map: runs/stands"
+lines to check that; "# world steps: held N s" / "ran again" for the frozen-join case. Not fixed: guest cog/loadout UI
+refresh after an applied op (needs RE of the UI's refresh call).

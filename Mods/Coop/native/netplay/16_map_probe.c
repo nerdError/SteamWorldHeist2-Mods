@@ -164,6 +164,15 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
         if (probeLog) fflush(probeLog);
     }
     mapTick = now;
+    {
+        /* dt is &float (guess: a double's low half is non-zero too). Its transitions are logged to check the guess. */
+        static int wasRunning = -1;
+        unsigned bits = 0;
+        int running = dt && MapRead((char *)dt, &bits, 4) && (bits & 0x7fffffff);
+        if (running) mapRunTick = now;
+        if (me == 2 && running != wasRunning) NetLog("# map: %s", running ? "runs (dt > 0)" : "stands (dt 0: paused / a menu?)");
+        wasRunning = running;
+    }
     if (probeLog && now >= mapNext)
     {
         mapNext = now + (mapDumps < MAP_DUMPS ? 10000 : 3000);

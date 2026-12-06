@@ -568,9 +568,9 @@ void NetIdle(void)
      * = the main menu, which says the connection is lost; the host's next battle is joined from there when it is back.
      * Before, the guest went on alone on its map, told nothing (2026-11-29, laptop test 11). */
     static ULONGLONG lostAt;
-    static int lostTold;
-    if (NetTcpState() == NET_TCP_CONNECTED) { lostAt = 0; lostTold = 0; }
-    else if (wasInBattle && !lostTold)
+    static int lostTold, wasConnected;   /* not wasInBattle: a guest that joined on the map stood there for ever (2026-12-06) */
+    if (NetTcpState() == NET_TCP_CONNECTED) { lostAt = 0; lostTold = 0; wasConnected = 1; }
+    else if (wasConnected && !lostTold)
     {
         if (!lostAt) lostAt = now;
         if (now - lostAt > 15000)

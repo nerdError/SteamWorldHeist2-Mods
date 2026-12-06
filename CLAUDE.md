@@ -61,6 +61,8 @@ Read game files without touching the install: `swh2 extract <dir>` or any zip li
   GUIDE_EN.md + GUIDE_RU.md (READMEs: English first, then Russian).
 
 ## Rules
+- Standing permission (user, repeated 2026-12-06): when a piece of work is done, `git add` + commit + `git push` to main
+  WITHOUT asking. Never leave finished work staged/uncommitted. Don't commit the user's untracked launcher `клодик.cmd`.
 - Never modify the game folder in tests; use `swh2 install --dry-run <dir>` or copy the paks into a fake game folder.
 - After changing XML handling run `swh2 roundtrip` (must report 0 different / 0 failed).
 - Never move progression items (key items, items referenced by quest `<Parameter>`s or Lua strings) — except key items

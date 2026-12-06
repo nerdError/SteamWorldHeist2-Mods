@@ -15,6 +15,7 @@ typedef struct { float x, y, hx, hy, vx, vy; int have, depth, day; ULONGLONG at,
 #define FOLLOW_STALE 0.5f        /* s: an older snapshot (host paused / left the map) holds the sub still */
 #define FOLLOW_LIVE_MS 2000      /* MapQuiet: a snapshot this fresh keeps the guest's own map simulators off */
 #define FOLLOW_DELAY_MS 220      /* the guest's sub shows the host's at host time - this: two snapshots (~110 ms apart) around it */
+#define FOLLOW_SNAP_MS 150       /* a line this much faster than the clock offset: the offset jumps to it */
 #define FOLLOW_RING 16
 static MapSnap followSnap;       /* newest */
 static MapSnap followRing[FOLLOW_RING];   /* recent snapshots, oldest first */
@@ -134,10 +135,29 @@ static void FollowFromLine(const char *p)
     {
         /* Follows the least delayed line but moves at most a few ms per snapshot: a jump of the clock offset (the
          * fastest line leaving a window) moved the interpolated sub by |v| * jump - a visible jerk. */
+        /* A first line read late (the join's / map entry's hitch) set the offset seconds too high, and 3 ms per snapshot
+         * took a minute to come down: the guest's sub ran ~2 s behind the host's (2026-12-06). Far off = jump to it. */
         long long d = (long long)s.at - (long long)s.t;
-        if (!followRingLen) followClock = d;
+        if (!followRingLen || d < followClock - FOLLOW_SNAP_MS)
+        {
+            if (followRingLen) NetLog("# map follow: host clock offset %lld -> %lld ms (a faster line)", followClock, d);
+            followClock = d;
+        }
         else if (d < followClock) followClock -= d < followClock - 3 ? 3 : followClock - d;
         else followClock += 1;
+        /* Every 30 s: how late the lines came over the offset (network + file batches), for lag reports. */
+        static ULONGLONG nextTell;
+        static long long lateMax;
+        static int lines;
+        if (d - followClock > lateMax) lateMax = d - followClock;
+        lines++;
+        if (s.at >= nextTell)
+        {
+            if (nextTell) NetLog("# map follow: %d snapshots, offset %lld ms, latest line up to %lld ms over it, shown %d ms behind", lines, followClock, lateMax, FOLLOW_DELAY_MS);
+            nextTell = s.at + 30000;
+            lateMax = 0;
+            lines = 0;
+        }
     }
     if (followRingLen == FOLLOW_RING) memmove(followRing, followRing + 1, sizeof followRing - sizeof *followRing), followRingLen--;
     followRing[followRingLen++] = s;
@@ -344,9 +364,11 @@ static void FollowTick(char *sim, int post)
 }
 
 /* Input lock (swh2coop.c): the guest is on its map, connected, and has the host's sub (fresh, or its last place while the
- * host is in a bar / shop / mission: the guest waits there instead of sailing off alone). */
+ * host is in a bar / shop / mission: the guest waits there instead of sailing off alone). Not while the map stands (dt
+ * 0): the crew / cog menus over the map scroll with the same keys and buttons, and the Esc/Start toggle lost track of them
+ * (B / Esc going back one level "closed" it: no scrolling the lists until the menu was opened again, 2026-12-06). */
 int NetMapFollow(void)
 {
     ULONGLONG now = GetTickCount64();
-    return me == 2 && followPos && followSnap.have && NetTcpState() == NET_TCP_CONNECTED && mapTick && now - mapTick < 300;
+    return me == 2 && followPos && followSnap.have && NetTcpState() == NET_TCP_CONNECTED && mapTick && now - mapTick < 300 && now - mapRunTick < 300;
 }

@@ -208,6 +208,31 @@ static void HookCamUpdate(void *camera, WorldDt *dt)
     realCamUpdate(camera, dt);
 }
 
+/* A guest world standing at the host's step for seconds = frozen animations, no moves (2026-12-06, the user: "often after
+ * a join the guest's animations are frozen or it can't move; leaving and joining again helps" - not in any log). One
+ * line when it has stood HELD_TELL_MS, one when it runs again. */
+#define HELD_TELL_MS 3000
+static void HeldWatch(int held, long long cap)
+{
+    static ULONGLONG since;
+    static int told;
+    ULONGLONG now = GetTickCount64();
+    if (!held)
+    {
+        if (told) NetLog("# world steps: ran again after %.1f s held (step %llu)", (now - since) / 1000.0, worldSteps);
+        since = 0; told = 0;
+        return;
+    }
+    if (!since) since = now;
+    if (!told && now - since >= HELD_TELL_MS)
+    {
+        told = 1;
+        NetLog("# world steps: held %.1f s at the host's step %lld (here %llu, host's latest %lld, script %d/%d, connected %d, host heard %llu ms ago)",
+               (now - since) / 1000.0, cap, worldSteps, hostSteps, scriptPos, scriptLen, NetTcpState() == NET_TCP_CONNECTED,
+               NetTcpHostHeard() ? now - NetTcpHostHeard() : 0ULL);
+    }
+}
+
 /* The live guest's cushion behind the host's latest step (steps): the network's jitter. Raised by 2 (up to 18) each
  * time the world had to stand at the host's step, lowered by 1 (down to 6) after a minute without that. */
 static int lagWant = 6;
@@ -505,6 +530,7 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
     }
     if (held) { stepAcc = 0; holdFrames++; }
     else if (n > 0) holdFrames = 0;
+    HeldWatch(held, cap);
     if (n == 0)
     {
         WorldDt none = *dt;
