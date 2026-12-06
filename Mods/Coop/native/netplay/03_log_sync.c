@@ -374,6 +374,39 @@ static void ActionName(void *actor, int index, char *out, int max)
     __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(out, "?"); }
 }
 
+/* Index of the action named name in actor's list, or -1. The host's command carries its index AND name; the lists differ
+ * when the crewmate's abilities do (2026-12-06: host daisy i=13 tank_charge_hammer_01_rare, guest i=13 shifty). */
+static int ActionIndexByName(void *actor, const char *name)
+{
+    char here[64];
+    int count = 0;
+    __try { count = (int)((*(unsigned char **)((char *)actor + 0x58) - *(unsigned char **)((char *)actor + 0x50)) / 0x38); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+    for (int i = 0; i < count && i < 256; i++)
+    {
+        ActionName(actor, i, here, sizeof here);
+        if (strcmp(here, name) == 0) return i;
+    }
+    return -1;
+}
+
+/* All action names of actor, space separated (DIFF lines). */
+static void ActionNames(void *actor, char *out, int max)
+{
+    char here[64];
+    int count = 0, len = 0;
+    out[0] = 0;
+    __try { count = (int)((*(unsigned char **)((char *)actor + 0x58) - *(unsigned char **)((char *)actor + 0x50)) / 0x38); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    for (int i = 0; i < count && i < 256 && len < max - 1; i++)
+    {
+        ActionName(actor, i, here, sizeof here);
+        len += _snprintf(out + len, max - 1 - len, "%s%d:%s", i ? " " : "", i, here);
+        if (len < 0 || len >= max - 1) { len = max - 1; break; }
+    }
+    out[max - 1] = 0;
+}
+
 /* Actor with this id in the world of sim: same walk as IsActionsOngoing (std::list, actor embedded at node+0x18). */
 static void *FindActor(void *sim, int id)
 {

@@ -279,6 +279,24 @@ static int HostMovedOn(void)
     return live && scenePos >= 0 && scenePos < scenesLen && sceneAt[scenePos] <= scriptPos;
 }
 
+/* The host's action index, or the index of the same-named action here when this crewmate's list differs. */
+static int ReplayActionIndex(void *actor, const Entry *e)
+{
+    char here[64], list[600];
+    if (!e->name[0] || e->name[0] == '?') return e->index;
+    ActionName(actor, e->index, here, sizeof here);
+    if (strcmp(here, e->name) == 0) return e->index;
+    int at = ActionIndexByName(actor, e->name);
+    if (at >= 0)
+    {
+        NetLog("# FIX: replay %d: actor %d action %s is i=%d here (the host's i=%d is %s here)", scriptPos, e->actor, e->name, at, e->index, here[0] ? here : "-");
+        return at;
+    }
+    ActionNames(actor, list, sizeof list);
+    NetLog("# DIFF: replay %d: actor %d has no action %s here (the host's i=%d); here: %s", scriptPos, e->actor, e->name, e->index, list);
+    return e->index;
+}
+
 static void Pump(void *sim)
 {
     if (mode != NET_REPLAY || HELD()) return;
@@ -470,7 +488,7 @@ static void Pump(void *sim)
         else
         {
             Sync(e, sim);
-            HookRequestAction(sim, actor, e->index, t, (unsigned char)e->flag);   /* logs it as o=replay */
+            HookRequestAction(sim, actor, ReplayActionIndex(actor, e), t, (unsigned char)e->flag);   /* logs it as o=replay */
             NetFreeTarget(t);
             if (e->byGuest && ownAim.id == ActorId(actor)) OwnAimRelease(sim);   /* the aim mode ends now, as on one PC */
         }

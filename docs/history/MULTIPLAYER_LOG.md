@@ -775,3 +775,9 @@ the host from live spawns, dropped. Stand: both map visits `# map digest equal: 
   in HookSceneCreate for a host scene line for its first scene (the save's map/bar). 1st try loaded only when the host
   entered the bar (took that scene line). Fix (11_scene.c): a loader map-save join's scenes are its own (solo); host missions
   still come by "mapmission" (mapJoin). Same test: gop hooks all in on Steam (`equip in, buy in, sell in`).
+
+## 2026-12-06 test (Coop 2.20.5, guest MotherFucker228) -> 2.20.6
+- Worked: bar join, host leaving its battle -> guest back via map save, map money follow, guest equipU gop, map-started mission join.
+- Runs 1-2 hung on loading: old dll 9935A820 (pre-2.20.5).
+- Desync in east_caribbea_02: host daisy (95) action list differs from the guest's: host cmd 5 i=13 n=tank_charge_hammer_01_rare / cmd 6 i=15 shifty, guest replay i=13 = shifty, i=15 = '?' (list shorter). Guest replayed by index -> wrong ability -> "DIFF: 2 actors of the host's state gone here" after the guest's shot, rejoin loop. Same i=13 shifty on the guest in the 12-05 log. Map digest (crew items +0x24) was equal, so the extra abilities come from something the digest doesn't cover (job rank/skills? persona upgrades?) - unknown.
+- 2.20.6: replay resolves the action by the host's name (`ReplayActionIndex`, 08_replay.c): "# FIX: replay N: actor A action X is i=.. here"; missing -> "# DIFF: replay N: actor A has no action X here ...; here: <list>" (next log names the missing abilities).
