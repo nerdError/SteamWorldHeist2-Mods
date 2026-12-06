@@ -886,3 +886,11 @@ refresh after an applied op (needs RE of the UI's refresh call).
 - Map digest gains `cog=<hash>` (CrewState+0x7e0 std::map persona -> record, set at record+0x90; layout in
   22_map_digest.c DigestCogs, G: tree node offsets = MSVC std::map, unverified in game).
 - Open: host's change on the guest's UI needs a menu reopen (data is applied; UI not refreshed).
+
+### Coop 2.20.17 (2026-12-06, untested)
+- Turn-end faction mismatch (17:22 guest logs, really 2.20.9): host had a cowbots turn after the crew turn, the guest's
+  game went straight to navy; replay waited 600 frames for cowbots, then "ended anyway" = ended the guest's navy turn ->
+  spawn wait 20 s, DIFFs. Now (08_replay.c): after 120 frames, if the turn here has begun and the host's NEXT end line is
+  for the faction on here, the host end is skipped (`# DIFF: replay n: the host's 'x' turn never came here`). Root
+  divergence there was crew action lists (perks/cogs, pre-2.20.13 sync). Crew UI refresh RE in MULTIPLAYER_MAP.md
+  "Crew UI refresh" (not built; needs a probe run).

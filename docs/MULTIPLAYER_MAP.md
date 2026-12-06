@@ -316,6 +316,16 @@ Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `
   0x1a8209), `0xdf610(set,index)` erase (off, ret 0x1a7fb2), then `0x55b790(CrewState,&persona)`; nothing else stored
   (free points derived). Not the roster entry (CrewState+0x368). gop op `cog <persona> <cog> <1|0>` (24_gop.c).
   Open: digest doesn't cover cogs; guest's cog UI may show the old state until reopened (G).
+- Crew UI refresh (S, 2026-12-06, not built): no vtable/RTTI/singleton for cog/loadout/equip UIs (plain structs, std::function
+  lambdas hold the UI pointer). Cog handler (lambda 0x1a7e00, built in 0x1a46b0) after 0x55b790: `0x1a5980(ui)` cog list
+  rebuild + `0x1a65a0(ui,&flag)` job/ability panel (flag = handler's [rbp-0x19], untraced); whole-screen populate
+  0x1a3410/0x1a62d0. Loadout: 0x197b70 ends with `0x191990(ui)` = refresh-if-dirty (byte [ui+0x78], children
+  [+0x2c8/+0x2d0/+0x2e0]). Utility equip handler 0x183e60: `0x17f990`,`0x181040`,`0x180150` on [rdi+8]; 0x1b15f9 path ends
+  `0x1ae830([rsi+8])`. Plan: capture ui ptr at those entries, call refresh on main thread after a remote op. Risk: menu
+  close fn unknown -> stale ptr. Probe first (rcx stable per open menu, cleared on close?), lines:
+  `0x1a5980 17 488bc4554154415541564157488d6c2490 cogrebuild`, `0x1a65a0 14 488bc45556574154415541564157 jobpanel`,
+  `0x17f990 16 488bc4554154415541564157488d68a1 equip_a`, `0x1ae830 15 48895c2408488974241048897c2418 equipslots`
+  (0x191990 not probeable: branch in prologue).
 - Static xref V: TakeFragments `0x142680` has exactly 2 callers: `0x150f3c` in ship upgrade build `0x150d90` (only caller: ship
   upgrade UI `0x1ccf90` at `0x1cd0cd`) and `0x49f2c7` in personal upgrade UI `0x49f1d0` (true entry, no direct callers = vtable).
   Both `0x151330` marks at `0x150f8d`/`0x49f377`; third caller `0x14f8b0` (loop, "celestial") = load/rebuild. So the addresses

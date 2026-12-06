@@ -398,6 +398,23 @@ static void Pump(void *sim)
         {
             static int waitFor = -1, waited;
             if (waitFor != scriptPos) { waitFor = scriptPos; waited = 0; }
+            /* The host's game had a turn this one skipped (cowbots, then navy on the host; navy at once here): ending
+             * it anyway ended the navy turn here, the host's navy end then hit the next turn, spawns diverged (2026-12-06
+             * guest logs 17:22, turn end 47). The host's next turn end being for the faction on here = skip this one. */
+            if (waited >= 120 && e->name[0] && TurnBegun(sim))
+            {
+                const char *here = FactionName(sim);
+                int k = scriptPos + 1;
+                while (k < scriptLen && script[k].kind != 'e') k++;
+                if (k < scriptLen && script[k].name[0] && strcmp(script[k].name, here) == 0)
+                {
+                    NetLog("# DIFF: replay %d: the host's '%s' turn never came here (turn here '%s', the host's next end is for it): skipped",
+                           scriptPos + 1, e->name, here);
+                    scriptPos++;
+                    idle = 0;
+                    return;
+                }
+            }
             if (++waited < 600) { idle = 0; return; }
             if (waited == 600) NetLog("# DIFF: replay %d: the turn the host ended never began here, ended anyway", scriptPos + 1);
         }
