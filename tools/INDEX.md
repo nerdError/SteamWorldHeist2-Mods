@@ -12,5 +12,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 - `nettest_keys.ps1` (41) — Real Windows input (PostMessage) into a stand game during its opening dialogue: for runs with
   30 Key · 37 Click
 - `nettest_stand.sh` (21) — Network test on the test stand (docs/MULTIPLAYER.md, "Test stand"): host and guest are two games of ONE GOG copy
-- `package.ps1` (291) — Builds everything into dist\: SWH2-ModPack-<ver>\ ready folder: its contents go straight into the game folder (SWH2ModLoader\ + Mods\<all mods>\ + RE…
-  59 Invoke-Dotnet · 66 Get-SourceHash · 82 Get-Cached · 101 New-Zip · 215 Get-Entry · 234 Get-ProcessesIn · 239 Deploy-To
+- `package.ps1` (297) — Builds everything into dist\: SWH2-ModPack-<ver>\ ready folder: its contents go straight into the game folder (SWH2ModLoader\ + Mods\<all mods>\ + RE…
+  61 Invoke-Dotnet · 68 Get-SourceHash · 84 Get-Cached · 103 New-Zip · 217 Get-Entry · 236 Get-ProcessesIn · 241 Deploy-To
