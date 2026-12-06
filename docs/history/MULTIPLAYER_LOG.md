@@ -836,3 +836,11 @@ skipped (guest stuck until host skipped); desyncs + "catching up" freeze; reaper
   guest on a fresh join lands in the sub (wants auto-exit to the map); start dialog waits for the host's skip
   (guest conv state 5, held 1250 frames); catchup 31 s = 20 s wait for host's spawn 1 after a turn-begin faction
   mismatch (navy vs cowbots, replay 47).
+
+## Coop 2.20.11 (2026-12-06, no human test): map loot mirrored
+- Map loot = encounter type 2 taken through StartEncounter 0x69e2d0 (WorldMapUI interact, not collision): GiveLoot
+  0x13f410 in 0x6a2870, contents rolled from the game RNG at pickup (0x6a2500), entity destroyed by lambda 0x6a54d0
+  (0x2a0660 on [[sim+8]+0x10]+0xa88, then 0x5716b0). New 25_map_loot.c: host logs "maploot id x y depth z w" (place,
+  sub depth, RNG before the call); guest finds its encounter at that place (0x69cf30), sets RNG, runs the same
+  StartEncounter. Guest's own loot pickups swallowed while following (MapQuiet). Check in logs: "# the host picked up
+  map loot", "# ERROR: the host's map loot ... no loot here".

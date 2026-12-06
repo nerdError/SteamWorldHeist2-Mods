@@ -41,6 +41,7 @@ static void SpawnReport(void);
 static void SpawnInstall(void);
 
 static void MissionInstall(void);
+static void LootInstall(void);
 static EnemySlot *EnemySlotOf(int id, int add)
 {
     unsigned h = (unsigned)id * 2654435761u;
@@ -264,6 +265,7 @@ static void EnemyInstall(void)
     if (ExeRva(RVA_MapRigidTable)) mapRigidTable = (MapTableOf_t)((char *)base + ExeRva(RVA_MapRigidTable));
     SpawnInstall();
     MissionInstall();
+    LootInstall();
     quietReal[0] = (MapUpdate_t)InlineHook(RVA_MapEnemyUpdate, enemy, sizeof enemy, (void *)QuietEnemy);
     quietReal[1] = (MapUpdate_t)InlineHook(RVA_MapMoveUpdate, enemy, sizeof enemy, (void *)QuietMove);   /* same prologue */
     quietReal[2] = (MapUpdate_t)InlineHook(RVA_MapBehaviorUpdate, behavior, sizeof behavior, (void *)QuietBehavior);

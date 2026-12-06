@@ -36,10 +36,10 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   35 MapRead() · 44 MapClassOf() · 57 MapPos() · 72 MapDefName() · 83 MapHex() · 96 MapDump() · 152 HookMapUpdate() · 181 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (349) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  44 MapTableOf() · 60 MapEachIn() · 77 MapFindFn() · 86 MapComponentOf() · 94 FollowScene() · 103 FollowStart() · 117 FollowForget() · 123 FollowFromLine() · 149 FollowRead() · 187 FollowDist() · 197 MapPlace() · 229 MapExtrapolate() · 244 FollowSample() · 271 FollowWrite() · 282 FollowTick() · 344 NetMapFollow()
-- `19_map_enemies.c` (272) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
-  44 EnemySlotOf() · 61 MapFindIn() · 68 MapTableCall() · 76 EnemyStart() · 95 EnemyFlush() · 103 EnemyScanFn() · 145 EnemyScan() · 169 EnemyLine() · 191 EnemyApply() · 215 EnemySumFn() · 229 EnemyReport() · 243 MapQuiet() · 248 QuietCall() · 259 EnemyInstall()
+- `18_map_follow.c` (353) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  46 MapTableOf() · 62 MapEachIn() · 79 MapFindFn() · 88 MapComponentOf() · 96 FollowScene() · 105 FollowStart() · 119 FollowForget() · 125 FollowFromLine() · 151 FollowRead() · 190 FollowDist() · 200 MapPlace() · 232 MapExtrapolate() · 247 FollowSample() · 274 FollowWrite() · 285 FollowTick() · 348 NetMapFollow()
+- `19_map_enemies.c` (274) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
+  45 EnemySlotOf() · 62 MapFindIn() · 69 MapTableCall() · 77 EnemyStart() · 96 EnemyFlush() · 104 EnemyScanFn() · 146 EnemyScan() · 170 EnemyLine() · 192 EnemyApply() · 216 EnemySumFn() · 230 EnemyReport() · 244 MapQuiet() · 249 QuietCall() · 260 EnemyInstall()
 - `20_map_spawn.c` (362) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
   46 SpawnKnow() · 58 SpawnEntSim() · 66 MapDepthOf() · 73 SpawnDefinition() · 91 SpawnStart() · 98 SpawnBaselineFn() · 108 SpawnQueue() · 121 SpawnDestroy() · 127 SpawnDo() · 174 SpawnScanFn() · 192 SpawnTick() · 217 SpawnSetDepth() · 228 SpawnPlayerSim() · 247 SpawnPlayerDepth() · 282 SpawnPickFn() · 296 SpawnSelfTest() · 329 MapDay() · 339 SpawnReport() · 350 SpawnInstall()
 - `21_map_mission.c` (240) — World map -> mission together (docs/MULTIPLAYER_MAP.md P3), netplay on.
@@ -50,3 +50,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
 - `24_gop.c` (374) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
   58 GopIsUi() · 68 GopInventoryEntry() · 82 GopRun() · 142 GopSend() · 165 GopLogLocal() · 170 GopGuestInterceptsNow() · 176 GopPersona() · 187 HookEquipU() · 199 HookVendorBuy() · 215 HookSellPrice() · 221 HookRemoveItem() · 233 GopFromLine() · 264 GopGuestPump() · 278 GopFailFromLine() · 285 GopHostPump() · 313 GopSceneCampaign() · 324 GopSceneTick() · 337 GopStage() · 346 GopTestTick() · 355 GopInstall()
+- `25_map_loot.c` (113) — World map loot pickups mirrored to the guest, netplay on.
+  24 LootRead() · 35 LootLog() · 49 HookStartEncounter() · 65 LootFromLine() · 74 LootTick() · 106 LootInstall()
