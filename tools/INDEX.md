@@ -2,6 +2,7 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
+- `coop_regress.sh` (32) — Coop regression suite on the test stand (docs/plans/coop_stabilize.md S1): named scenarios = nettest_stand.sh args,
 - `coop_triage.py` (61) — !/usr/bin/env python3
   12 load() · 20 main()
 - `gen_code_index.py` (188) — Writes INDEX.md into every source folder: each file's one-line summary and its symbols with line numbers, so an assistant can jump straight to `file:…
