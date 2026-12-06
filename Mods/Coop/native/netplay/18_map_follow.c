@@ -366,9 +366,10 @@ static void FollowTick(char *sim, int post)
 /* Input lock (swh2coop.c): the guest is on its map, connected, and has the host's sub (fresh, or its last place while the
  * host is in a bar / shop / mission: the guest waits there instead of sailing off alone). Not while the map stands (dt
  * 0): the crew / cog menus over the map scroll with the same keys and buttons, and the Esc/Start toggle lost track of them
- * (B / Esc going back one level "closed" it: no scrolling the lists until the menu was opened again, 2026-12-06). */
+ * (B / Esc going back one level "closed" it: no scrolling the lists until the menu was opened again). The crew / cog
+ * menus keep the map running (dt > 0): the game's own map-menu query (mapUiOpen) frees the input then. */
 int NetMapFollow(void)
 {
     ULONGLONG now = GetTickCount64();
-    return me == 2 && followPos && followSnap.have && NetTcpState() == NET_TCP_CONNECTED && mapTick && now - mapTick < 300 && now - mapRunTick < 300;
+    return me == 2 && followPos && followSnap.have && NetTcpState() == NET_TCP_CONNECTED && mapTick && now - mapTick < 300 && now - mapRunTick < 300 && !mapUiOpen;
 }

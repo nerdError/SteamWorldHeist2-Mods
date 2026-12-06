@@ -55,6 +55,7 @@ static int combatScene = -1;
 static ULONGLONG battleTick, sceneTick;
 static ULONGLONG mapTick;   /* world map frame heartbeat (HookMapUpdate, 16_map_probe.c) */
 static ULONGLONG mapRunTick;   /* last map frame with a non-zero dt (paused / a menu over the map: 0, guessed) */
+static int mapUiOpen;   /* a menu over the world map (crew / loadout / cogs / pause): the game reads no sailing input (12_menu_session.c) */
 static wchar_t combatPath[MAX_PATH];
 #define COMBAT_WAIT 180
 /* Guest: a scene of this game alone (the world map, its own bar / submarine / shop, a mission it started itself): the

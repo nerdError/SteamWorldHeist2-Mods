@@ -894,3 +894,16 @@ refresh after an applied op (needs RE of the UI's refresh call).
   for the faction on here, the host end is skipped (`# DIFF: replay n: the host's 'x' turn never came here`). Root
   divergence there was crew action lists (perks/cogs, pre-2.20.13 sync). Crew UI refresh RE in MULTIPLAYER_MAP.md
   "Crew UI refresh" (not built; needs a probe run).
+
+### Coop 2.20.18 (2026-12-06, untested)
+2.20.17 human test (23:04-23:19 guest clock): first join from a sub save while host on map -> guest couldn't walk; guest
+re-entered / entered a bar alone (its sub waited at the host's bar door 15 s, then its own game loaded the bar) -> frozen
+poses; host bar buys (ops 63-73) never reached the guest; arrows in crew/cog menus over the map dead (map never stood,
+dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the battle unwon (host_left, expected).
+- Pose hooks zeroed the frame's dt whenever netplay was on, also in solo scenes (no PoseStep there) -> `LockstepWorld()`
+  (10_world.c): solo scenes and a guest's non-combat scene go by the frame (world + poses), no step cap.
+- Solo scene (guest) reads host ops too (`GopSceneTick` from the solo branch unless map frames are ticking).
+- Map menu: GameState input pass 0xc1ca0 skips sailing step 0x6c5630 when `0x6ef420([[GS+0xf0]+0x420])` is true;
+  `MapUiWatch` (12_menu_session.c) -> `mapUiOpen` -> NetMapFollow false (guest log `# map menu open/closed`).
+- Not done: hat sync (no op), ship jerk (follow stats fine except 0.8 s stalls; needs probe drift line), floating
+  "other player did X" text (user wish).

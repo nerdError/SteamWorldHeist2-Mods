@@ -92,6 +92,25 @@ void NetQuitToMenu(void)
     NetLog("# asked to quit to the main menu");
 }
 
+/* GameState input pass 0xc1ca0 skips the sub's sailing step (0x6c5630) when 0x6ef420(mapUi) says a map menu is open;
+ * mapUi = [[GameState+0xf0]+0x420] (map object), only on the map ([+0xe8] set, [+0x110] 2..3). Pure query. */
+#define RVA_MapUiOpen 0x6ef420
+typedef unsigned char (*MapUiOpen_t)(void *ui);
+static void MapUiWatch(char *g)
+{
+    int open = 0, level = *(int *)(g + 0x110);
+    DWORD fn = ExeRva(RVA_MapUiOpen);
+    if (fn && (level == 2 || level == 3) && *(void **)(g + 0xe8))
+        __try
+        {
+            char *map = *(char **)(g + 0xf0), *ui = map ? *(char **)(map + 0x420) : NULL;
+            open = ui && ((MapUiOpen_t)(base + fn))(ui);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { static int told; if (!told++) NetLog("# ERROR: map menu query faulted"); }
+    if (open != mapUiOpen && me) NetLog("# map menu %s", open ? "open: sailing input free" : "closed");
+    mapUiOpen = open;
+}
+
 static ULONG_PTR HookGameUpdate(void *game, void *dt)
 {
     ULONG_PTR r = realGameUpdate(game, dt);
@@ -100,6 +119,7 @@ static ULONG_PTR HookGameUpdate(void *game, void *dt)
     menuSince = 0;
     gameTick = GetTickCount64();
     gameLevel = *(int *)((char *)game + 0x110);
+    MapUiWatch((char *)game);
     int battle = *(int *)((char *)game + 0x110) <= 1, ticking = battleTick && GetTickCount64() - battleTick < 1000;
     if (saveAfterCheckpoint == 2 && battle && ticking && battleTick > checkpointSceneAt)
     {

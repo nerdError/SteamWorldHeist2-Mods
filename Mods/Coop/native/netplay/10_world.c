@@ -13,7 +13,14 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         mainSim = sim;   /* the one tactics world (previews run on copies) */
         if (mapJoin) { mapJoin = 0; NetLog("# the host's mission from the map runs here (%d scene lines of the host taken)", scenePos); }
         mainSimScene = scenesMade;
-        if (soloScene) { SoloTick(sim); return realSimUpdate(sim, arg); }
+        if (soloScene)
+        {
+            SoloTick(sim);
+            /* A bar / shop / submarine entered alone: the host's shop and crew ops still apply (the map frames read
+             * them themselves: not both). */
+            if (!mapTick || GetTickCount64() - mapTick > 300) GopSceneTick();
+            return realSimUpdate(sim, arg);
+        }
         ScanActors(sim);
         static unsigned sceneFrames;
         static int sceneSeen = -1;
@@ -126,15 +133,19 @@ static int poseSteps;   /* both hooks in: the poses go with the world steps */
 #define RVA_ActorPoseFrameRet 0xc3dec   /* return addresses of the frame's calls in 0xc3ad0 */
 #define RVA_SkinnedFrameRet 0xc3e02
 
+/* The world goes by fixed steps (HookWorldUpdate): the poses with it, the frame's own pose call does nothing. Not in a
+ * scene the world goes by the frame (solo scene, a guest's bar / submarine): poses froze there (2026-12-06). */
+static int LockstepWorld(void) { return mode != NET_OFF && !soloScene && !(guest && combatScene == 0); }
+
 static void HookActorPose(void *sim, float dt, float x)
 {
-    if (poseSteps && mode != NET_OFF && (char *)_ReturnAddress() == atActorPoseFrameRet) dt = 0;
+    if (poseSteps && LockstepWorld() && (char *)_ReturnAddress() == atActorPoseFrameRet) dt = 0;
     realActorPose(sim, dt, x);
 }
 
 static void HookSkinned(void *sim, float dt, float x)
 {
-    if (poseSteps && mode != NET_OFF && (char *)_ReturnAddress() == atSkinnedFrameRet) { frameX = x; dt = 0; }
+    if (poseSteps && LockstepWorld() && (char *)_ReturnAddress() == atSkinnedFrameRet) { frameX = x; dt = 0; }
     realSkinned(sim, dt, x);
 }
 
@@ -437,6 +448,10 @@ static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
 {
     if (mode == NET_OFF || soloScene || !dt || Origin() == ORIGIN_PREVIEW) return realWorldUpdate(world, game, dt);
     convWorld = world;
+    /* Guest in a bar / submarine / shop: nothing there is the host's (it neither waits for nor follows this game), so
+     * the world goes by the frame. Held at the host's steps it stood still once the host had left that scene (first
+     * join from a submarine save, the host on the map: the guest could not walk, 2026-12-06). */
+    if (!LockstepWorld()) return realWorldUpdate(world, game, dt);
     float d = dt->dt;
     if (!(d > 0)) d = 0;
     if (d > 0.1f) d = 0.1f;
