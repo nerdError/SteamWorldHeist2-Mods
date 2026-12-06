@@ -768,3 +768,10 @@ the host from live spawns, dropped. Stand: both map visits `# map digest equal: 
 ## Coop 2.20.4 (2026-12-05, no human test yet)
 - gop sell/equipU hooks not installed = call probe (15_probe.c, stale `swh2_probe.txt` listing `removeitem`/`equipu`) hooked those functions BEFORE GopInstall, so its prologue check failed. Fixed: probe file is read in ProbeInstall, its hooks go in last (`ProbeHooks`, end of NetInstall). Stand run: `# gop hooks: equip in, buy in, sell in` on both; host applied guest equipu/buy/sell, 0 DIFF. Eq-only DIFF after host equip had the same cause (host equipU unhooked -> no `op` line).
 - Old crash on quit mid-load (guest quit to menu while the battle loaded): quit signal now waits until the battle ticks (battleTick) / the map runs (mapTick, moved to 01_state.c), or the scene object existed 5 s.
+
+## Coop 2.20.5 (2026-12-06, after human test on 2.20.4)
+- Guest joining on the map hung on the loading screen (both tries; 2nd try host in a bar): 2.20.3's fresh map save makes the
+  replay start after the host's last scene line, but a loader join from a "map" save (joinedMid 0) still waited up to 180 s
+  in HookSceneCreate for a host scene line for its first scene (the save's map/bar). 1st try loaded only when the host
+  entered the bar (took that scene line). Fix (11_scene.c): a loader map-save join's scenes are its own (solo); host missions
+  still come by "mapmission" (mapJoin). Same test: gop hooks all in on Steam (`equip in, buy in, sell in`).

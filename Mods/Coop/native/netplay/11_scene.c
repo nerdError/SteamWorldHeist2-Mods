@@ -187,8 +187,10 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         }
         /* Only the first scene of the game waits for the host's: later ones are the world map (it is a scene too: a
          * guest back on the map hung on a black screen until the host made one) or battles joined from the host's
-         * save (joinedMid, above). */
-        else if (scenesMade && !mapJoin)
+         * save (joinedMid, above). A loader join from a map save: its first scene is that save's map / bar / submarine,
+         * never a host mission (those come by "mapmission" = mapJoin). The fresh map save starts the replay after the
+         * host's last scene line, so waiting here hung the loading screen until the host loaded another scene. */
+        else if ((scenesMade || loaderSave) && !mapJoin)
         {
             NetLog("# a scene of this game alone (the world map, a bar, the submarine): not the host's, the netplay stands aside");
             soloScene = 1;
