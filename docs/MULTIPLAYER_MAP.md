@@ -300,6 +300,19 @@ Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `
   `0x1caf3b`/`0x1c82c2`/`0x19896a` = ship equipment UI (a2 = slot 7/8, a3 = item id 0x100/0xc5) → equipw is ship equipment,
   not crew weapons. `additem` also from `0x6a2cac` (loot/reward, items 0x4d1, 0x48f). `0x143790` = component getter (V, not a setter; its `0x181159` hits = equipment stats UI); `0xe0310` = vector clear (V). Never hit: `shipup 0x150d90`, `shipbuilt 0x151330`, `persupg 0x49f1d0` (UI fn; hook on the wrong
   function or the action goes elsewhere) — find the real commit via TakeFragments `0x142680` caller probe instead.
+
+**Job/cog probe run (2026-12-06, 1 game, user changed a job + toggled a cog).** V = observed in probe log, S = static read.
+- Probe list lines must be `rva len hex name` (`python tools/re/probe_list.py 0xRVA:name`); bare `rva:name` is skipped silently.
+- Job change: `refreshcrew 0x55b790` from `0x197cb0`. Caller (S): job entry list (stride 0x58, job id at +0x20) -> if new
+  job != `[entry+0x20]`: `0xdb280([campaign+0x260], job, r15)` check -> `0x142c10(rcx=persona wrapper, edx=job)` (clears that
+  job id out of the persona's job slots `[[rcx+0x10]+0x368..0x370]` stride?, +0x20 / +0x24..+0x30) -> `[entry+0x20]=job` ->
+  `0x55b790([rbx+0x10], &persona)`. V (caller), S (rest). Job id = int; job setter candidate = this block 0x197c6b..0x197cb0.
+- Cog toggle: `refreshcrew` from `0x1a8235` (turn on) and `0x1a7fe1` (turn off), a2 = persona string. V. Static (S):
+  `0x116800(table,&name)` = cog definition lookup, cost `[def+0x48][i].+0x20` vs free points `[rbp-9]`; set = `r14+0x90`
+  (r14 origin not traced); `0xdfa10(set,&name)` find, `0xdf610(set,it)` erase (off), `0xdcc30(set,&out,&name)` insert (on).
+  Ops plan: hook `0xdcc30`/`0xdf610` from 0x1a8209/0x1a7fb2 and `0x142c10` from 0x197c95; guest sends `cog <persona> <name>
+  on|off` / `job <persona> <id>`; host runs it. Open: owner of the cog set (persona record?), how to reach it from campaign +
+  persona name (crew lookup `0x1185b0`).
 - Static xref V: TakeFragments `0x142680` has exactly 2 callers: `0x150f3c` in ship upgrade build `0x150d90` (only caller: ship
   upgrade UI `0x1ccf90` at `0x1cd0cd`) and `0x49f2c7` in personal upgrade UI `0x49f1d0` (true entry, no direct callers = vtable).
   Both `0x151330` marks at `0x150f8d`/`0x49f377`; third caller `0x14f8b0` (loop, "celestial") = load/rebuild. So the addresses
