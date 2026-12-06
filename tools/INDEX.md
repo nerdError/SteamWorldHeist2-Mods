@@ -2,6 +2,8 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
+- `coop_triage.py` (61) — !/usr/bin/env python3
+  12 load() · 20 main()
 - `gen_code_index.py` (188) — Writes INDEX.md into every source folder: each file's one-line summary and its symbols with line numbers, so an assistant can jump straight to `file:…
   26 clean() · 34 file_summary() · 97 symbols() · 146 tracked_files() · 151 main()
 - `gen_file_index.py` (146) — Generates docs/FILE_INDEX.md: a complete, machine-made index of every file SteamWorld Heist 2 ships in Bundle/Core (Game.pak, Game2.pak and loose fol…
@@ -9,7 +11,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 - `make_icon.ps1` (101) — Draws the mod loader icon (brass cog on a dark steel plate) and writes SWH2.ModLoader\app.ico with 16/24/32/48/64/256 px images (PNG-compressed entri…
   13 New-RoundedRect · 24 New-Cog · 40 New-IconBitmap
 - `nettest_cycle.sh` (23) — Unattended netplay test cycle (docs/MULTIPLAYER.md, "Automated run"): checks that the built Coop dll really
-- `nettest_keys.ps1` (41) — Real Windows input (PostMessage) into a stand game during its opening dialogue: for runs with
+- `nettest_keys.ps1` (44) — Real Windows input (PostMessage) into a stand game during its opening dialogue: for runs with
   30 Key · 37 Click
 - `nettest_stand.sh` (21) — Network test on the test stand (docs/MULTIPLAYER.md, "Test stand"): host and guest are two games of ONE GOG copy
 - `package.ps1` (297) — Builds everything into dist\: SWH2-ModPack-<ver>\ ready folder: its contents go straight into the game folder (SWH2ModLoader\ + Mods\<all mods>\ + RE…

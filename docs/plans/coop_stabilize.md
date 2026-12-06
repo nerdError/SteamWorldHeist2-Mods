@@ -22,7 +22,7 @@
 5. Bug backlog lives in one table (below); each item: status evidence / repro / fixed / verified-human.
 
 ## Stages
-- **S0 [sonnet] Evidence.** (a) Mark key (F9, both games): writes `# MARK n` + state snapshot (place, scene, follow/mute,
+- **S0 [sonnet] Evidence. DONE 2026-12-06 (F9 = netplay/26_marks.c, `# MARK n` / `# hb:` lines go to history log; tools/coop_triage.py; `nettest_keys.ps1 -Do mark`; stand-verified on host, guest same code, build not versioned).** (a) Mark key (F9, both games): writes `# MARK n` + state snapshot (place, scene, follow/mute,
   map menu open, frame dt, last op n, replay offset, digest) into both logs; user reports "mark 3 = guest can't walk".
   (b) 5 s heartbeat line with the same snapshot (catches silent freezes). (c) `tools/coop_triage.py host.log guest.log`
   -> merged timeline by clock offset, marks with +-10 s context, counts of ERROR/DIFF/refused/faulted. Gate: stand run

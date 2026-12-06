@@ -566,6 +566,7 @@ static void GuestHostWatch(void)
 }
 
 static void CampaignWatch(void);
+static void HeartbeatWatch(void);
 static void CampaignStore(const char *data, int len);
 
 void NetIdle(void)
@@ -574,6 +575,7 @@ void NetIdle(void)
     if (me) { StateWatch(); GuestLogFlush(); }
     if (me == 2 && live) GuestHostWatch();
     CampaignWatch();
+    HeartbeatWatch();
     if (me != 1 && SteamNetAvailable()) SteamJoinWatch();
     if (me == 2) SteamVersionCheck();
     if (me != 2 || !live || !guestSlotPath[0]) return;

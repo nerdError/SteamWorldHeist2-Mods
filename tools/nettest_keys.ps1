@@ -37,4 +37,7 @@ function Key($vk, [int]$ms = 120) {
 function Click { $l = [IntPtr](300 -bor (300 -shl 16)); [void][NetKeys]::PostMessage($h, 0x200, [IntPtr]0, $l); [void][NetKeys]::PostMessage($h, 0x201, [IntPtr]1, $l); Start-Sleep -Milliseconds 120; [void][NetKeys]::PostMessage($h, 0x202, [IntPtr]0, $l) }
 "$Who pid $($p.Id) window ${h}: $Do"
 if ($Do -eq "hold") { Key 0x43 3000; exit }
+if ($Do -eq "mark") { Key 0x78 }   # F9: evidence mark (docs/plans/coop_stabilize.md S0)
+else {
 for ($n = 0; $n -lt $Count; $n++) { if ($Do -eq "click") { Click } else { Key 0x20 }; Start-Sleep 3 }
+}
