@@ -17,6 +17,7 @@
 #define RVA_RemoveItem 0x13fca0
 #define RVA_AddItem 0x13f410
 #define RVA_TakeMoney 0x141f50
+#define RVA_SellPrice 0x140920   /* (campaign, inventory entry): GiveMoney(sell price), returns it; the UI calls it before RemoveItem */
 #define GOP_OP 160
 #define GOP_TEST_MAX 8
 #define GOP_TEST_GAP_MS 3000
@@ -28,6 +29,7 @@ typedef ULONG_PTR (*GopBuy_t)(void *vendor, ULONG_PTR flag);
 typedef ULONG_PTR (*GopRemove_t)(void *campaign, int id);
 typedef ULONG_PTR (*GopAddItem_t)(void *campaign, void *out, const void *entry);
 typedef ULONG_PTR (*GopTakeMoney_t)(void *campaign, int amount);
+typedef int (*GopSellPrice_t)(void *campaign, const void *entry);
 
 typedef ULONG_PTR (*GopCtxInit_t)(char *ctx, void *scene, void *data, void *x);
 static GopCtxInit_t realCtxInitA, realCtxInitB;
@@ -35,6 +37,7 @@ static char *gopSceneCtx;   /* newest scene context: the running scene's (bar, s
 static GopEquipU_t realEquipU;
 static GopBuy_t realBuy;
 static GopRemove_t realRemove;
+static GopSellPrice_t realSellPrice;
 static GopAddItem_t gopAddItem;
 static GopTakeMoney_t gopTakeMoney;
 static int gopApplying;              /* this game runs an op itself: the hooks pass through and log nothing */
@@ -58,7 +61,22 @@ static int GopIsUi(DWORD from, const DWORD *list, int n)
     return 0;
 }
 static const DWORD gopEquipCallers[] = { 0x1b15f9, 0x183ebf };
-static const DWORD gopSellCallers[] = { 0x1951b5 };
+static const DWORD gopSellCallers[] = { 0x1951b5, 0x1b3a56 };        /* RemoveItem from the shop sell UIs 0x194f20 / 0x1b3940 */
+static const DWORD gopSellPriceCallers[] = { 0x1951a9, 0x1b3a3e };   /* their SellPrice calls, just before */
+
+/* Inventory entry with this id (layout: DigestInventory, 22_map_digest.c), NULL if none. */
+static char *GopInventoryEntry(char *campaign, int id)
+{
+    char *state = NULL, *at = NULL, *end = NULL;
+    if (!MapRead(campaign + 0x10, &state, 8) || !state) return NULL;
+    if (!MapRead(state + 0x260 + 0x28, &at, 8) || !MapRead(state + 0x260 + 0x30, &end, 8) || end < at || (end - at) % 0x30) return NULL;
+    for (; at < end; at += 0x30)
+    {
+        int entryId;
+        if (MapRead(at, &entryId, 4) && entryId == id) return at;
+    }
+    return NULL;
+}
 
 /* Runs one op on this game's campaign. 0 = refused/failed, why says. Calls the originals (the trampolines). */
 static int GopRun(char *campaign, const char *op, int check, char *why)
@@ -108,9 +126,11 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
     }
     if (sscanf(op, "sell %d", &id) == 1)
     {
-        if (!realRemove) { strcpy(why, "not hooked"); return 0; }
+        if (!realRemove || !realSellPrice) { strcpy(why, "not hooked"); return 0; }
+        char *entry = GopInventoryEntry(campaign, id);
+        if (!entry) { sprintf(why, "no item %d", id); return 0; }
         gopApplying = 1;
-        __try { realRemove(campaign, id); } __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(why, "sell faulted"); }
+        __try { realSellPrice(campaign, entry); realRemove(campaign, id); } __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(why, "sell faulted"); }
         gopApplying = 0;
         return !why[0];
     }
@@ -190,9 +210,17 @@ static ULONG_PTR HookVendorBuy(void *vendor, ULONG_PTR flag)
     return r;
 }
 
+/* The guest's sell UI: no local credit - the sell op credits both games (GopRun). The UIs ignore the return or only
+ * total it for display. */
+static int HookSellPrice(void *campaign, const void *entry)
+{
+    if (me && !gopApplying && GopIsUi(GopCaller(_ReturnAddress()), gopSellPriceCallers, 2) && GopGuestInterceptsNow()) return 0;
+    return realSellPrice(campaign, entry);
+}
+
 static ULONG_PTR HookRemoveItem(void *campaign, int id)
 {
-    int ui = me && !gopApplying && GopIsUi(GopCaller(_ReturnAddress()), gopSellCallers, 1);
+    int ui = me && !gopApplying && GopIsUi(GopCaller(_ReturnAddress()), gopSellCallers, 2);
     char op[GOP_OP];
     if (ui) { _snprintf(op, sizeof op, "sell %d", id); op[sizeof op - 1] = 0; }
     if (ui && GopGuestInterceptsNow()) { GopSend(op); return 0; }
@@ -337,6 +365,8 @@ static void GopInstall(void)
     realEquipU = (GopEquipU_t)InlineHook(RVA_EquipU, equipU, sizeof equipU, (void *)HookEquipU);
     realBuy = (GopBuy_t)InlineHook(RVA_VendorBuy, vendorBuy, sizeof vendorBuy, (void *)HookVendorBuy);
     realRemove = (GopRemove_t)InlineHook(RVA_RemoveItem, removeItem, sizeof removeItem, (void *)HookRemoveItem);
+    static const unsigned char sellPrice[] = { 0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x30, 0x48, 0x83, 0x7a, 0x20, 0x10 };
+    realSellPrice = (GopSellPrice_t)InlineHook(RVA_SellPrice, sellPrice, sizeof sellPrice, (void *)HookSellPrice);
     if (probeLog) fprintf(probeLog, "# gop hooks: equip %s, buy %s, sell %s, add/take money %s, scene ctx %s/%s\n", realEquipU ? "in" : "NOT in", realBuy ? "in" : "NOT in",
                           realRemove ? "in" : "NOT in", gopAddItem && gopTakeMoney ? "mapped" : "NOT mapped", realCtxInitA ? "in" : "NOT in", realCtxInitB ? "in" : "NOT in");
     if (!realCtxInitA || !realCtxInitB) NetLog("# ERROR: gop scene context hooks not installed: shop ops can't run in the shop");

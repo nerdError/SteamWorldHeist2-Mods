@@ -132,6 +132,15 @@ static void MissionFromLine(const char *p, long long hostByte)
         return;
     }
     if (strcmp(mapMission.name2, "-") == 0) mapMission.name2[0] = 0;
+    /* Interiors (bar / shop / roaming scene, entity template WM_ROAMING; names end _bar, _shop, _roaming_NN): each game
+     * has its own (docs/MULTIPLAYER_MAP.md P6 not built). Following the host in made the host's exit look like "left its
+     * battle" -> the guest quit to the main menu (2026-12-06 play test). The guest waits on the map. */
+    const char *tail = strrchr(mapMission.name, '_');
+    if (tail && (strcmp(tail, "_bar") == 0 || strcmp(tail, "_shop") == 0 || strstr(mapMission.name, "_roaming_")))
+    {
+        NetLog("# the host enters %s (an interior): not followed, this game stays on the map", mapMission.name);
+        return;
+    }
     /* "?" = the host couldn't read it: keep ours. "-" = empty: both fill it from the shared roster. */
     mapMission.crewCount = 0;
     mapMission.crewSet = strcmp(crew, "?") != 0;

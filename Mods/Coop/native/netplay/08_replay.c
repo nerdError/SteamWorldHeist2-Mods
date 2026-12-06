@@ -133,6 +133,19 @@ static void HostPlay(void *sim, const char *line)
         if (gf == refusedFrame) { Refuse(ao, gf, "chain", "the command before it in that frame was refused"); return; }
         int node = MoveDestination(type, data, len), taken = node >= 0 ? DestinationTaken(sim, node) : 0;
         if (taken && taken != id) { Refuse(ao, gf, "cell", "the host's crewmate went to that cell meanwhile"); return; }
+        const char *pn = strstr(line, " n=");
+        if (pn && index != INDEX_WAIT && pn[3] && pn[3] != '?' && pn[3] != '@')
+        {
+            char here[64];
+            ActionName(actor, index, here, sizeof here);
+            if (strcmp(here, pn + 3) != 0)
+            {
+                int at = ActionIndexByName(actor, pn + 3);
+                if (at < 0) { Refuse(ao, gf, "noaction", "the crewmate has no such action here"); return; }
+                NetLog("# the guest's %s is i=%d here (its i=%d is %s here)", pn + 3, at, index, here);
+                index = at;
+            }
+        }
         otherActive = id;   /* the other player's crewmate: the host's camera follows it when its own crew is done */
         if (index == INDEX_WAIT)
         {

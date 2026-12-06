@@ -19,6 +19,7 @@ typedef struct { float x, y, hx, hy, vx, vy; int have, depth, day; ULONGLONG at,
 static MapSnap followSnap;       /* newest */
 static MapSnap followRing[FOLLOW_RING];   /* recent snapshots, oldest first */
 static int followRingLen;
+static long long followClock;    /* guest tick - host t, smoothed (FollowFromLine); valid while followRingLen */
 static long long followOffset = -1;
 static ULONGLONG followNextSnap, followNextLog, followNextRead;
 static char *followPos, *followBody, *followActor;   /* player components (node + 0x18), found on map entry */
@@ -128,6 +129,14 @@ static void FollowFromLine(const char *p)
     s.have = 1;
     s.at = GetTickCount64();
     if (followRingLen && s.t <= followRing[followRingLen - 1].t) followRingLen = 0;   /* the host's clock restarted */
+    {
+        /* Follows the least delayed line but moves at most a few ms per snapshot: a jump of the clock offset (the
+         * fastest line leaving a window) moved the interpolated sub by |v| * jump - a visible jerk. */
+        long long d = (long long)s.at - (long long)s.t;
+        if (!followRingLen) followClock = d;
+        else if (d < followClock) followClock -= d < followClock - 3 ? 3 : followClock - d;
+        else followClock += 1;
+    }
     if (followRingLen == FOLLOW_RING) memmove(followRing, followRing + 1, sizeof followRing - sizeof *followRing), followRingLen--;
     followRing[followRingLen++] = s;
     followSnap = s;
@@ -231,15 +240,11 @@ static void MapExtrapolate(const MapSnap *s, ULONGLONG now, float *state, float 
 }
 
 /* The host's sub at now, interpolated between the snapshots around host time - FOLLOW_DELAY_MS. Host time = guest time -
- * the smallest (read here - host t) of the ring: the least delayed line, so the read jitter (FOLLOW_READ_MS, TCP/file
- * batches) doesn't move the sub (each new snapshot restarting the extrapolation from its read time made it jerk). */
+ * followClock (~ the least delayed line), so the read jitter (FOLLOW_READ_MS, TCP/file batches) doesn't move the sub. */
 static void FollowSample(ULONGLONG now, float *state, float *vel)
 {
     const MapSnap *a, *b;
-    long long offset = (long long)followRing[0].at - (long long)followRing[0].t;
-    for (int i = 1; i < followRingLen; i++)
-        if ((long long)followRing[i].at - (long long)followRing[i].t < offset) offset = (long long)followRing[i].at - (long long)followRing[i].t;
-    long long rt = (long long)now - offset - FOLLOW_DELAY_MS;
+    long long rt = (long long)now - followClock - FOLLOW_DELAY_MS;
     int i = followRingLen - 1;
     if (now - followSnap.at > FOLLOW_STALE * 1000) { MapExtrapolate(&followSnap, now, state, vel); return; }   /* held still */
     if (followRingLen < 2 || rt >= (long long)followRing[i].t)

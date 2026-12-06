@@ -814,3 +814,25 @@ the host from live spawns, dropped. Stand: both map visits `# map digest equal: 
 - Guest leaving the bar alone sailed solo on the map. Fix: the last host snapshot is kept across scenes (forgotten at the
   main menu); NetMapFollow (sailing muted) = connected + snapshot known, so the guest's sub waits at the host's last place.
 - Noise: fresh-save map join logs ~120 "# ERROR: map gone: host actor N has no actor here (never mapped)" at load.
+
+## 2026-12-06 evening, Coop 2.20.9 human test -> 2.20.10
+User: shop still weird; boat a bit better but jerky; host picked up map loot, guest's copy stayed (blown-up enemy sub did
+vanish); guest "kicked", missed the host's mission, joined later via sub -> exit sub -> mission; mission start dialog not
+skipped (guest stuck until host skipped); desyncs + "catching up" freeze; reaper teleport-kill did nothing.
+- Shop sell: the UI credits through SellPrice 0x140920(campaign, inv entry) (GiveMoney 0x141d00) BEFORE RemoveItem
+  0x13fca0 (callers 0x1951a4/0x1951b0 in 0x194f20, 0x1b3a39/0x1b3a51 in 0x1b3940); the 2.20.0 note "RemoveItem credits
+  itself" was wrong. Guest credited itself locally (240 -> 2640), host's sell op credited nothing (768 -> 768); then the
+  guest's buys were refused "not enough money". Fix (24_gop.c): SellPrice hooked (guest UI call swallowed while gop
+  intercepts), sell op = SellPrice + RemoveItem on both games; second sell UI 0x1b3940 covered.
+- "Kick" = guest followed the host into east_caribbea_a_shop (interior); the host leaving it looked like "left its battle"
+  -> guest quit to the menu and rejoined 70 s later. Fix (21_map_mission.c): mapmission for *_bar / *_shop /
+  *_roaming_NN is not followed; the guest stays on the map (P6 interiors not built).
+- Reaper: gcmd carried only the index; guest i=10 grim_reaper = host i=10 perfect_aim (crew action lists differ). Fix:
+  gcmd ends " n=<name>", host resolves by name (refuses "noaction" if missing). Same cause: first mission DIFF
+  (replay 28 self_buff_loose_cannon_upgraded vs warcry_upgraded at i=8). OPEN: why the lists differ (skills/upgrades).
+- Guest sub jerk: clock offset = min(read - t) over the ring jumped when the fastest line left it. Now followClock
+  smoothed (down <= 3 ms, up 1 ms per snapshot).
+- OPEN: map loot not mirrored (only enemy actors in mapen/mapnew/mapgone; probe additem from 0x6a2cac = map loot);
+  guest on a fresh join lands in the sub (wants auto-exit to the map); start dialog waits for the host's skip
+  (guest conv state 5, held 1250 frames); catchup 31 s = 20 s wait for host's spawn 1 after a turn-begin faction
+  mismatch (navy vs cowbots, replay 47).

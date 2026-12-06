@@ -553,7 +553,8 @@ static int SendCommand(int ao, int index, int type, const unsigned char *data, i
     static char hex[2 * (MAX_VEC_BYTES + 8) + 1], line[2 * (MAX_VEC_BYTES + 8) + 128];
     if (gaveUp) { NetLog("# out of step with the host: command %s of actor ordinal %d not sent", name, ao); return 0; }
     Hex(hex, data, len);
-    sprintf(line, "gcmd ao=%d i=%d t=%d:%s to=%d fl=%d f=%u", ao, index, type, hex, to, flag, frame);
+    /* n= last: the host resolves the action by name (the crewmate's action lists can differ between the games). */
+    sprintf(line, "gcmd ao=%d i=%d t=%d:%s to=%d fl=%d f=%u n=%.60s", ao, index, type, hex, to, flag, frame, name && name[0] && !strchr(name, ' ') ? name : "?");
     if (!NetTcpSend(line)) { NetLog("# not connected: command %s of actor ordinal %d not sent to the host", name, ao); return 0; }
     if (!pending) { pendingFrame = frame; pendingAt = frame; pendingSentAt = GetTickCount64(); }
     pending++;
