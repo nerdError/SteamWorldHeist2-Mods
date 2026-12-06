@@ -159,6 +159,8 @@ static void GopSceneTick(void);
 static void FollowForget(void);   /* 18_map_follow.c */
 static void GopFromLine(const char *p);
 static void GopFailFromLine(const char *p);
+static void CrewSigTick(void *sim);            /* 27_battle_entry.c */
+static void CrewSigFromLine(const char *p);
 static int SlotOwner(int i)
 {
     int o = MappedOwner(crewPersona[i]);

@@ -22,6 +22,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
             return realSimUpdate(sim, arg);
         }
         ScanActors(sim);
+        CrewSigTick(sim);
         static unsigned sceneFrames;
         static int sceneSeen = -1;
         if (sceneSeen != scenesMade) { sceneSeen = scenesMade; sceneFrames = 0; }

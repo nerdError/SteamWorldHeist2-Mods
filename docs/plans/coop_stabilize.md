@@ -32,7 +32,12 @@
   (host on map); join while host in bar; join while host in mission; host bar/shop buys reach guest; guest gop
   equipu/equipw/cog/buy/sell; map loot; opening dialogue skip; host quits while guest in menu; host leaves battle unwon.
   New nettest options only where a scenario needs one. Gate: suite runs unattended; current failures listed as backlog.
-- **S2 [opus] Battle-entry invariant.** Digest gains per-persona ability list + job + cogs. At each mapmission both
+- **S2 [opus] Battle-entry invariant. DONE 2026-12-06 (Coop 2.20.19, `netplay/27_battle_entry.c`), differently from the
+  plan below: compared in the battle, not on the map — covers every entry path (map mission, next mission, menu join).
+  First crew-turn frame: host logs `crewsig <script> <persona>:<n>:<hash>...` + `# crew actions` lists; guest compares
+  its own; DIFF -> `Rejoin` (host's save of this battle) before any command. joinedMid guests skip (host's own save).
+  Stand: equal on battle_win; probe `crewsig bad` (guest `swh2_probe.txt`) -> DIFF, rejoin 14 s, victory, 3 checkpoints
+  identical. Map digest already has eq/cog hashes (P4/P5).** Original plan: Digest gains per-persona ability list + job + cogs. At each mapmission both
   compare a full crew/progression digest; mismatch -> guest takes a fresh host save BEFORE the battle (wantsave path),
   not a replay that breaks later. Gate: stand with probe-induced drift (guest cog changed locally) -> resync before
   battle, 0 DIFF in battle.

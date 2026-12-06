@@ -114,8 +114,17 @@ static void MapUiWatch(char *g)
 static ULONG_PTR HookGameUpdate(void *game, void *dt)
 {
     ULONG_PTR r = realGameUpdate(game, dt);
-    SkipWatch();
-    ConvWatch();
+    /* skipUi is the battle HUD: dead once the battle object is gone or replaced (quit, next scene, Continue load) -
+     * Skip/ConvWatch read it freed until the next scene's HUD came. A loading scene's HUD is half built: only while
+     * its world updates. */
+    static void *skipBattle;
+    void *battleObj = *(void **)((char *)game + 0xc0);
+    if (battleObj != skipBattle) { skipBattle = battleObj; skipUi = NULL; }
+    if (worldTick && GetTickCount64() - worldTick < 300)
+    {
+        SkipWatch();
+        ConvWatch();
+    }
     menuSince = 0;
     gameTick = GetTickCount64();
     gameLevel = *(int *)((char *)game + 0x110);

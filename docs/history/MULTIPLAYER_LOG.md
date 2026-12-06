@@ -907,3 +907,14 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   `MapUiWatch` (12_menu_session.c) -> `mapUiOpen` -> NetMapFollow false (guest log `# map menu open/closed`).
 - Not done: hat sync (no op), ship jerk (follow stats fine except 0.8 s stalls; needs probe drift line), floating
   "other player did X" text (user wish).
+
+### Coop 2.20.19 (2026-12-06, stand)
+- S2 battle-entry invariant (`netplay/27_battle_entry.c`): at the first crew turn the host logs `crewsig` (per crewmate
+  action count + hash of action names); guest compares, DIFF -> Rejoin before any command. Stand: battle_win equal;
+  probe `crewsig bad` -> DIFF, rejoin back in 14 s, victory, 3 checkpoints identical.
+- Quit to menu cleared `skipUi`: ConvWatch read the freed battle HUD until the menu scene ("conversation sync faulted",
+  SEH-caught, seen on a rejoin right after the opening dialogue).
+- Correction to the line above: the conversation fault was older and broader (human logs 12-05/12-06, host too): any
+  battle teardown (quit, next scene, Continue load) left `skipUi` on a freed/half-built HUD. HookGameUpdate now clears
+  it when the battle object (`[GameState+0xc0]`) changes and runs Skip/ConvWatch only while the world updates
+  (`worldTick` < 300 ms). Suite: 7/7 earlier scenarios + guest_rejoin x3 PASS, 0 errors.

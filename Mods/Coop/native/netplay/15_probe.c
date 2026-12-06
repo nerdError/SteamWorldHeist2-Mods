@@ -11,6 +11,7 @@ static int probeLineCount;
 static FILE *probeLog;
 static ULONGLONG probeStart;
 static char probeMission[128];   /* "mission <name>" line: the host starts it from the map by itself (MissionSelfTest) */
+static int probeCrewSigBad;       /* "crewsig bad" line: the guest spoils its own battle-entry hash (27_battle_entry.c) */
 static int probeMoney;           /* "money <delta>" line: the guest changes its own money on the map (DigestProbeMoney) */
 
 /* frame (thunk stack): [0]=r9 [1]=r8 [2]=rdx [3]=rcx [4]=return address [5..8]=caller's shadow [9]=arg5 [10]=arg6 */
@@ -64,6 +65,7 @@ static void ProbeInstall(const wchar_t *dir)
         char hex[128], name[48] = "-";
         if (sscanf(line, "mission %127s", probeMission) == 1) { fprintf(probeLog, "# mission self-test: %s\n", probeMission); continue; }
         if (strncmp(line, "gop ", 4) == 0) { GopStage(line + 4); fprintf(probeLog, "# gop self-test: %s", line + 4); continue; }
+        if (strncmp(line, "crewsig bad", 11) == 0) { probeCrewSigBad = 1; fprintf(probeLog, "# battle entry self-test: own crew hash spoiled\n"); continue; }
         if (strncmp(line, "own ", 4) == 0) { OwnerStage(line + 4); fprintf(probeLog, "# ownership self-test: %s", line + 4); continue; }
         if (sscanf(line, "money %d", &probeMoney) == 1) { fprintf(probeLog, "# map digest self-test: money %+d\n", probeMoney); continue; }
         if (line[0] == '#' || sscanf(line, "%x %u %127s %47s", &rva, &len, hex, name) < 3 || len > 32 || strlen(hex) != len * 2) continue;
