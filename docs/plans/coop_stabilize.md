@@ -13,10 +13,13 @@
   the host is in that shop). Guest never enters bars/shops/interiors on its own: it follows the host in or waits on the
   map. Drop work on "guest alone in a scene". This narrows the 2026-11-30 decision in MULTIPLAYER_MAP.md.
 - Human tests in batches with the S4 checklist; between them only the stand suite.
+- 2026-12-06 later: user prefers testing by hand over building complex stands. Priority = fast, productive log analysis
+  and fixes from it. S1 frozen at 7 scenarios (run before a version only); new stand scenarios only when a bug is cheap to
+  repro there. Default loop: human test (docs/COOP_TESTPLAN.md) -> `python tools/coop_triage.py` -> fix batch -> version.
 
 ## Rules from now
 1. A human bug is fixed only with evidence: log lines, a mark (S0) or a stand repro. Otherwise status `needs-evidence`.
-2. Every fix: stand repro first where possible -> fix -> regression suite (S1) green -> then version.
+2. Every fix: stand repro only if cheap -> fix -> regression suite (S1) green -> then version.
 3. Batch: one version per batch of fixes, one human test per batch with the fixed checklist (S4). No version per micro-fix.
 4. Raw logs never in the main context: `tools/coop_triage.py` output or `swh2-coop-logs` agent only.
 5. Bug backlog lives in one table (below); each item: status evidence / repro / fixed / verified-human.
@@ -43,8 +46,8 @@
   battle, 0 DIFF in battle.
 - **S3 [opus/sonnet per item] Backlog burn-down** in batches by area (join/scene, map follow, shop/bar, crew UI), each
   batch: evidence -> stand repro -> fix -> suite -> version. Then one human test (S4).
-- **S4 Human test protocol** `docs/COOP_TESTPLAN.md` (RU+EN): ~12 numbered steps matching S1 scenarios, user notes
-  pass/fail per step and presses the mark key on any failure, then Collect logs.
+- **S4 Human test protocol. DONE 2026-12-06: `docs/COOP_TESTPLAN.md` (13 steps, F9 marks). Guest log streams to the host
+  (swh2_net_guest.log), so `python tools/coop_triage.py` with no args = last host session + guest in host clock.**
 - After S4 passes twice in a row: resume P5 stage 4 (docs/plans/p5_guest_progression.md).
 
 ## Backlog (open, 2026-12-06; status)
@@ -58,6 +61,6 @@
 | Hat change not synced | no op yet |
 | Turrets/crates on guest map | needs-evidence |
 | Dash / word master abilities not replayed | needs-evidence |
-| `conversation sync faulted` on bar mission entry | needs repro |
+| `conversation sync faulted` on bar mission entry | fixed 2.20.19 (stale skipUi on scene change; 21:14 log = older build), verify |
 | gop buy sent 3x (applied 1x or 3x?) | needs check in logs |
 | Floating "partner did X" text | user wish, after S4 |
