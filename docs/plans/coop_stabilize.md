@@ -27,7 +27,7 @@
   (b) 5 s heartbeat line with the same snapshot (catches silent freezes). (c) `tools/coop_triage.py host.log guest.log`
   -> merged timeline by clock offset, marks with +-10 s context, counts of ERROR/DIFF/refused/faulted. Gate: stand run
   with a scripted mark shows it in both logs; triage script on 2026-12-06 logs gives the known timeline.
-- **S1 [sonnet] Regression suite.** `tools/coop_regress.sh`: named stand scenarios, each checked by log greps, prints a
+- **S1 [sonnet] Regression suite. PARTIAL 2026-12-06: `tools/coop_regress.sh` (~12 min, 7 scenarios PASS: battle_win, map_follow_quit, map_dive, late_join, guest_rejoin, guest_drop, menu_join; late_join/guest_rejoin compare 0 checkpoints = weak). Missing scenarios need start files/options: map mission x2, join from map/sub save, bar/mission join, bar/shop buys, gop (needs persona/item ids of a start save), map loot, opening dialogue skip, host quit while guest in menu, host leaves battle unwon.** `tools/coop_regress.sh`: named stand scenarios, each checked by log greps, prints a
   PASS/FAIL table (run by `runner`). Scenarios: map follow+dive; map mission x2; join from map save; join from sub save
   (host on map); join while host in bar; join while host in mission; host bar/shop buys reach guest; guest gop
   equipu/equipw/cog/buy/sell; map loot; opening dialogue skip; host quits while guest in menu; host leaves battle unwon.
