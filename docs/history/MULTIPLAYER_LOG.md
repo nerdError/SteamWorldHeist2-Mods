@@ -878,3 +878,11 @@ offset jumps down to a line >150 ms faster (a late first line kept it seconds hi
 "# map follow:" stats; sailing mute off while the map stands (dt 0, guess: menu over the map) + "# map: runs/stands"
 lines to check that; "# world steps: held N s" / "ran again" for the frozen-join case. Not fixed: guest cog/loadout UI
 refresh after an applied op (needs RE of the UI's refresh call).
+
+### Coop 2.20.16 (2026-12-06, untested)
+- Guest's own crewmate ops (equipu / equipw / cog) now run on the guest at once AND go to the host (idempotent; the
+  host's op line repeats them) -> guest UI shows the change immediately. buy / sell stay host-first. Host refusal leaves
+  the guest different until the digest resync.
+- Map digest gains `cog=<hash>` (CrewState+0x7e0 std::map persona -> record, set at record+0x90; layout in
+  22_map_digest.c DigestCogs, G: tree node offsets = MSVC std::map, unverified in game).
+- Open: host's change on the guest's UI needs a menu reopen (data is applied; UI not refreshed).

@@ -3,6 +3,9 @@
  * (TCP); the host runs the op (GopHostPump: a map frame, or a shop / bar / submarine frame - GopSceneTick), logs "op <n> <op>" and both games apply that line through the
  * same game function (GopApply; gopApplying keeps the hooks out of it). The host's own UI commits run locally and log the
  * same line. Refused (a persona the owners map gives the host, no money; unmapped ones are open to both): "gopfail <seq> <why>" in the host's log, nothing applied.
+ * Crewmate ops (equipu, equipw, cog) are idempotent: the guest also runs its own one at once (its UI redraws as usual)
+ * and the host's op line repeats it harmlessly; buy / sell stay host-first. A host refusal leaves the guest's copy
+ * different until the map digest repairs it.
  * Ops (one token each, no spaces):  equipu <persona> <slot> <item>  |  buy <type> <name> <price> <count> <extra>  |
  * sell <id>  |  equipw <persona> <item>  |  cog <persona> <cog> <1 on|0 off>.  equipw = weapon (the weapon decides the job): replica of the commit inside the
  * loadout UI's 0x197b70 (inventory check 0xdb280(inv, item, 1), 0x142c10 takes the item off every crewmate, crew entry
@@ -222,20 +225,21 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
     return 0;
 }
 
-/* Guest: the op goes to the host. Own check first (a refused one never leaves). */
-static void GopSend(const char *op)
+/* Guest: the op goes to the host. Own check first (a refused one never leaves): 0 = refused here. */
+static int GopSend(const char *op)
 {
     char line[GOP_OP + 32], persona[64];
     int slot, item;
     if ((sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 || sscanf(op, "equipw %63s %d", persona, &item) == 2 || sscanf(op, "cog %63s", persona) == 1) && MappedOwner(persona) == 1)
     {
         NetLog("# gop refused: %.40s is the host's crewmate", persona);
-        return;
+        return 0;
     }
-    if (gopPending[0] && strcmp(gopPending, op) == 0 && GetTickCount64() - gopPendingAt < GOP_ANSWER_MS)
+    /* repeated click on a buy / sell; crewmate ops always go (the guest already ran them) */
+    if ((strncmp(op, "buy ", 4) == 0 || strncmp(op, "sell ", 5) == 0) && gopPending[0] && strcmp(gopPending, op) == 0 && GetTickCount64() - gopPendingAt < GOP_ANSWER_MS)
     {
         NetLog("# gop dropped: %s (the same one is still on its way to the host)", op);
-        return;
+        return 0;
     }
     _snprintf(line, sizeof line - 1, "gop %d %s", ++gopSeq, op);
     line[sizeof line - 1] = 0;
@@ -243,6 +247,7 @@ static void GopSend(const char *op)
     gopPendingAt = GetTickCount64();
     if (NetTcpSend(line)) NetLog("# gop sent: %s", line + 4);
     else NetLog("# ERROR: gop not sent (no connection): %s", op);
+    return 1;
 }
 
 /* Host: a commit of its own UI is logged for the guest to apply. */
@@ -277,14 +282,14 @@ static ULONG_PTR HookEquipU(void *campaign, const void *persona, int slot, int i
     char who[48], op[GOP_OP];
     int ui = me && !gopApplying && GopIsUi(from, gopEquipCallers, 2) && GopPersona(persona, who);
     if (ui) { _snprintf(op, sizeof op, "equipu %s %d %d", who, slot, item); op[sizeof op - 1] = 0; }
-    if (ui && GopGuestInterceptsNow()) { GopSend(op); return 0; }
+    if (ui && GopGuestInterceptsNow() && !GopSend(op)) return 0;
     ULONG_PTR r = realEquipU(campaign, persona, slot, item);
     if (ui) GopLogLocal(op);
     return r;
 }
 
-/* Weapon pick in the loadout UI. Guest: op to the host, the original runs with the current weapon (its commit sees no
- * change and is skipped; the UI refresh after it still runs). */
+/* Weapon pick in the loadout UI. Guest: op to the host and run here; refused here = the original runs with the current
+ * weapon (its commit sees no change and is skipped; the UI refresh after it still runs). */
 static ULONG_PTR HookEquipW(void *ui, const void *persona, int item, void *x)
 {
     char who[48], op[GOP_OP];
@@ -294,12 +299,8 @@ static ULONG_PTR HookEquipW(void *ui, const void *persona, int item, void *x)
     {
         char *entry = GopCrewEntry(gopCampaign, who);
         int now = 0;
-        if (entry && MapRead(entry + 0x20, &now, 4) && now)
-        {
-            if (now != item) GopSend(op);
-            return realEquipW(ui, persona, now, x);
-        }
-        NetLog("# gop: weapon pick of %s runs locally (no current weapon found)", who);
+        if (!entry || !MapRead(entry + 0x20, &now, 4) || now != item)
+            if (!GopSend(op) && now) return realEquipW(ui, persona, now, x);
     }
     char *entry = fromUi ? GopCrewEntry(gopCampaign, who) : NULL;
     int before = 0, after = 0;
@@ -325,15 +326,15 @@ static void GopCogOp(char *op, const char *who, const char *cog, int on)
     op[GOP_OP - 1] = 0;
 }
 
-/* Cog toggles of the job UI. Guest: op to the host, the set stays as it is (the UI's refresh after it still runs; the
- * UI ignores both results). */
+/* Cog toggles of the job UI. Guest: op to the host and run here; refused here = the set stays as it is (the UI's
+ * refresh after it still runs; the UI ignores both results). */
 static ULONG_PTR HookCogInsert(char *set, void *out, const void *name)
 {
     char who[MISSION_STR], cog[64], op[GOP_OP];
     if (!me || gopApplying || GopCaller(_ReturnAddress()) != GOP_COG_INSERT_CALLER || !GopView(name, cog, sizeof cog) || !GopCogPersona(set, who))
         return realCogInsert(set, out, name);
     GopCogOp(op, who, cog, 1);
-    if (GopGuestInterceptsNow()) { GopSend(op); return (ULONG_PTR)out; }
+    if (GopGuestInterceptsNow() && !GopSend(op)) return (ULONG_PTR)out;
     ULONG_PTR r = realCogInsert(set, out, name);
     GopLogLocal(op);
     return r;
@@ -346,7 +347,7 @@ static ULONG_PTR HookCogErase(char *set, size_t index)
         || !MissionStr(cogSlots + index * 32, cog) || strlen(cog) >= 64 || !GopCogPersona(set, who))
         return realCogErase(set, index);
     GopCogOp(op, who, cog, 0);
-    if (GopGuestInterceptsNow()) { GopSend(op); return 0; }
+    if (GopGuestInterceptsNow() && !GopSend(op)) return 0;
     ULONG_PTR r = realCogErase(set, index);
     GopLogLocal(op);
     return r;

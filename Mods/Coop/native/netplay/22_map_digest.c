@@ -11,7 +11,7 @@
  *   + 0x18 int* money (Money writes: SetMoney 0x1421d0, GiveMoney 0x141d00, TakeMoney 0x141f50)
  * Day: MapDay (20_map_spawn.c). Map actors are not in it: they are mirrored live (P2) and their count changes with
  * spawns the guest sees a moment later (host 420/421 on the stand) - a false DIFF. Inventory and equipment are in it
- * (inv=, eq=) so the P5 ops (24_gop.c) that change them show up as a DIFF when they diverge. */
+ * (inv=, eq=, cog=) so the P5 ops (24_gop.c) that change them show up as a DIFF when they diverge. */
 
 typedef char *(*MapService_t)(char *ctx);
 #define RVA_MapService 0xd4210
@@ -109,6 +109,43 @@ static void DigestInventory(char *svc, int *count, unsigned *hash)
     *hash = h;
 }
 
+/* Cog choices (24_gop.c "cog"): CrewState + 0x7e0 = MSVC std::map persona -> cog record (head node at [+0]; node:
+ * left +0, parent +8, right +0x10, isnil byte +0x19, key std::string +0x20, record +0x40), cog set = record + 0x90
+ * (open addressing: capacity [+0x18], int8 distances [+0x20] (< 0 = empty), 32-byte std::string slots [+0x28]).
+ * Order-independent hash of the (persona, cog) pairs; empty records (0x116800 creates them on lookup) add nothing. */
+static unsigned DigestCogs(char *svc)
+{
+    char *crew = NULL, *head = NULL, *root = NULL, *stack[64];
+    unsigned h = 0;
+    int top = 0, nodes = 0;
+    if (!svc || !MapRead(svc + 0x10, &crew, 8) || !crew || !MapRead(crew + 0x7e0, &head, 8) || !head || !MapRead(head + 8, &root, 8)) return 0;
+    stack[top++] = root;
+    while (top && nodes++ < 512)
+    {
+        char *node = stack[--top], *left = NULL, *right = NULL, *dist = NULL, *names = NULL, isnil = 1, persona[MISSION_STR];
+        size_t capacity = 0;
+        if (!node || node == head || !MapRead(node + 0x19, &isnil, 1) || isnil) continue;
+        MapRead(node, &left, 8);
+        MapRead(node + 0x10, &right, 8);
+        if (top < 62) { stack[top++] = left; stack[top++] = right; }
+        char *set = node + 0x40 + 0x90;
+        if (!MissionStr(node + 0x20, persona) || !MapRead(set + 0x18, &capacity, 8) || !capacity || capacity > 4096
+            || !MapRead(set + 0x20, &dist, 8) || !MapRead(set + 0x28, &names, 8) || !dist || !names) continue;
+        for (size_t i = 0; i < capacity; i++)
+        {
+            signed char d;
+            char cog[MISSION_STR];
+            unsigned e = 2166136261u;
+            if (!MapRead(dist + i, &d, 1) || d < 0 || !MissionStr(names + i * 32, cog)) continue;
+            for (size_t k = 0; persona[k]; k++) e = DigestAdd(e, (unsigned char)persona[k]);
+            e = DigestAdd(e, '/');
+            for (size_t k = 0; cog[k]; k++) e = DigestAdd(e, (unsigned char)cog[k]);
+            h += e * 0x9e3779b1u;
+        }
+    }
+    return h;
+}
+
 /* The digest text of this game's map (-1 for what is unreadable). Persistent campaign state only. */
 static void MapDigest(char *sim, char *out, int cap)
 {
@@ -117,7 +154,7 @@ static void MapDigest(char *sim, char *out, int cap)
     unsigned crewHash = 0, equipHash = 0, invHash = 0;
     DigestCrew(svc, &crewCount, &crewHash, &equipHash);
     DigestInventory(svc, &invCount, &invHash);
-    _snprintf(out, cap - 1, "day=%d money=%d crew=%d:%08x inv=%d:%08x eq=%08x", MapDay(sim), DigestMoney(svc), crewCount, crewHash, invCount, invHash, equipHash);
+    _snprintf(out, cap - 1, "day=%d money=%d crew=%d:%08x inv=%d:%08x eq=%08x cog=%08x", MapDay(sim), DigestMoney(svc), crewCount, crewHash, invCount, invHash, equipHash, DigestCogs(svc));
     out[cap - 1] = 0;
 }
 
