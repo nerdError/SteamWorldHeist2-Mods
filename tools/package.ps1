@@ -19,6 +19,7 @@
   -Game takes several folders separated by ';' (e.g. a Steam and a GOG install). A folder whose game is running is
   skipped. A folder whose loader is open is skipped too, unless -RestartLoader: then that loader is closed (it saves
   its settings), updated and started again with --apply, so the new mod versions go straight into the game.
+  -Apply: after copying, apply the folder's profile to the game with swh2 install (folders with a profile.json only).
 
   Unchanged parts are not rebuilt: the loader and each mod are cached in obj\package\<name>\ together with a hash of
   their sources (project folder, SWH2.Core, Directory.Build.props files). Same hash = reuse, dotnet is not run.
@@ -34,6 +35,7 @@ param(
     [switch]$Deploy,
     [switch]$Rebuild,
     [switch]$RestartLoader,
+    [switch]$Apply,
     [string]$Game = 'C:\Program Files (x86)\Steam\steamapps\common\SteamWorld Heist 2'
 )
 $ErrorActionPreference = 'Stop'
@@ -271,6 +273,10 @@ function Deploy-To([string]$dir) {
     if ($restart) {
         Start-Process $loaderExe -ArgumentList '--apply' -WorkingDirectory (Split-Path $loaderExe)
         Write-Host "Deployed; the mod loader was restarted and applies the enabled mods to the game."
+    } elseif ($Apply -and (Test-Path (Join-Path $dir 'SWH2ModLoader\profile.json'))) {
+        Write-Host "Deployed; applying the profile to the game..."
+        & (Join-Path $dir 'SWH2ModLoader\swh2.exe') install --game $dir
+        if ($LASTEXITCODE -ne 0) { Write-Warning "swh2 install failed in '$dir' (exit $LASTEXITCODE)." }
     } else {
         Write-Host "Deployed. Run $loaderExe, tick mods, click 'Apply to game'."
     }

@@ -7,3 +7,5 @@
 @rem 1 = if the mod loader of a game folder is open while deploying, close it, update it and start it again with
 @rem --apply (it applies the enabled mods with their new versions to the game). 0 = skip that folder.
 @set RESTART_LOADER=0
+@rem 1 = after deploying, apply each folder's profile to the game (swh2 install), as if Apply was clicked.
+@set APPLY=0

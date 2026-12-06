@@ -13,6 +13,7 @@ set AUTO_DEPLOY=
 set GAME_DIR=
 set GAME_DIRS=
 set RESTART_LOADER=
+set APPLY=
 if exist "%~dp0build.local.cmd" call "%~dp0build.local.cmd"
 
 set DEPLOY=
@@ -27,6 +28,7 @@ if /i "%~1"=="deploy" if not "%~2"=="" set "GAME=%~2"
 set ARGS=
 if defined DEPLOY set ARGS=-Deploy
 if defined DEPLOY if "%RESTART_LOADER%"=="1" set ARGS=%ARGS% -RestartLoader
+if defined DEPLOY if "%APPLY%"=="1" set ARGS=%ARGS% -Apply
 if defined DEPLOY if defined GAME set ARGS=%ARGS% -Game "%GAME%"
 if /i "%~1"=="rebuild" set ARGS=%ARGS% -Rebuild
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\package.ps1" %ARGS%
