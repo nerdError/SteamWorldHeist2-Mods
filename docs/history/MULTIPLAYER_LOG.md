@@ -859,3 +859,8 @@ skipped (guest stuck until host skipped); desyncs + "catching up" freeze; reaper
 - Job change = weapon pick (0x197b70). New gop op `equipw <persona> <item>`: guest's pick goes to the host, the guest's
   UI call runs with the current weapon (no local change); host logs `op n equipw ..` for its own picks. Digest `eq=` now
   hashes the weapon (+0x20) too. Cogs still open (set owner unknown).
+
+### Coop 2.20.14 (2026-12-06, untested)
+- Host-only probe run: job changes + cog toggles hit refreshcrew from the expected UI callers. Cog set owner traced
+  (docs/MULTIPLAYER_MAP.md "Cog toggle"). New gop op `cog <persona> <cog> <1|0>`: hooks on the generic string-set
+  insert 0xdcc30 / erase 0xdf610, only for the cog UI's return addresses; guest swallows and sends, host logs `op n cog`.

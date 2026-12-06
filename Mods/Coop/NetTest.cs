@@ -25,7 +25,7 @@ public static class NetTest
     public static string? OwnerSpec;
     static string OwnLines => string.Concat((OwnerSpec ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(o => o.Split('=')).Where(o => o.Length == 2).Select(o => $"own {o[0]} {o[1]}\n"));
     // --gop "op;op": the guest sends these P5 ops once the first map digest is equal (control lines "gop <op>"), e.g.
-    // "equipu <persona> <slot> <item>;equipw <persona> <item>;buy <type> <name> <price> <count> <extra>;sell <id>".
+    // "equipu <persona> <slot> <item>;equipw <persona> <item>;cog <persona> <cog> <1/0>;buy <type> <name> <price> <count> <extra>;sell <id>".
     public static string? GopSpec;
     static string GopLines => string.Concat((GopSpec ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(o => $"gop {o.Trim()}\n"));
     /// <summary>Tests (<c>nettest run --mission ID</c>): 5 s into the start's mission the CheatMenu cheat "mission ID" takes the

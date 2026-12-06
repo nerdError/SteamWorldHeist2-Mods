@@ -308,11 +308,14 @@ Probe list to confirm (stand, one run through loadout/shop/equip/job/upgrade): `
   weapon id +0x20); if item != weapon: `0xdb280(CrewState+0x260, item, 1)` inventory check (kind 1 weapon, 2 utility) ->
   `0x142c10(campaign, item)` (item off every crewmate's +0x20 / +0x24..+0x30, refreshes them) -> `[entry+0x20]=item` ->
   `0x55b790(CrewState, &persona)`. Built as gop op `equipw <persona> <item>` (24_gop.c); digest `eq=` now covers +0x20.
-- Cog toggle: `refreshcrew` from `0x1a8235` (turn on) and `0x1a7fe1` (turn off), a2 = persona string. V. Static (S):
-  `0x116800(table,&name)` = cog definition lookup, cost `[def+0x48][i].+0x20` vs free points `[rbp-9]`; set = `r14+0x90`
-  (r14 origin not traced); `0xdfa10(set,&name)` find, `0xdf610(set,it)` erase (off), `0xdcc30(set,&out,&name)` insert (on).
-  Ops plan: hook `0xdcc30`/`0xdf610` from 0x1a8209/0x1a7fb2; guest sends `cog <persona> <name> on|off`. Open: owner of
-  the cog set (persona record?), how to reach it from campaign + persona name (crew lookup `0x1185b0`).
+- Cog toggle (S, built 2.20.14): UI fn 0x1a7e03, this = rdi, CrewState = [rdi+0x68], persona std::string = rdi+0xd0.
+  rec = `0x116800(CrewState+0x7e0, &persona view)` = find-or-create in an FNV-1a hash map persona -> cog record (node
+  key std::string at node+0x20, returns node+0x40, so key = rec-0x20); rec+0x20 = cog name -> index, cost dword +0x20 of
+  40-byte entries at [rec+0x48]. Cog set = rec+0x90: open addressing, [+0x18] = end index, [+0x20] metadata bytes,
+  [+0x28] 32-byte std::string slots. `0xdfa10(set,&view)` find -> index, `0xdcc30(set,&out,&view)` insert (on, ret
+  0x1a8209), `0xdf610(set,index)` erase (off, ret 0x1a7fb2), then `0x55b790(CrewState,&persona)`; nothing else stored
+  (free points derived). Not the roster entry (CrewState+0x368). gop op `cog <persona> <cog> <1|0>` (24_gop.c).
+  Open: digest doesn't cover cogs; guest's cog UI may show the old state until reopened (G).
 - Static xref V: TakeFragments `0x142680` has exactly 2 callers: `0x150f3c` in ship upgrade build `0x150d90` (only caller: ship
   upgrade UI `0x1ccf90` at `0x1cd0cd`) and `0x49f2c7` in personal upgrade UI `0x49f1d0` (true entry, no direct callers = vtable).
   Both `0x151330` marks at `0x150f8d`/`0x49f377`; third caller `0x14f8b0` (loop, "celestial") = load/rebuild. So the addresses

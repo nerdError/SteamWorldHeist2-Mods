@@ -4,10 +4,14 @@
  * same game function (GopApply; gopApplying keeps the hooks out of it). The host's own UI commits run locally and log the
  * same line. Refused (not the guest's persona, no money): "gopfail <seq> <why>" in the host's log, nothing applied.
  * Ops (one token each, no spaces):  equipu <persona> <slot> <item>  |  buy <type> <name> <price> <count> <extra>  |
- * sell <id>  |  equipw <persona> <item>.  equipw = weapon (the weapon decides the job): replica of the commit inside the
+ * sell <id>  |  equipw <persona> <item>  |  cog <persona> <cog> <1 on|0 off>.  equipw = weapon (the weapon decides the job): replica of the commit inside the
  * loadout UI's 0x197b70 (inventory check 0xdb280(inv, item, 1), 0x142c10 takes the item off every crewmate, crew entry
  * + 0x20 = item, 0x55b790 refreshes the persona). sell <id>.  buy = AddItem(campaign, &out, entry) + TakeMoney(price) with the vendor's entry (vendor + 8, same layout as an
  * inventory entry: int id, int type, std::string name, int count, int extra) and price at vendor + 0x38 (0x425510).
+ * cog = replica of the cog UI (0x1a7e03): rec = 0x116800(CrewState + 0x7e0, &persona view) (find-or-create in a map
+ * persona -> cog record; key std::string at rec - 0x20), cog set = rec + 0x90 (open addressing: [+0x18] = end index,
+ * [+0x28] = 32-byte std::string slots), find 0xdfa10(set, &view) -> index, insert 0xdcc30(set, &out, &view), erase
+ * 0xdf610(set, index), then 0x55b790. Nothing else changes (cog points are derived from the set).
  * The vendor's own stock bookkeeping is not repeated (neither game runs it for a guest buy).
  * Campaign: gopCampaign, taken on every map frame; in a bar / shop / submarine frame from that scene's own context. The
  * campaign object (0xd4210(ctx)) is a 0x30-byte wrapper the game builds with every scene's ctx (ctx initializers
@@ -24,6 +28,10 @@
 #define RVA_InvFind 0xdb280      /* (inventory = CrewState + 0x260, item, kind 1 weapon / 2 utility): entry or NULL */
 #define RVA_UnequipAll 0x142c10  /* (campaign, item): item off every crewmate's weapon / utility slots */
 #define RVA_RefreshCrew 0x55b790 /* (CrewState, &persona view) */
+#define RVA_CogRec 0x116800      /* (CrewState + 0x7e0, &persona view): the persona's cog record, created if missing */
+#define RVA_CogFind 0xdfa10      /* (set, &name view): slot index, == [set + 0x18] if absent */
+#define RVA_CogInsert 0xdcc30    /* (set, &out, &name view): generic string-set insert, hooked for the UI's call only */
+#define RVA_CogErase 0xdf610     /* (set, index): same, erase */
 #define GOP_OP 160
 #define GOP_TEST_MAX 8
 #define GOP_TEST_GAP_MS 3000
@@ -40,6 +48,10 @@ typedef ULONG_PTR (*GopEquipW_t)(void *ui, const void *persona, int item, void *
 typedef void *(*GopInvFind_t)(void *inventory, int item, int kind);
 typedef ULONG_PTR (*GopUnequipAll_t)(void *campaign, int item);
 typedef ULONG_PTR (*GopRefreshCrew_t)(void *crewState, const void *persona);
+typedef char *(*GopCogRec_t)(void *table, const void *persona);
+typedef size_t (*GopCogFind_t)(void *set, const void *name);
+typedef ULONG_PTR (*GopCogInsert_t)(void *set, void *out, const void *name);
+typedef ULONG_PTR (*GopCogErase_t)(void *set, size_t index);
 
 typedef ULONG_PTR (*GopCtxInit_t)(char *ctx, void *scene, void *data, void *x);
 static GopCtxInit_t realCtxInitA, realCtxInitB;
@@ -54,6 +66,10 @@ static GopEquipW_t realEquipW;
 static GopInvFind_t gopInvFind;
 static GopUnequipAll_t gopUnequipAll;
 static GopRefreshCrew_t gopRefreshCrew;
+static GopCogRec_t gopCogRec;
+static GopCogFind_t gopCogFind;
+static GopCogInsert_t realCogInsert;
+static GopCogErase_t realCogErase;
 static int gopApplying;              /* this game runs an op itself: the hooks pass through and log nothing */
 static int gopSeq;                   /* guest: seq of the ops sent */
 static int gopOpSeq;                 /* host: seq of the ops logged */
@@ -78,6 +94,8 @@ static const DWORD gopEquipCallers[] = { 0x1b15f9, 0x183ebf };
 static const DWORD gopEquipWCallers[] = { 0x19754e, 0x19e347 };
 static const DWORD gopSellCallers[] = { 0x1951b5, 0x1b3a56 };        /* RemoveItem from the shop sell UIs 0x194f20 / 0x1b3940 */
 static const DWORD gopSellPriceCallers[] = { 0x1951a9, 0x1b3a3e };   /* their SellPrice calls, just before */
+#define GOP_COG_INSERT_CALLER 0x1a8209   /* the cog UI's insert (turn on) */
+#define GOP_COG_ERASE_CALLER 0x1a7fb2    /* its erase (turn off) */
 
 /* Inventory entry with this id (layout: DigestInventory, 22_map_digest.c), NULL if none. */
 static char *GopInventoryEntry(char *campaign, int id)
@@ -141,6 +159,26 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
         gopApplying = 0;
         return !why[0];
     }
+    if (sscanf(op, "cog %63s %127s %d", persona, name, &count) == 3)
+    {
+        if (!gopCogRec || !gopCogFind || !realCogInsert || !realCogErase || !gopRefreshCrew) { strcpy(why, "not mapped"); return 0; }
+        if (check && MappedOwner(persona) != 2) { sprintf(why, "persona %.40s is not the guest's", persona); return 0; }
+        char *crew = NULL;
+        if (!GopCrewEntry(campaign, persona) || !MapRead(campaign + 0x10, &crew, 8)) { sprintf(why, "no crewmate %.40s", persona); return 0; }
+        struct { const char *text; size_t len; } p = { persona, strlen(persona) }, c = { name, strlen(name) };
+        gopApplying = 1;
+        __try
+        {
+            char *set = gopCogRec(crew + 0x7e0, &p) + 0x90, out[32];
+            size_t at = gopCogFind(set, &c);
+            if (count && at == *(size_t *)(set + 0x18)) realCogInsert(set, out, &c);
+            else if (!count && at != *(size_t *)(set + 0x18)) realCogErase(set, at);
+            gopRefreshCrew(crew, &p);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { strcpy(why, "cog faulted"); }
+        gopApplying = 0;
+        return !why[0];
+    }
     if (sscanf(op, "buy %d %127s %d %d %d", &type, name, &price, &count, &extra) == 5)
     {
         if (!gopAddItem || !gopTakeMoney) { strcpy(why, "not mapped"); return 0; }
@@ -189,7 +227,7 @@ static void GopSend(const char *op)
 {
     char line[GOP_OP + 32], persona[64];
     int slot, item;
-    if ((sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 || sscanf(op, "equipw %63s %d", persona, &item) == 2) && MappedOwner(persona) != 2)
+    if ((sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 || sscanf(op, "equipw %63s %d", persona, &item) == 2 || sscanf(op, "cog %63s", persona) == 1) && MappedOwner(persona) != 2)
     {
         NetLog("# gop refused: %.40s is not your crewmate", persona);
         return;
@@ -218,17 +256,20 @@ static int GopGuestInterceptsNow(void)
     return me == 2 && !gopApplying && mapDigestSeen && NetTcpState() == NET_TCP_CONNECTED;
 }
 
-/* Persona of an EquipUtility argument ({char *text, size_t len}); one token or empty. */
-static int GopPersona(const void *arg, char *out)
+/* String view argument ({char *text, size_t len}) as one token shorter than size, or empty. */
+static int GopView(const void *arg, char *out, size_t size)
 {
     const char *text = NULL;
     size_t len = 0;
     out[0] = 0;
-    if (!MapRead(arg, &text, 8) || !MapRead((const char *)arg + 8, &len, 8) || len == 0 || len >= 48 || !MapRead(text, out, len)) return 0;
+    if (!MapRead(arg, &text, 8) || !MapRead((const char *)arg + 8, &len, 8) || len == 0 || len >= size || !MapRead(text, out, len)) return 0;
     out[len] = 0;
     for (size_t i = 0; i < len; i++) if ((unsigned char)out[i] <= ' ') return 0;
     return 1;
 }
+
+/* Persona of an EquipUtility argument. */
+static int GopPersona(const void *arg, char *out) { return GopView(arg, out, 48); }
 
 static ULONG_PTR HookEquipU(void *campaign, const void *persona, int slot, int item)
 {
@@ -265,6 +306,49 @@ static ULONG_PTR HookEquipW(void *ui, const void *persona, int item, void *x)
     if (entry) MapRead(entry + 0x20, &before, 4);
     ULONG_PTR r = realEquipW(ui, persona, item, x);
     if (entry && MapRead(entry + 0x20, &after, 4) && after != before) GopLogLocal(op);
+    return r;
+}
+
+/* Persona owning a cog set (the key in front of its record), checked by looking the record up again. */
+static int GopCogPersona(char *set, char *who)
+{
+    char *crew = NULL, *rec = NULL;
+    if (!gopCogRec || !gopCampaign || !MapRead(gopCampaign + 0x10, &crew, 8) || !crew || !MissionStr(set - 0x90 - 0x20, who)) return 0;
+    struct { const char *text; size_t len; } p = { who, strlen(who) };
+    __try { rec = gopCogRec(crew + 0x7e0, &p); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return rec + 0x90 == set;
+}
+
+static void GopCogOp(char *op, const char *who, const char *cog, int on)
+{
+    _snprintf(op, GOP_OP, "cog %s %s %d", who, cog, on);
+    op[GOP_OP - 1] = 0;
+}
+
+/* Cog toggles of the job UI. Guest: op to the host, the set stays as it is (the UI's refresh after it still runs; the
+ * UI ignores both results). */
+static ULONG_PTR HookCogInsert(char *set, void *out, const void *name)
+{
+    char who[MISSION_STR], cog[64], op[GOP_OP];
+    if (!me || gopApplying || GopCaller(_ReturnAddress()) != GOP_COG_INSERT_CALLER || !GopView(name, cog, sizeof cog) || !GopCogPersona(set, who))
+        return realCogInsert(set, out, name);
+    GopCogOp(op, who, cog, 1);
+    if (GopGuestInterceptsNow()) { GopSend(op); return (ULONG_PTR)out; }
+    ULONG_PTR r = realCogInsert(set, out, name);
+    GopLogLocal(op);
+    return r;
+}
+
+static ULONG_PTR HookCogErase(char *set, size_t index)
+{
+    char who[MISSION_STR], cog[MISSION_STR], op[GOP_OP], *cogSlots = NULL;
+    if (!me || gopApplying || GopCaller(_ReturnAddress()) != GOP_COG_ERASE_CALLER || !MapRead(set + 0x28, &cogSlots, 8) || !cogSlots
+        || !MissionStr(cogSlots + index * 32, cog) || strlen(cog) >= 64 || !GopCogPersona(set, who))
+        return realCogErase(set, index);
+    GopCogOp(op, who, cog, 0);
+    if (GopGuestInterceptsNow()) { GopSend(op); return 0; }
+    ULONG_PTR r = realCogErase(set, index);
+    GopLogLocal(op);
     return r;
 }
 
@@ -440,11 +524,17 @@ static void GopInstall(void)
     if (ExeRva(RVA_InvFind)) gopInvFind = (GopInvFind_t)((char *)base + ExeRva(RVA_InvFind));
     if (ExeRva(RVA_UnequipAll)) gopUnequipAll = (GopUnequipAll_t)((char *)base + ExeRva(RVA_UnequipAll));
     if (ExeRva(RVA_RefreshCrew)) gopRefreshCrew = (GopRefreshCrew_t)((char *)base + ExeRva(RVA_RefreshCrew));
+    if (ExeRva(RVA_CogRec)) gopCogRec = (GopCogRec_t)((char *)base + ExeRva(RVA_CogRec));
+    if (ExeRva(RVA_CogFind)) gopCogFind = (GopCogFind_t)((char *)base + ExeRva(RVA_CogFind));
+    static const unsigned char cogInsert[] = { 0x40, 0x57, 0x48, 0x83, 0xec, 0x50, 0x48, 0xc7, 0x44, 0x24, 0x20, 0xfe, 0xff, 0xff, 0xff };
+    static const unsigned char cogErase[] = { 0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18 };
+    realCogInsert = (GopCogInsert_t)InlineHook(RVA_CogInsert, cogInsert, sizeof cogInsert, (void *)HookCogInsert);
+    realCogErase = (GopCogErase_t)InlineHook(RVA_CogErase, cogErase, sizeof cogErase, (void *)HookCogErase);
     realBuy = (GopBuy_t)InlineHook(RVA_VendorBuy, vendorBuy, sizeof vendorBuy, (void *)HookVendorBuy);
     realRemove = (GopRemove_t)InlineHook(RVA_RemoveItem, removeItem, sizeof removeItem, (void *)HookRemoveItem);
     static const unsigned char sellPrice[] = { 0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x30, 0x48, 0x83, 0x7a, 0x20, 0x10 };
     realSellPrice = (GopSellPrice_t)InlineHook(RVA_SellPrice, sellPrice, sizeof sellPrice, (void *)HookSellPrice);
-    if (probeLog) fprintf(probeLog, "# gop hooks: equip %s, weapon %s, buy %s, sell %s, add/take money %s, scene ctx %s/%s\n", realEquipU ? "in" : "NOT in", realEquipW ? "in" : "NOT in", realBuy ? "in" : "NOT in",
+    if (probeLog) fprintf(probeLog, "# gop hooks: equip %s, weapon %s, cog %s/%s, buy %s, sell %s, add/take money %s, scene ctx %s/%s\n", realEquipU ? "in" : "NOT in", realEquipW ? "in" : "NOT in", realCogInsert ? "in" : "NOT in", realCogErase ? "in" : "NOT in", realBuy ? "in" : "NOT in",
                           realRemove ? "in" : "NOT in", gopAddItem && gopTakeMoney ? "mapped" : "NOT mapped", realCtxInitA ? "in" : "NOT in", realCtxInitB ? "in" : "NOT in");
     if (!realCtxInitA || !realCtxInitB) NetLog("# ERROR: gop scene context hooks not installed: shop ops can't run in the shop");
 }
