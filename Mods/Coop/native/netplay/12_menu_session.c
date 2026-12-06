@@ -253,6 +253,7 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
     ULONGLONG now = GetTickCount64();
     MenuInfo();
     if (!menuSince) menuSince = now;
+    gopCampaign = NULL;   /* the next Continue loads a new campaign */
     quitWanted = 0;
     DWORD flag = ExeRva(RVA_SlotsLoaded), load = ExeRva(RVA_LoadSlots);
     /* Once the game has read its slots itself (the menu's own job), a moment into the menu. */
@@ -382,6 +383,39 @@ static const char *Place(void)
     return "loading";
 }
 
+/* Host: its own place changes and a guest that stays somewhere else (in the net log: "the guest stays behind when the
+ * host moves on" had no trace of where each one was - play test 2026-12-06). Guest words catchup/desync = battle,
+ * rejoin = menu; "loading" on either side is not apart. */
+#define APART_MS 10000
+static void PlaceApartWatch(const char *place, int connected, ULONGLONG now)
+{
+    static char last[16];
+    static ULONGLONG apartSince;
+    static int told;
+    const char *g = guestState;
+    if (!strcmp(g, "catchup") || !strcmp(g, "desync")) g = "battle";
+    else if (!strcmp(g, "rejoin")) g = "menu";
+    if (strcmp(place, last) != 0)
+    {
+        NetLog("# host place: %s (the guest: %s)", place, guestState[0] ? guestState : "-");
+        strncpy(last, place, sizeof last - 1);
+    }
+    int apart = connected && g[0] && strcmp(place, "loading") && strcmp(g, "loading") && strcmp(place, g);
+    if (!apart)
+    {
+        if (told) NetLog("# host and guest are in the same place again (%s) after %llu s apart", place, (now - apartSince) / 1000);
+        apartSince = 0;
+        told = 0;
+        return;
+    }
+    if (!apartSince) apartSince = now;
+    if (!told && now - apartSince >= APART_MS)
+    {
+        told = 1;
+        NetLog("# apart: host %s, guest %s for %d s (the guest doesn't follow)", place, guestState, APART_MS / 1000);
+    }
+}
+
 /* Twice a second: the host's answer to a loader's "getstatus" (NetPlayForm shows it while the address is typed); the
  * guest's state for the host ("gstate", the host's HUD and log: before, the host saw nothing of a guest stuck in its
  * menu — 2026-11-29, a friend's game), sent when it changes and after every reconnect. */
@@ -410,6 +444,7 @@ static void StateWatch(void)
             if (strcmp(gs, guestState) != 0) NetLog("# the guest's game: %s", gs);
             strncpy(guestState, gs, sizeof guestState - 1);
         }
+        PlaceApartWatch(Place(), st == NET_TCP_CONNECTED, now);
         return;
     }
     if (me != 2) return;

@@ -5,7 +5,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 - `build.cmd` (19) — Builds swh2coop.dll (x64, static CRT) with the newest Visual Studio C++ tools: build.cmd <output folder>
 - `exemap.c` (55) — Which game build this is, and translation of the Steam-build RVAs the dll is written for (same scheme as SWH2.Core GameBuild / ExeImage.Map).
   18 ExeMapInit() · 31 ExeRva() · 45 SteamRva()
-- `net_test.c` (494) — Offline test of the netplay recorder (netplay.c) on a fake exe image: native\test.cmd (not part of the mod).
+- `net_test.c` (508) — Offline test of the netplay recorder (netplay.c) on a fake exe image: native\test.cmd (not part of the mod).
   20 Roundtrip() · 31 Ask() · 46 ReadAll() · 66 FakeTraceMake() · 68 FakeTraceAim() · 71 FakeAnimInput() · 76 LastLine() · 86 main()
 - `netplay.c` (100) — SWH2 netplay groundwork (docs/MULTIPLAYER.md, step 3): record and replay of tactics commands, to find out whether replaying the same commands from th…
 - `nettcp.c` (1017) — Netplay transport, first step (docs/MULTIPLAYER.md, "Сеть"): plain TCP, host -> one guest, the host's log as it is written.

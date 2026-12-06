@@ -130,7 +130,9 @@ static void SpawnDo(char *entSim, SpawnOp *o)
     if (!e) return;
     if (o->gone)
     {
-        if (e->local) SpawnDestroy(entSim, e->local - 1);
+        /* in the net log: map pickups / enemies that stayed on the guest had no guest-side trace (2026-12-06) */
+        if (e->local) { SpawnDestroy(entSim, e->local - 1); NetLog("# map gone: host %d -> here %d destroyed", o->id, e->local - 1); }
+        else NetLog("# ERROR: map gone: host actor %d has no actor here (never mapped): it may stay on this map", o->id);
         e->local = 0;
         e->s.have = 0;
         return;
@@ -151,19 +153,21 @@ static void SpawnDo(char *entSim, SpawnOp *o)
         best->adopted = 1;
         e->local = best->id + 1;
         spawnAdopted++;
+        NetLog("# map new: host %d %s -> here %d (own, adopted)", o->id, o->def, best->id);
         return;
     }
     void *def = SpawnDefinition(o->def);
-    if (!def) { spawnNoDef++; return; }
+    if (!def) { spawnNoDef++; NetLog("# ERROR: map new: host %d %s: no such definition here, not made", o->id, o->def); return; }
     unsigned id = 0;
     float pos[2] = { o->x, o->y }, dir[2] = { o->hx, o->hy };
     if (dir[0] == 0 && dir[1] == 0) dir[0] = 1;
     __try { mapSpawn(entSim, &id, def, pos, o->depth == DEPTH_NONE ? 0 : o->depth, dir); }
     __except (EXCEPTION_EXECUTE_HANDLER) { id = 0; }
-    if (!id) { spawnFailed++; return; }
+    if (!id) { spawnFailed++; NetLog("# ERROR: map new: host %d %s: spawn failed here", o->id, o->def); return; }
     SpawnKnow((int)id);
     e->local = (int)id + 1;
     spawnMade++;
+    NetLog("# map new: host %d %s -> here %u (spawned)", o->id, o->def, id);
 }
 
 typedef struct { ULONGLONG now; } SpawnScanCtx;
@@ -202,7 +206,7 @@ static void SpawnTick(char *mapSim, ULONGLONG now)
     {
         SpawnOwn *w = &spawnOwn[i];
         if (w->adopted || now - w->seen < SPAWN_ORPHAN_MS) continue;
-        if (probeLog) fprintf(probeLog, "# spawn: own actor %d %s (%.0f, %.0f) not on the host, destroyed\n", w->id, w->def, w->x, w->y);
+        NetLog("# map: own actor %d %s (%.0f, %.0f) not on the host, destroyed", w->id, w->def, w->x, w->y);
         SpawnDestroy(entSim, w->id);
         w->adopted = 1;
         spawnOrphans++;
@@ -218,23 +222,59 @@ static void SpawnSetDepth(char *mapSim, void *depthTable, int id, int d)
     __except (EXCEPTION_EXECUTE_HANDLER) { spawnFailed++; }
 }
 
-/* Guest sub: depth from the snapshot (OnPlayerDepthChanged is not fired: the host's Lua runs it). */
+/* The map's player sim (its update 0x6c5f40: [psim+0x10] = scene, +0x2c int target depth, +0x30 float dive timer,
+ * +0x34 float cooldown). Candidates mapSim+0x338 (WorldMapPlayerSim) / +0x3e0: the one pointing at this scene with a
+ * sane target. NULL = none matched. */
+static char *SpawnPlayerSim(char *mapSim, char *scene)
+{
+    static const int at[] = { 0x338, 0x3e0 };
+    for (int i = 0; i < 2; i++)
+    {
+        char *p = NULL, *s = NULL;
+        int target;
+        if (MapRead(mapSim + at[i], &p, 8) && p && MapRead(p + 0x10, &s, 8) && s == scene && MapRead(p + 0x2c, &target, 4) &&
+            target >= 0 && target < 16)
+            return p;
+    }
+    return NULL;
+}
+
+/* Guest sub: the host's depth (mapsnap d=). The player sim compares its own target [psim+0x2c] with scene+0x1078 and the
+ * depth component every frame and resyncs both to the target (0x6c6156 -> 0x6c81d0), so writing only the scene depth
+ * flickered between depths (play test 2026-12-06: 132 sets in 47 s). Set all of them: target, scene depth, component +
+ * Box2D world (SetEntityDepth), dive timer / cooldown zeroed (a pending dive would apply its old target at 0x6c6080).
+ * OnPlayerDepthChanged is not fired: the host's Lua runs it. */
 static void SpawnPlayerDepth(char *mapSim, char *scene, int player, int d)
 {
     static ULONGLONG nextLog;
     static long sets;
-    int cur;
-    if (d == DEPTH_NONE || !MapRead(scene + SCENE_PLAYER_DEPTH, &cur, 4) || cur == d) return;
-    /* in the net log: the dive-layer flicker (2026-12-05) had no guest-side trace */
+    static int noSimLogged;
+    int cur, target = DEPTH_NONE;
+    char *psim = SpawnPlayerSim(mapSim, scene);
+    if (d == DEPTH_NONE || !MapRead(scene + SCENE_PLAYER_DEPTH, &cur, 4)) return;
+    if (psim) MapRead(psim + 0x2c, &target, 4);
+    if (cur == d && (!psim || target == d)) return;
     sets++;
+    void *table = MapTableCall(mapDepthTable);
     if (GetTickCount64() >= nextLog)
     {
-        void *table = MapTableCall(mapDepthTable);
-        NetLog("# map depth: sub %d -> %d (host's), component %d, %ld sets so far", cur, d, MapDepthOf(table, player), sets);
+        NetLog("# map depth: sub %d (target %d) -> %d (host's), component %d, %ld sets so far", cur, target, d, MapDepthOf(table, player), sets);
         nextLog = GetTickCount64() + 2000;
     }
-    SpawnSetDepth(mapSim, MapTableCall(mapDepthTable), player, d);
-    __try { *(int *)(scene + SCENE_PLAYER_DEPTH) = d; }
+    if (!psim && !noSimLogged) { noSimLogged = 1; NetLog("# ERROR: map depth: player sim not found, only the scene depth set (it may flicker)"); }
+    SpawnSetDepth(mapSim, table, player, d);
+    __try
+    {
+        char *comp = MapFindIn(table, player);
+        if (comp) *(int *)(comp + 0x10) = d;
+        *(int *)(scene + SCENE_PLAYER_DEPTH) = d;
+        if (psim)
+        {
+            *(int *)(psim + 0x2c) = d;
+            *(float *)(psim + 0x30) = 0;
+            *(float *)(psim + 0x34) = 0;
+        }
+    }
     __except (EXCEPTION_EXECUTE_HANDLER) { }
 }
 

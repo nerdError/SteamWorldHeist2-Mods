@@ -28,7 +28,7 @@ static char *mapDigestSim;         /* this game's map simulator (set by DigestMa
 static void MapDigest(char *sim, char *out, int cap);
 static void DigestProbeMoney(void);
 static void GopTestTick(void);
-static void GopHostPump(char *sim);
+static void GopHostPump(char *campaign);
 
 /* Campaign object of the map (money, crew), or NULL. */
 static char *MapCampaign(char *sim)
@@ -205,8 +205,9 @@ static void DigestTick(char *sim)
     char line[160];
     ULONGLONG now = GetTickCount64();
     mapDigestSim = sim;
-    if (me == 1 && hosting) { MapSaveRequests(); GopHostPump(sim); }
-    if (me == 2 && gopHeldLen) GopGuestPump(sim);
+    gopCampaign = MapCampaign(sim);
+    if (me == 1 && hosting) { MapSaveRequests(); GopHostPump(gopCampaign); }
+    if (me == 2 && gopHeldLen) GopGuestPump(gopCampaign);
     if (me != 1 || !hosting || now < mapDigestNext) return;
     mapDigestNext = now + DIGEST_MS;
     MapDigest(sim, line, sizeof line);

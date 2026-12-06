@@ -54,6 +54,8 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         }
         sceneTick = GetTickCount64();
         if (combatScene == 1) battleTick = sceneTick;
+        if (combatScene == 1) gopCampaign = NULL;   /* a battle may reload the campaign (checkpoint): only the map refreshes it */
+        else if (combatScene == 0) GopSceneTick();
         /* Again every ~5 s: the host may load the mission after this game did (its new mission resets the wait). */
         static unsigned readyAt;
         /* Not from a battle the host has left: a guest frozen in its old mission said "ready" for the host's next one,

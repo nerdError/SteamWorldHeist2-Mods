@@ -783,3 +783,19 @@ the host from live spawns, dropped. Stand: both map visits `# map digest equal: 
 - 2.20.6: replay resolves the action by the host's name (`ReplayActionIndex`, 08_replay.c): "# FIX: replay N: actor A action X is i=.. here"; missing -> "# DIFF: replay N: actor A has no action X here ...; here: <list>" (next log names the missing abilities).
 
 - 2026-12-06 Coop 2.20.7: guest test 12:06 (2.20.6) had no "replay .. has no action" DIFF; upgraded skill cyclop_relocate_upgraded replayed fine; host swh2_net_guest.log was complete. Open from it: after host_left the guest fetched the stale battle save (host byte 106006) and rejoined a finished battle (12.9 s); "conversation sync faulted" on both sides; gop buy utility_alloy_rare sent 3x. New: guest Collect logs also sends the zip to the host ("putlogs", nettcp.c ReceiveLogs) -> host coop_logs\from_guest\.
+
+## 2026-12-06 test 10:05 (Coop 2.20.7) -> 2.20.8
+- Dive flicker: guest wrote only scene+0x1078 + SetEntityDepth; the player sim (0x6c5f40) keeps its own target [psim+0x2c]
+  and resyncs scene depth + component to it every frame (0x6c6156 -> 0x6c81d0): 132 sets in 47 s. Fix (20_map_spawn.c
+  SpawnPlayerDepth): write target, scene depth, depth component, zero dive timer +0x30 / cooldown +0x34. psim =
+  [mapSim+0x338] (or +0x3e0) with [psim+0x10] == scene. Log "# map depth: sub A (target T) -> D".
+- Shop: east_caribbea_a_shop is a scene of its own (mapmission), but GopHostPump / op apply ran only on map frames: guest's
+  9 sells + 3 identical buys (clicked again, nothing happened) never ran; the shop join's rebase (followOffset -1) made the
+  guest jump past the host's shop ops too. Fix: gopCampaign cached from map frames (cleared in combat / main menu), host
+  pumps and guest reads "op"/"gopfail" (FollowRead(0)) in non-combat scenes (GopSceneTick from HookSimUpdate); rebase at a
+  mapmission line = followOffset -2 (off map: read on after that line). Guest drops an identical op still unanswered < 3 s.
+  Apply lines log money before -> after.
+- New logs: guest "# map new/gone: host H -> here L" (+ ERROR when never mapped / no def / spawn failed), own orphan destroy
+  in the net log; host "# host place: X (the guest: Y)" and "# apart: host X, guest Y for 10 s" / "same place again after N s".
+- Guest behind (10:07-10:09): guest went into a scene of its own 50 s before the host left its submarine; base scenes
+  (sub, bar) are not followed except via mapmission. Open: needs the new "apart" lines from the next test.

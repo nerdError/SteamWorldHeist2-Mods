@@ -202,8 +202,8 @@ static void MissionSelfTest(char *mapSim, ULONGLONG now)
     MissionEmit(scene, 0);
 }
 
-/* HookSceneCreate rebased the replay file: FollowRead's offset is from the old one. */
-static void MapJoinRebased(void) { followOffset = -1; }
+/* HookSceneCreate rebased the replay file at the "mapmission" line: FollowRead's offset is from the old one (-2: see FollowRead). */
+static void MapJoinRebased(void) { followOffset = -2; }
 
 /* Mission crew deploy (TacticsSpawnSimulator 0x402800(sim, spawn group def), from MissionSimulator 0x3a64b0): logs
  * the selection it deploys ([[sim+0x18]+0x5a0], "-" = filled from the roster now); host and guest lines must match. */

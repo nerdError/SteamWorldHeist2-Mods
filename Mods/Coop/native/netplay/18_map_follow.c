@@ -119,8 +119,11 @@ static void FollowFromLine(const char *p)
     followSnap = s;
 }
 
-/* Guest: new complete "mapsnap" lines of the replay file since the last call. */
-static void FollowRead(void)
+/* Guest: new complete "map..." / "op" lines of the replay file since the last call. Off the map (onMap 0: a shop / bar /
+ * submarine scene, 10_world.c) only the progression ops are taken - the host shops there too - the rest is passed over
+ * as the old jump to the end on map entry did. followOffset -2 = rebased at a "mapmission" line: off the map read on
+ * after that line, on the map from the end. */
+static void FollowRead(int onMap)
 {
     static char line[2 * (MAX_VEC_BYTES + 8) + 512];
     FILE *f = _wfopen(replayPath, L"rb");
@@ -128,7 +131,13 @@ static void FollowRead(void)
     if (_fseeki64(f, 0, SEEK_END) == 0)
     {
         long long size = _ftelli64(f);
-        if (followOffset < 0 || followOffset > size) { followOffset = size; gopLastApplied = 0; gopHeldLen = 0; }   /* first call / rebased: from the end */
+        if (followOffset == -2 && !onMap && _fseeki64(f, 0, SEEK_SET) == 0 && fgets(line, sizeof line, f) && line[0] && line[strlen(line) - 1] == '\n')
+        {
+            followOffset = (long long)strlen(line);
+            gopLastApplied = 0;
+            gopHeldLen = 0;
+        }
+        else if (followOffset < 0 || followOffset > size) { followOffset = size; gopLastApplied = 0; gopHeldLen = 0; }   /* first call / rebased: from the end */
     }
     if (_fseeki64(f, followOffset, SEEK_SET) == 0)
         while (fgets(line, sizeof line, f))
@@ -136,6 +145,12 @@ static void FollowRead(void)
             size_t n = strlen(line);
             if (n == 0 || line[n - 1] != '\n') break;
             followOffset += (long long)n;
+            if (!onMap)
+            {
+                if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
+                else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
+                continue;
+            }
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(strchr(line + 8, 'x'));
             else if (strncmp(line, "mapmission ", 11) == 0) MissionFromLine(line + 11, NetTcpBase() + followOffset - (long long)n);
             else if (strncmp(line, "mapdigest ", 10) == 0) DigestFromLine(line + 10);
@@ -237,7 +252,7 @@ static void FollowTick(char *sim, int post)
     if (me != 2 || !followPos) return;
     if (!post)
     {
-        if (now >= followNextRead) { followNextRead = now + FOLLOW_READ_MS; FollowRead(); }
+        if (now >= followNextRead) { followNextRead = now + FOLLOW_READ_MS; FollowRead(1); }
         if (followWrote) { float d = FollowDist(followPos, followWritten); if (d > followPreMax) followPreMax = d; }
         if (followSnap.have)
         {

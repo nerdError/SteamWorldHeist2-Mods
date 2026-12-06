@@ -1,12 +1,15 @@
 /* Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3). Whitelisted campaign commits - equip
  * utility, vendor buy, sell - run on the host only: the guest's hook swallows its own UI call and sends "gop <seq> <op>"
- * (TCP); the host runs the op (GopHostPump, a map frame), logs "op <n> <op>" and both games apply that line through the
+ * (TCP); the host runs the op (GopHostPump: a map frame, or a shop / bar / submarine frame - GopSceneTick), logs "op <n> <op>" and both games apply that line through the
  * same game function (GopApply; gopApplying keeps the hooks out of it). The host's own UI commits run locally and log the
  * same line. Refused (not the guest's persona, no money): "gopfail <seq> <why>" in the host's log, nothing applied.
  * Ops (one token each, no spaces):  equipu <persona> <slot> <item>  |  buy <type> <name> <price> <count> <extra>  |
  * sell <id>.  buy = AddItem(campaign, &out, entry) + TakeMoney(price) with the vendor's entry (vendor + 8, same layout as an
  * inventory entry: int id, int type, std::string name, int count, int extra) and price at vendor + 0x38 (0x425510).
- * The vendor's own stock bookkeeping is not repeated (neither game runs it for a guest buy). */
+ * The vendor's own stock bookkeeping is not repeated (neither game runs it for a guest buy).
+ * Campaign: gopCampaign, taken on every map frame and kept through non-combat scenes (the shop is a scene of its own:
+ * before, ops were run only on map frames, so guest buys/sells in the shop never ran and host shop ops reached the
+ * guest only after the map, or never after its rebase - play test 2026-12-06). */
 
 #define RVA_EquipU 0x142f30
 #define RVA_VendorBuy 0x425518     /* after the entry's "test dl, dl; je": dl is set here */
@@ -31,8 +34,11 @@ static GopTakeMoney_t gopTakeMoney;
 static int gopApplying;              /* this game runs an op itself: the hooks pass through and log nothing */
 static int gopSeq;                   /* guest: seq of the ops sent */
 static int gopOpSeq;                 /* host: seq of the ops logged */
+#define GOP_ANSWER_MS 3000
+static char gopPending[GOP_OP];      /* guest: last op sent, until the host's op / gopfail for it (a repeated click is dropped) */
+static ULONGLONG gopPendingAt;
 #define GOP_HELD_MAX 32
-static char gopHeld[GOP_HELD_MAX][GOP_OP];   /* guest: ops that arrived off the map (shop/bar scene), run on the next map frame */
+static char gopHeld[GOP_HELD_MAX][GOP_OP];   /* guest: ops that arrived with no campaign known yet, run on the next map frame */
 static char gopTest[GOP_TEST_MAX][GOP_OP];   /* tests: ops the guest sends once the first map digest is equal */
 static int gopTestLen, gopTestNext;
 static ULONGLONG gopTestAt;
@@ -116,8 +122,15 @@ static void GopSend(const char *op)
         NetLog("# gop refused: %.40s is not your crewmate", persona);
         return;
     }
+    if (gopPending[0] && strcmp(gopPending, op) == 0 && GetTickCount64() - gopPendingAt < GOP_ANSWER_MS)
+    {
+        NetLog("# gop dropped: %s (the same one is still on its way to the host)", op);
+        return;
+    }
     _snprintf(line, sizeof line - 1, "gop %d %s", ++gopSeq, op);
     line[sizeof line - 1] = 0;
+    strncpy(gopPending, op, GOP_OP - 1);
+    gopPendingAt = GetTickCount64();
     if (NetTcpSend(line)) NetLog("# gop sent: %s", line + 4);
     else NetLog("# ERROR: gop not sent (no connection): %s", op);
 }
@@ -192,23 +205,29 @@ static void GopFromLine(const char *p)
     op++;
     if (n <= gopLastApplied) return;   /* replayed after a rejoin */
     gopLastApplied = n;
-    if (!mapDigestSim || GetTickCount64() - mapTick > 2000)
+    char text[GOP_OP];
+    strncpy(text, op, GOP_OP - 1);
+    text[GOP_OP - 1] = 0;
+    text[strcspn(text, "\r\n")] = 0;
+    if (gopPending[0] && strcmp(gopPending, text) == 0) gopPending[0] = 0;
+    if (!gopCampaign)
     {
-        /* the host shops while this game is in a scene of its own: the map sim pointer is stale, run it back on the map */
+        /* no campaign known since the last menu / battle: run it on the next map frame */
         if (gopHeldLen >= GOP_HELD_MAX) { NetLog("# ERROR: gop op %d arrived off the map, hold list full: out of step until the digest repairs it", n); return; }
         _snprintf(gopHeld[gopHeldLen], GOP_OP - 1, "%d %s", n, op);
         gopHeld[gopHeldLen][GOP_OP - 1] = 0;
         gopHeld[gopHeldLen][strcspn(gopHeld[gopHeldLen], "\r\n")] = 0;
         gopHeldLen++;
-        NetLog("# gop op %d arrived off the map: held until the map", n);
+        NetLog("# gop op %d arrived with no campaign here: held until the map", n);
         return;
     }
-    if (GopRun(MapCampaign(mapDigestSim), op, 0, why)) NetLog("# gop applied: op %d %s", n, op);
-    else NetLog("# ERROR: gop op %d (%s) failed here: %s", n, op, why);
+    int money = DigestMoney(gopCampaign);
+    if (GopRun(gopCampaign, text, 0, why)) NetLog("# gop applied: op %d %s (money %d -> %d)", n, text, money, DigestMoney(gopCampaign));
+    else NetLog("# ERROR: gop op %d (%s) failed here: %s", n, text, why);
 }
 
 /* Guest, every map frame (before the next digest is compared): the held ops, in order. */
-static void GopGuestPump(char *sim)
+static void GopGuestPump(char *campaign)
 {
     char why[64];
     for (int i = 0; i < gopHeldLen; i++)
@@ -216,7 +235,7 @@ static void GopGuestPump(char *sim)
         const char *op = strchr(gopHeld[i], ' ');
         if (!op) continue;
         op++;
-        if (GopRun(MapCampaign(sim), op, 0, why)) NetLog("# gop applied (held): op %s", gopHeld[i]);
+        if (GopRun(campaign, op, 0, why)) NetLog("# gop applied (held): op %s", gopHeld[i]);
         else NetLog("# ERROR: held gop op %s failed here: %s", gopHeld[i], why);
     }
     gopHeldLen = 0;
@@ -224,11 +243,12 @@ static void GopGuestPump(char *sim)
 
 static void GopFailFromLine(const char *p)
 {
+    gopPending[0] = 0;
     NetLog("# gop refused by the host: %.100s", p);
 }
 
 /* Host, every map frame: the guest's ops, run in arrival order. */
-static void GopHostPump(char *sim)
+static void GopHostPump(char *campaign)
 {
     char line[GOP_OP + 48], why[64];
     while (NetTcpPollPrefix("gop ", line, sizeof line))
@@ -237,10 +257,12 @@ static void GopHostPump(char *sim)
         char *op = strchr(line + 4, ' ');
         if (sscanf(line + 4, "%d", &seq) != 1 || !op) { NetLog("# gop line unreadable: %.60s", line); continue; }
         op++;
-        if (GopRun(MapCampaign(sim), op, 1, why))
+        int money = DigestMoney(campaign);
+        if (!campaign) strcpy(why, "no campaign here (battle / menu)");
+        if (campaign && GopRun(campaign, op, 1, why))
         {
             NetLog("op %d %s", ++gopOpSeq, op);
-            NetLog("# gop applied: op %d %s (guest's %d)", gopOpSeq, op, seq);
+            NetLog("# gop applied: op %d %s (guest's %d, money %d -> %d)", gopOpSeq, op, seq, money, DigestMoney(campaign));
         }
         else
         {
@@ -248,6 +270,18 @@ static void GopHostPump(char *sim)
             NetLog("# gop refused: guest's %d %s: %s", seq, op, why);
         }
     }
+}
+
+/* A shop / bar / submarine frame (10_world.c, netplay on): host runs the guest's ops, guest takes the host's op lines. */
+static void GopSceneTick(void)
+{
+    static ULONGLONG next;
+    ULONGLONG now = GetTickCount64();
+    if (me == 1 && hosting) GopHostPump(gopCampaign);
+    if (me != 2 || now < next) return;
+    next = now + 100;
+    FollowRead(0);
+    if (gopHeldLen && gopCampaign) GopGuestPump(gopCampaign);
 }
 
 /* Tests: control-file / probe-file line "gop <op>" (guest). Sent one by one once the first map digest is equal. */
