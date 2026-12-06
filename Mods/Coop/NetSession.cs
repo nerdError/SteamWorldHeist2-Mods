@@ -329,6 +329,11 @@ public static class NetSession
     {
         var ask = Encoding.ASCII.GetBytes(request + "\n");
         stream.Write(ask, 0, ask.Length);
+        return ReadLine(stream, host, port);
+    }
+
+    static string ReadLine(NetworkStream stream, string host, int port)
+    {
         var head = new List<byte>();
         try
         {
@@ -340,6 +345,28 @@ public static class NetSession
         }
         catch (IOException) { throw new InvalidOperationException($"The host at {host}:{port} didn't answer in time (an older Co-op version?)."); }
         return Encoding.UTF8.GetString(head.ToArray()).TrimEnd('\r');
+    }
+
+    /// <summary>
+    /// Sends a guest's log zip to the host's running game ("putlogs", nettcp.c ReceiveLogs): it lands in the host's
+    /// coop_logs\from_guest\. Returns the file name on the host.
+    /// </summary>
+    public static string SendLogs(string host, int port, string zip, int timeoutMs = 8000)
+    {
+        var data = File.ReadAllBytes(zip);
+        using var client = Connect(host, port, timeoutMs);
+        var stream = client.GetStream();
+        var head = Encoding.ASCII.GetBytes($"putlogs {data.Length} {Path.GetFileName(zip)}\n");
+        try
+        {
+            stream.Write(head, 0, head.Length);
+            stream.Write(data, 0, data.Length);
+        }
+        catch (IOException) { throw new InvalidOperationException("The connection to the host broke while sending the logs."); }
+        string line = ReadLine(stream, host, port);
+        if (!line.StartsWith("ok ", StringComparison.Ordinal))
+            throw new InvalidOperationException(line.StartsWith("no ", StringComparison.Ordinal) ? line.Substring(3) : $"The host's game didn't take the logs (an older Co-op version?): {line}");
+        return line.Substring(3);
     }
 
     /// <summary>The host's fingerprint (<see cref="Fingerprint"/>) from its running game; "-" = the host's loader gave none.</summary>

@@ -294,6 +294,20 @@ int main(void)
             len = Ask("getinfo\n", reply, 1000);
             CHECK(len > 0 && strncmp(reply, "info coop=2 data=ab12 mods=A; B\n", len) == 0);
             CHECK(NetTcpState() == NET_TCP_WAITING);
+            /* putlogs: a guest's zip (> one CHUNK, text so Ask can send it) lands in <log dir>\coop_logs\from_guest\,
+             * the name stripped of path characters. */
+            static char upload[80 + 70000];
+            int head = sprintf(upload, "putlogs 70000 ..\\..\\SWH2-coop-logs-x.zip\n");
+            for (int i = 0; i < 70000; i++) upload[head + i] = (char)('a' + i % 26);
+            upload[head + 70000] = 0;
+            len = Ask(upload, reply, 1000);
+            CHECK(len > 0 && strncmp(reply, "ok SWH2-coop-logs-x.zip\n", len) == 0);
+            wchar_t got[MAX_PATH];
+            GetTempPathW(MAX_PATH, got);
+            wcscat(got, L"coop_logs\\from_guest\\SWH2-coop-logs-x.zip");
+            CHECK(ReadAll(got, reply, (int)sizeof reply) == 70000 && memcmp(reply, upload + head, 70000) == 0);
+            DeleteFileW(got);
+            CHECK(NetTcpState() == NET_TCP_WAITING);
         }
         DeleteFileW(savePath);
         NetTcpSetHello("hello Tester");   /* real guests always say hello first; the host waits for it */

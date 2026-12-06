@@ -40,6 +40,9 @@
  * last write time, FILETIME); the host answers "same <stamp> <log bytes> <turn ends> <battle|map>" when the file has
  * not been written since (the guest reuses its copy), else "save2 <size> <log bytes> <turn ends> <battle|map> <stamp>
  * <campaign id> <host nick>\t<file name>" + the bytes. Plain "getsave" keeps the old answer.
+ *
+ * Guest logs to the host (LogCollector.cs, guest's Collect logs): "putlogs <size> <file name>" + the zip's bytes; the
+ * host writes <log dir>\coop_logs\from_guest\<file name> and answers "ok <file name>" or "no <reason>".
  */
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
@@ -446,6 +449,83 @@ static void SendSave(SOCKET s, int v2, unsigned long long known, int fresh)
     if (select(0, &r, NULL, NULL, &tv) > 0) recv(s, drain, sizeof drain, 0);
 }
 
+/* "putlogs <size> <name>" (see the top): have = bytes of the zip already read with the first line. The name keeps only
+ * [A-Za-z0-9._-] so it can't leave from_guest\. */
+static void ReceiveLogs(SOCKET s, const char *args, const char *have, int haveLen)
+{
+    char name[96], answer[160];
+    long long size = _strtoi64(args, (char **)&args, 10);
+    int n = 0;
+    while (*args == ' ') args++;
+    for (; *args && n < (int)sizeof name - 5; args++)
+        if ((*args >= 'A' && *args <= 'Z') || (*args >= 'a' && *args <= 'z') || (*args >= '0' && *args <= '9') || *args == '-' || *args == '_' || (*args == '.' && n > 0))
+            name[n++] = *args;
+    name[n] = 0;
+    if (n < 5 || _stricmp(name + n - 4, ".zip") != 0) strcpy(name + (n > 60 ? 60 : n), ".zip");
+    wchar_t path[MAX_PATH], wname[96];
+    wcscpy(path, hostJob.path);
+    wchar_t *slash = wcsrchr(path, L'\\');
+    if (slash) *slash = 0;
+    wcscat(path, L"\\coop_logs");
+    CreateDirectoryW(path, NULL);
+    wcscat(path, L"\\from_guest");
+    CreateDirectoryW(path, NULL);
+    MultiByteToWideChar(CP_ACP, 0, name, -1, wname, 96);
+    wcscat(path, L"\\");
+    wcscat(path, wname);
+    HANDLE f = size > 0 && size <= 64 * 1024 * 1024 && haveLen <= size && slash
+        ? CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL) : INVALID_HANDLE_VALUE;
+    int ok = f != INVALID_HANDLE_VALUE;
+    DWORD wrote;
+    long long got = haveLen;
+    if (ok && haveLen > 0) ok = WriteFile(f, have, (DWORD)haveLen, &wrote, NULL);
+    char *chunk = (char *)malloc(CHUNK);
+    if (!chunk) ok = 0;
+    DWORD timeout = 30000;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
+    while (ok && got < size)
+    {
+        int want = size - got < CHUNK ? (int)(size - got) : CHUNK, k = recv(s, chunk, want, 0);
+        if (k <= 0) { ok = 0; break; }
+        ok = WriteFile(f, chunk, (DWORD)k, &wrote, NULL);
+        got += k;
+    }
+    free(chunk);
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+    if (!ok && f != INVALID_HANDLE_VALUE) DeleteFileW(path);
+    if (ok) _snprintf(answer, sizeof answer - 1, "ok %s\n", name);
+    else strcpy(answer, f == INVALID_HANDLE_VALUE ? "no the host can't write the file\n" : "no the connection broke\n");
+    answer[sizeof answer - 1] = 0;
+    SendAll(s, answer, (int)strlen(answer));
+    shutdown(s, SD_SEND);
+}
+
+typedef struct { SOCKET s; char args[160]; int haveLen; char have[]; } LogUpload;
+
+static DWORD WINAPI ReceiveLogsThread(void *arg)
+{
+    LogUpload *u = (LogUpload *)arg;
+    ReceiveLogs(u->s, u->args, u->have, u->haveLen);
+    closesocket(u->s);
+    free(u);
+    return 0;
+}
+
+/* On its own thread: a zip of a few MB must not hold up the guest's commands on this one. Owns s from here on. */
+static void StartReceiveLogs(SOCKET s, const char *args, const char *have, int haveLen)
+{
+    LogUpload *u = (LogUpload *)malloc(sizeof *u + (haveLen > 0 ? haveLen : 1));
+    if (!u) { closesocket(s); return; }
+    u->s = s;
+    strncpy(u->args, args, sizeof u->args - 1);
+    u->args[sizeof u->args - 1] = 0;
+    u->haveLen = haveLen;
+    if (haveLen > 0) memcpy(u->have, have, haveLen);
+    HANDLE t = CreateThread(NULL, 0, ReceiveLogsThread, u, 0, NULL);
+    if (t) CloseHandle(t);
+    else { closesocket(s); free(u); }
+}
+
 /* One connection from the listening socket (waiting up to ms for it): "getsave" / "getinfo" are answered and closed
  * here (INVALID_SOCKET returned); anything else is a guest: its socket, first line (ok = 1 when one came) and what
  * followed it in buf. */
@@ -479,6 +559,11 @@ static SOCKET AcceptOne(SOCKET ls, int ms, char *buf, int *len, char *first, int
         SendAll(s, line, (int)strlen(line));
         shutdown(s, SD_SEND);
         closesocket(s);
+        return INVALID_SOCKET;
+    }
+    if (*ok && strncmp(first, "putlogs ", 8) == 0)
+    {
+        StartReceiveLogs(s, first + 8, buf, *len);
         return INVALID_SOCKET;
     }
     if (*ok && strcmp(first, "getinfo") == 0)

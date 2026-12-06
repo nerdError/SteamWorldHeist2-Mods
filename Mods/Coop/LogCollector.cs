@@ -49,6 +49,15 @@ public static class LogCollector
         return zip;
     }
 
+    /// <summary>A guest's zip to the host's running game (NetSession.SendLogs); the outcome as one line for the window.</summary>
+    public static string SendToHost(string address, string zip)
+    {
+        if (!NetSession.ParseAddressSafe(address.Trim(), out var host, out var port)) return "Not sent to the host: no host address.";
+        try { return $"Sent to the host: {NetSession.SendLogs(host, port, zip)} (on the host: coop_logs\\from_guest\\)."; }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException)
+        { return "Not sent to the host (its game must be running with Co-op): " + ex.Message; }
+    }
+
     /// <summary>Opens Explorer on the zip's folder with the zip selected.</summary>
     public static void ShowInExplorer(string path) =>
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true })?.Dispose();

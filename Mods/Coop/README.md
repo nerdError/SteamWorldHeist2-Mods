@@ -71,7 +71,9 @@ with the steps (connect, compare mods, get the save, start the game, connected);
 again every 5 seconds until it does (or Cancel).
 
 Something went wrong? **Network game… → Collect logs** puts every log of the network game into a zip on the desktop
-and shows it in Explorer: send that file. The guest's game sends its log to the host while playing, so the host's zip
+and shows it in Explorer: send that file. On the guest (Join chosen, the host's game running) the zip also goes
+straight to the host: it lands in the host's `coop_logs\from_guest\` folder next to its logs.
+The guest's game sends its log to the host while playing, so the host's zip
 has both sides (`swh2_net_guest.log`); the host's screen also says what the guest's game is doing (main menu,
 loading, connection lost).
 
@@ -166,7 +168,9 @@ Co-op, собранный из других исходников, считает
 ответит (или Cancel).
 
 Что-то пошло не так? **Network game… → Collect logs** собирает все логи сетевой игры в zip на рабочем столе и
-показывает его в Проводнике — пришлите этот файл. Игра гостя по ходу игры сама шлёт свой лог хосту, так что в zip
+показывает его в Проводнике — пришлите этот файл. У гостя (выбран Join, игра хоста запущена) zip ещё и сразу уходит
+хосту — в папку `coop_logs\from_guest\` рядом с его логами.
+Игра гостя по ходу игры сама шлёт свой лог хосту, так что в zip
 хоста есть обе стороны (`swh2_net_guest.log`); на экране хоста видно, что делает игра гостя (главное меню, загрузка,
 связь потеряна).
 

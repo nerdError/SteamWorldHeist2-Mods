@@ -350,8 +350,20 @@ public sealed class NetPlayForm : Form
         try
         {
             string zip = LogCollector.Collect(_game, _name.Text);
-            Show($"Logs collected: {zip}{Environment.NewLine}Send this file to the other player / the mod author.");
-            LogCollector.ShowInExplorer(zip);
+            if (!_join.Checked)
+            {
+                Show($"Logs collected: {zip}{Environment.NewLine}Send this file to the other player / the mod author.");
+                LogCollector.ShowInExplorer(zip);
+                return;
+            }
+            // A guest's logs go straight to the host's game; the zip stays on the desktop as well.
+            string address = _address.Text;
+            Show($"Logs collected: {zip}{Environment.NewLine}Sending them to the host...");
+            Task.Run(() =>
+            {
+                string sent = LogCollector.SendToHost(address, zip);
+                if (!IsDisposed) BeginInvoke(new Action(() => Show($"Logs collected: {zip}{Environment.NewLine}{sent}")));
+            });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Show("ERROR: logs not collected: " + ex.Message); }
     }
