@@ -426,13 +426,21 @@ static void Pump(void *sim)
         /* Ending the enemy turn ourselves keeps the full wait even for a live guest: after LIVE_IDLE frames it came before
          * the enemy turn had begun here (its camera, the mission's turn-begin script): the guest's turn ended first,
          * reinforcements never came, a needless rejoin followed (2026-11-28, nettest --checkpoint, 8/20). */
-        int enemyEnd = guest && e->kind == 'e' && e->origin == ORIGIN_OTHER;
+        /* The turn manager's own end right after a player turn end of the same faction (host: end o=player, then
+         * o=other, fa= both the crew's) is the game's to give: it comes once the crew's turn-over is through. Finishing
+         * the crew's faction for it instead broke the turn order here: the enemy turn never began, the mission's turn
+         * counter didn't tick, its reinforcements never came -> rejoin (2026-12-07 human test, turn ends 19 and 30). */
+        int turnOver = guest && e->kind == 'e' && e->origin == ORIGIN_OTHER && e->name[0] && scriptPos > 0 &&
+                       script[scriptPos - 1].kind == 'e' && strcmp(script[scriptPos - 1].name, e->name) == 0;
+        if (turnOver && idle == TURN_OVER_WAIT)
+            NetLog("# turn end %d: the game's turn-over didn't come in %d frames: ended here", scriptPos + 1, TURN_OVER_WAIT);
+        int enemyEnd = guest && e->kind == 'e' && e->origin == ORIGIN_OTHER && !turnOver;
         if (enemyEnd && idle >= IDLE_FRAMES && clearedFor != scriptPos + 1)
         {
             clearedFor = scriptPos + 1;
             NetLog("# turn end %d: the host's AI was done, turn of %d actors ended (faction here '%s', the host's '%s')", scriptPos + 1, FinishFaction(sim), FactionName(sim), e->name);
         }
-        if (idle < (enemyEnd ? IDLE_FRAMES : gameGives ? endWait : idleFrames)) return;
+        if (idle < (turnOver ? TURN_OVER_WAIT : enemyEnd ? IDLE_FRAMES : gameGives ? endWait : idleFrames)) return;
         if (!autoplay && e->statesBefore > statesSynced)
         {
             if (syncWanted != e->statesBefore)

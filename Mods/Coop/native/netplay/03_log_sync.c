@@ -113,12 +113,26 @@ static wchar_t crashDir[MAX_PATH];
 static HMODULE crashDbghelp; /* loaded at install: loading a DLL inside the crash filter fails */
 void NetLog(const char *fmt, ...);
 
+/* "module+0xoffset" of a code address (faults in the CRT or this dll have no exe rva). */
+static void CodeAt(ULONG_PTR at, char *out, size_t size)
+{
+    HMODULE mod = NULL;
+    wchar_t modName[MAX_PATH] = L"?";
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)at, &mod))
+        GetModuleFileNameW(mod, modName, MAX_PATH);
+    const wchar_t *shortName = wcsrchr(modName, L'\\') ? wcsrchr(modName, L'\\') + 1 : modName;
+    _snprintf(out, size, "%S+0x%llx", shortName, (unsigned long long)(at - (ULONG_PTR)mod));
+    out[size - 1] = 0;
+}
+
 /* __except filter that logs where a caught fault happened: __except (NetFault("what", GetExceptionInformation())). */
 static int NetFault(const char *what, EXCEPTION_POINTERS *e)
 {
     ULONG_PTR at = (ULONG_PTR)e->ExceptionRecord->ExceptionAddress, exe = (ULONG_PTR)base;
-    NetLog("# FAULT %s: code %08lX at %llx (exe rva %llx), access %llx/%llx", what, e->ExceptionRecord->ExceptionCode,
-           (unsigned long long)at, at >= exe && at < exe + 0x2000000 ? (unsigned long long)(at - exe) : 0ull,
+    char where[MAX_PATH + 32];
+    CodeAt(at, where, sizeof where);
+    NetLog("# FAULT %s: code %08lX at %s (exe rva %llx), access %llx/%llx", what, e->ExceptionRecord->ExceptionCode,
+           where, at >= exe && at < exe + 0x2000000 ? (unsigned long long)(at - exe) : 0ull,
            e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[0] : 0ull,
            e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[1] : 0ull);
     return EXCEPTION_EXECUTE_HANDLER;
@@ -129,13 +143,10 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS *e)
     static volatile LONG once;
     if (InterlockedExchange(&once, 1)) return previousCrashFilter ? previousCrashFilter(e) : EXCEPTION_CONTINUE_SEARCH;
     ULONG_PTR at = (ULONG_PTR)e->ExceptionRecord->ExceptionAddress, exe = (ULONG_PTR)base, exeEnd = exe + 0x2000000;
-    HMODULE mod = NULL;
-    wchar_t modName[MAX_PATH] = L"?";
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)at, &mod))
-        GetModuleFileNameW(mod, modName, MAX_PATH);
-    const wchar_t *shortName = wcsrchr(modName, L'\\') ? wcsrchr(modName, L'\\') + 1 : modName;
-    NetLog("# CRASH: exception %08lX at %S+0x%llx (exe rva 0x%llx), access %llx/%llx", e->ExceptionRecord->ExceptionCode,
-           shortName, (unsigned long long)(at - (ULONG_PTR)mod), at >= exe && at < exeEnd ? (unsigned long long)(at - exe) : 0ull,
+    char where[MAX_PATH + 32];
+    CodeAt(at, where, sizeof where);
+    NetLog("# CRASH: exception %08lX at %s (exe rva 0x%llx), access %llx/%llx", e->ExceptionRecord->ExceptionCode,
+           where, at >= exe && at < exeEnd ? (unsigned long long)(at - exe) : 0ull,
            e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[0] : 0ull,
            e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[1] : 0ull);
     char stack[600];

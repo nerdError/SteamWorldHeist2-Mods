@@ -948,3 +948,12 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   save, host's move replayed on another battle) now keeps the save and retries every 3 s; logs path + Win32 error
   (also in `14_campaign.c` WriteAtomic). Cause of the failed write still unknown — read the new log line.
 - Not fixed: mission 1 desync (host-only spawn of actor 283 in the enemy turn never reached the guest; guest script 19/20 behind).
+
+### Coop 2.20.23 (2026-12-07, from the same test, untested)
+- Mission 1 rejoin (16:41, guest "FIX 12: actor 283 not here") and 16:49 "second turn end ... refused": after the guest's
+  own replayed crew turn end, the host's following `o=other` end of the same faction (the turn manager's turn-over) was
+  treated as an enemy end: after 45 idle frames the guest ran FinishFaction on its crew + forced the end. The turn order
+  broke (navy turn never began here, mission `survive` counter didn't tick, reinforcements_1 never came). Now that end
+  waits for the game (`TURN_OVER_WAIT` 600 frames, then plain end, logged), no FinishFaction (08_replay.c).
+- `# FAULT` lines name the module (`CodeAt`, shared with `# CRASH`). Bar `conversation sync faulted` at 16:57 = caught
+  read during scene teardown; harmless (off for that scene only).

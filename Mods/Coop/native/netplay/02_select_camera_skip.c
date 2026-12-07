@@ -575,6 +575,8 @@ static int cutsceneOn, quietFrames;
  * before an automatic one; 90 after every camera move — at 30 fps twice that). The order is all that matters live. */
 #define LIVE_IDLE 2
 #define LIVE_END_WAIT 40
+/* Guest: frames the game's own turn-over end may take after the crew's turn end (one came 8 s late, test 2026-12-07). */
+#define TURN_OVER_WAIT 600
 #define LIVE_CUTSCENE_QUIET 20
 static int live;
 
