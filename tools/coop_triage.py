@@ -125,6 +125,7 @@ def report(rows, window, show_all, timeline):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="*")
     ap.add_argument("--shift", action="append", default=[], help="path=seconds added to that file's clock")
