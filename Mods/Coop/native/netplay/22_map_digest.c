@@ -154,7 +154,10 @@ static void MapDigest(char *sim, char *out, int cap)
     unsigned crewHash = 0, equipHash = 0, invHash = 0;
     DigestCrew(svc, &crewCount, &crewHash, &equipHash);
     DigestInventory(svc, &invCount, &invHash);
-    _snprintf(out, cap - 1, "day=%d money=%d crew=%d:%08x inv=%d:%08x eq=%08x cog=%08x", MapDay(sim), DigestMoney(svc), crewCount, crewHash, invCount, invHash, equipHash, DigestCogs(svc));
+    int day = MapDay(sim);
+    static int lastDay = -2;
+    if (day != lastDay) { if (lastDay != -2) NetLog("# day changed %d -> %d (enemy spawns for the new day come from the host's lines)", lastDay, day); lastDay = day; }
+    _snprintf(out, cap - 1, "day=%d money=%d crew=%d:%08x inv=%d:%08x eq=%08x cog=%08x", day, DigestMoney(svc), crewCount, crewHash, invCount, invHash, equipHash, DigestCogs(svc));
     out[cap - 1] = 0;
 }
 

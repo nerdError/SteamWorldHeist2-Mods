@@ -110,7 +110,19 @@ static void NetLogKeep(const wchar_t *dir, const wchar_t *name)
  * writes coop_logs\crash-<time>.dmp (small minidump) and hands on to the previous filter. */
 static LPTOP_LEVEL_EXCEPTION_FILTER previousCrashFilter;
 static wchar_t crashDir[MAX_PATH];
+static HMODULE crashDbghelp; /* loaded at install: loading a DLL inside the crash filter fails */
 void NetLog(const char *fmt, ...);
+
+/* __except filter that logs where a caught fault happened: __except (NetFault("what", GetExceptionInformation())). */
+static int NetFault(const char *what, EXCEPTION_POINTERS *e)
+{
+    ULONG_PTR at = (ULONG_PTR)e->ExceptionRecord->ExceptionAddress, exe = (ULONG_PTR)base;
+    NetLog("# FAULT %s: code %08lX at %llx (exe rva %llx), access %llx/%llx", what, e->ExceptionRecord->ExceptionCode,
+           (unsigned long long)at, at >= exe && at < exe + 0x2000000 ? (unsigned long long)(at - exe) : 0ull,
+           e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[0] : 0ull,
+           e->ExceptionRecord->NumberParameters > 1 ? (unsigned long long)e->ExceptionRecord->ExceptionInformation[1] : 0ull);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
 
 static LONG WINAPI CrashFilter(EXCEPTION_POINTERS *e)
 {
@@ -133,9 +145,12 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS *e)
         if (sp[i] > exe + 0x1000 && sp[i] < exeEnd) { len += sprintf(stack + len, " %llx", (unsigned long long)(sp[i] - exe)); found++; }
     stack[len] = 0;
     NetLog("# CRASH: exe addresses on the stack (rva):%s", stack);
+    NetLog("# CRASH: rip %llx rsp %llx rcx %llx rdx %llx r8 %llx r9 %llx thread %lu", (unsigned long long)e->ContextRecord->Rip,
+           (unsigned long long)e->ContextRecord->Rsp, (unsigned long long)e->ContextRecord->Rcx, (unsigned long long)e->ContextRecord->Rdx,
+           (unsigned long long)e->ContextRecord->R8, (unsigned long long)e->ContextRecord->R9, GetCurrentThreadId());
     if (crashDir[0])
     {
-        HMODULE dbghelp = LoadLibraryW(L"dbghelp.dll");
+        HMODULE dbghelp = crashDbghelp ? crashDbghelp : LoadLibraryW(L"dbghelp.dll");
         typedef BOOL(WINAPI * Dump_t)(HANDLE, DWORD, HANDLE, int, void *, void *, void *);
         Dump_t dump = dbghelp ? (Dump_t)GetProcAddress(dbghelp, "MiniDumpWriteDump") : NULL;
         SYSTEMTIME t;
@@ -148,9 +163,11 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS *e)
         {
             struct { DWORD thread; EXCEPTION_POINTERS *pointers; BOOL client; } info = { GetCurrentThreadId(), e, FALSE };
             BOOL ok = dump(GetCurrentProcess(), GetCurrentProcessId(), f, 0 /* MiniDumpNormal */, &info, NULL, NULL);
+            DWORD err = ok ? 0 : GetLastError();
             CloseHandle(f);
-            NetLog(ok ? "# CRASH: dump written: %S" : "# CRASH: dump failed: %S", path);
+            NetLog(ok ? "# CRASH: dump written: %S" : "# CRASH: dump failed (error %lu): %S", err, path);
         }
+        else NetLog("# CRASH: no dump: dbghelp %s, file error %lu", dump ? "ok" : "missing", GetLastError());
     }
     return previousCrashFilter ? previousCrashFilter(e) : EXCEPTION_CONTINUE_SEARCH;
 }
@@ -160,6 +177,7 @@ static void NetLogStart(const wchar_t *dir)
 {
     _snwprintf(historyPath, MAX_PATH, L"%s\\swh2_coop_history.log", dir);
     _snwprintf(crashDir, MAX_PATH, L"%s\\coop_logs", dir);
+    if (!crashDbghelp) crashDbghelp = LoadLibraryW(L"dbghelp.dll");
     static int installed;
     if (!installed) { installed = 1; previousCrashFilter = SetUnhandledExceptionFilter(CrashFilter); }
 }

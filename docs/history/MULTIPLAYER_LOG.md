@@ -933,3 +933,9 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   (type -1)" 1x; day change not visible in logs (day=6 all session) — new-day spawn issue unconfirmed; hat change: no lines.
 - Bar loot/purchases themselves were mirrored (gop ops applied on both); the guest's money reverted when it left the
   bar (its saving is off, scene change reloads its old state) -> the DIFF/rejoin above.
+
+### Coop 2.20.21 (2026-12-07, logging only, untested)
+- `# FAULT <what>: code at (exe rva) access` line for caught faults (`NetFault`, 03_log_sync.c; used by conversation
+  sync first). `# CRASH:` also logs registers + thread; dbghelp preloaded at install, dump failure logs the error code
+  (2.20.19 host crash steam_api64+0x1ee3: dump failed). `# day changed a -> b` from the map digest (new-day spawns).
+- Hat change still has no log line (no hook known).

@@ -501,7 +501,7 @@ static void ConvWatch(void)
         }
         else waitFrom = -1;
     }
-    __except (EXCEPTION_EXECUTE_HANDLER)
+    __except (NetFault("conversation sync", GetExceptionInformation()))
     {
         static int told;
         if (!told) { told = 1; NetLog("# ERROR: conversation sync faulted: off for this scene"); }

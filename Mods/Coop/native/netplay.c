@@ -73,6 +73,7 @@ typedef void *(*ActorStorage_t)(void *components, void *out);
 
 /* The code is split by topic into netplay/*.c, included here in order as ONE translation unit (statics shared, the
  * order matters: later parts use earlier ones). Map: netplay/INDEX.md. New code goes into the fitting part. */
+static int NetFault(const char *what, EXCEPTION_POINTERS *e); /* 03_log_sync.c */
 #include "netplay/01_state.c"
 #include "netplay/02_select_camera_skip.c"
 #include "netplay/03_log_sync.c"

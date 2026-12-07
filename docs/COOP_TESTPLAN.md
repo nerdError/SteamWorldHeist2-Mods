@@ -22,6 +22,9 @@ Report as / Отчёт: `1 ok, 2 ok, 3 fail mark 1 (стрелки не рабо
 | 11 | Host picks up map loot, guest watches / Хост подбирает лут на карте, гость смотрит | Crates/turrets gone on guest too / Ящики/турели пропали и у гостя |
 | 12 | Guest quits mid-battle and rejoins / Гость выходит посреди боя и заходит снова | Guest back in the same battle / Гость снова в том же бою |
 | 13 | Host quits to the main menu while guest is in the crew menu / Хост выходит в главное меню, пока гость в меню экипажа | Guest gets a clear message, no hang / Гостю понятное сообщение, без зависания |
+| 14 | Host on the map, guest has an OLD own save: guest joins, then continues / Хост на карте, у гостя старый свой сейв: гость подключается и жмёт Continue | Guest gets the host's save (same money, day), back on the host's map / Гость получает сейв хоста (деньги, день те же), на карте хоста |
+| 15 | Host passes to a new day (sleep / next day) on the map, guest watches / Хост переходит на новый день, гость смотрит | Enemies/spawns same on both, log `# day changed` / Враги те же у обоих |
+| 16 | After 13: host quits to the menu, loads a save again (note if the game crashes) / После 13: хост в меню и снова грузит сейв (отметить, если вылет) | No crash; guest rejoins / Без вылета; гость заходит снова |
 
 Analysis (Claude): `python tools/coop_triage.py` (last host session + guest stream, marks with context);
 `--session 2` = previous session, `--zip latest` = guest's full log from coop_logs/from_guest.
