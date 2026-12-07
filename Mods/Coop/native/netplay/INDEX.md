@@ -48,15 +48,15 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   34 MapCampaign() · 47 DigestMoney() · 57 DigestCrew() · 89 DigestInventory() · 118 DigestCogs() · 152 MapDigest() · 171 DigestTakeHostMoney() · 187 DigestFromLine() · 221 DigestProbeMoney() · 234 MapSaveRequests() · 245 DigestTick() · 261 DigestStart() · 270 DigestMapStart() · 277 DigestInstall()
 - `23_owners.c` (66) — Crew ownership by persona (docs/MULTIPLAYER_MAP.md P5): the host's map persona -> owner, kept per campaign in the side file's "owners=" line, sent to…
   5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
-- `24_gop.c` (579) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
-  94 GopIsUi() · 108 GopInventoryEntry() · 122 GopCrewEntry() · 133 GopRun() · 245 GopSend() · 270 GopLogLocal() · 275 GopGuestInterceptsNow() · 281 GopView() · 295 HookEquipU() · 308 HookEquipHat() · 328 HookEquipW() · 349 GopCogPersona() · 358 GopCogOp() · 366 HookCogInsert() · 378 HookCogErase() · 391 HookVendorBuy() · 407 HookSellPrice() · 413 HookRemoveItem() · 425 GopFromLine() · 456 GopGuestPump() · 470 GopFailFromLine() · 477 GopHostPump() · 505 GopSceneCampaign() · 516 GopSceneTick() · 529 GopStage() · 538 GopTestTick() · 547 GopInstall()
+- `24_gop.c` (582) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
+  95 GopIsUi() · 109 GopInventoryEntry() · 123 GopCrewEntry() · 134 GopRun() · 246 GopSend() · 271 GopLogLocal() · 276 GopGuestInterceptsNow() · 282 GopView() · 296 HookEquipU() · 309 HookEquipHat() · 329 HookEquipW() · 350 GopCogPersona() · 359 GopCogOp() · 367 HookCogInsert() · 379 HookCogErase() · 392 HookVendorBuy() · 408 HookSellPrice() · 414 HookRemoveItem() · 426 GopFromLine() · 458 GopGuestPump() · 472 GopFailFromLine() · 479 GopHostPump() · 508 GopSceneCampaign() · 519 GopSceneTick() · 532 GopStage() · 541 GopTestTick() · 550 GopInstall()
 - `25_map_loot.c` (113) — World map loot pickups mirrored to the guest, netplay on.
   24 LootRead() · 35 LootLog() · 49 HookStartEncounter() · 65 LootFromLine() · 74 LootTick() · 106 LootInstall()
 - `26_marks.c` (32) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
   8 MarkSnapshot() · 17 NetMarkKey() · 24 HeartbeatWatch()
 - `27_battle_entry.c` (97) — Battle-entry invariant (docs/plans/coop_stabilize.md S2): at the crew's first turn of a battle, before any crew command, the host logs "crewsig <miss…
   15 CrewSig() · 45 CrewActionsLog() · 58 CrewSigCompare() · 74 CrewSigTick() · 90 CrewSigFromLine()
-- `28_map_status.c` (81) — World map: the other player's status in a label at the bottom left (CoopMod.AddMenuInfo: Label "coop_map_status" in UI/ui.me worldmap_ui main_hud).
-  15 HookMapUiCtor() · 25 MapStatusLabel() · 42 MapStatusWord() · 50 MapStatusTick() · 75 MapStatusInstall()
+- `28_map_status.c` (97) — World map: the other player's status in a label at the bottom left (CoopMod.AddMenuInfo: Label "coop_map_status" in UI/ui.me worldmap_ui main_hud).
+  21 MapNotice() · 30 HookMapUiCtor() · 40 MapStatusLabel() · 57 MapStatusWord() · 65 MapStatusTick() · 91 MapStatusInstall()
 - `29_interior.c` (68) — Guest follows the host into its bar / shop (docs/MULTIPLAYER_MAP.md P6, first cut): the host's "mapmission" for an interior starts the same interior…
   7 InteriorKind() · 20 InteriorSceneStart() · 37 InteriorExit() · 51 InteriorTick()

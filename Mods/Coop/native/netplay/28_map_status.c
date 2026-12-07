@@ -12,6 +12,21 @@ static MapUiCtor_t realMapUiCtor;
 static char *mapStatusUi, *mapStatusHud, *mapStatusLabel;
 static char mapStatusShown[160];
 
+/* A guest progression op the other player did (24_gop.c: equipu / equipw / cog / hat / buy / sell) replaces the status
+ * for MAP_NOTICE_MS as "coop_note_<op word>" ({1} = nick). Declared in 24_gop.c. */
+#define MAP_NOTICE_MS 6000
+static char mapNoticeWord[16];
+static ULONGLONG mapNoticeUntil;
+
+static void MapNotice(const char *op)
+{
+    size_t n = strcspn(op, " ");
+    if (!n || n >= sizeof mapNoticeWord) return;
+    memcpy(mapNoticeWord, op, n);
+    mapNoticeWord[n] = 0;
+    mapNoticeUntil = GetTickCount64() + MAP_NOTICE_MS;
+}
+
 static void *HookMapUiCtor(void *ui, void *a, void *b, void *c, void *d, void *e, void *f, void *g, void *h, void *i, void *j, void *k)
 {
     void *r = realMapUiCtor(ui, a, b, c, d, e, f, g, h, i, j, k);
@@ -55,11 +70,12 @@ static void MapStatusTick(ULONGLONG now)
     char *hud = MapStatusLabel();
     if (!hud) return;
     char key[48], text[160];
-    const char *word = MapStatusWord(), *nick = me == 1 ? guestName : hostName;
-    _snprintf(key, sizeof key - 1, "coop_mapst_%s", word);
+    int notice = mapNoticeWord[0] && now < mapNoticeUntil;
+    const char *word = notice ? mapNoticeWord : MapStatusWord(), *nick = me == 1 ? guestName : hostName;
+    _snprintf(key, sizeof key - 1, notice ? "coop_note_%s" : "coop_mapst_%s", word);
     key[sizeof key - 1] = 0;
     char *tpl = TextValue(key);
-    if (!tpl) tpl = TextValue("coop_mapst_other");
+    if (!tpl) tpl = TextValue(notice ? "coop_note_other" : "coop_mapst_other");
     if (!nick[0]) { char *d = TextValue(me == 1 ? "coop_net_default_2" : "coop_net_default_1"); nick = d ? StrText(d) : "?"; }
     const char *t = tpl ? StrText(tpl) : word, *at = strstr(t, "{1}");
     if (at) _snprintf(text, sizeof text - 1, "%.*s%s%s", (int)(at - t), t, nick, at + 3);

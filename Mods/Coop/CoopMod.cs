@@ -171,6 +171,14 @@ public sealed partial class CoopMod : IModPlugin
             ["coop_mapst_catchup"] = "{1}: catching up in the mission",
             ["coop_mapst_desync"] = "{1}: out of sync in the mission",
             ["coop_mapst_other"] = "{1}: busy",
+            // partner's progression op, shown on the same label for a few seconds (24_gop.c MapNotice)
+            ["coop_note_equipu"] = "{1}: changed a utility",
+            ["coop_note_equipw"] = "{1}: changed a weapon",
+            ["coop_note_hat"] = "{1}: changed a hat",
+            ["coop_note_cog"] = "{1}: changed cogs",
+            ["coop_note_buy"] = "{1}: bought something",
+            ["coop_note_sell"] = "{1}: sold something",
+            ["coop_note_other"] = "{1}: changed something",
         };
         var ru = new Dictionary<string, string>
         {
@@ -257,6 +265,13 @@ public sealed partial class CoopMod : IModPlugin
             ["coop_mapst_catchup"] = "{1}: догоняет задание",
             ["coop_mapst_desync"] = "{1}: рассинхрон в задании",
             ["coop_mapst_other"] = "{1}: занят(а)",
+            ["coop_note_equipu"] = "{1}: сменил(а) утилиту",
+            ["coop_note_equipw"] = "{1}: сменил(а) оружие",
+            ["coop_note_hat"] = "{1}: сменил(а) шляпу",
+            ["coop_note_cog"] = "{1}: изменил(а) шестерни",
+            ["coop_note_buy"] = "{1}: купил(а) предмет",
+            ["coop_note_sell"] = "{1}: продал(а) предмет",
+            ["coop_note_other"] = "{1}: что-то изменил(а)",
         };
         Dictionary<string, string> Full(Dictionary<string, string> t)
         {

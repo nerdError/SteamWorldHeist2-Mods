@@ -65,4 +65,4 @@
 | Dash / word master abilities not replayed | needs-evidence |
 | `conversation sync faulted` on bar mission entry | fixed 2.20.19 (stale skipUi on scene change; 21:14 log = older build), verify |
 | gop buy sent 3x (applied 1x or 3x?) | checked: applied once (2.20.24 log) |
-| Floating "partner did X" text | user wish, after S4 |
+| Floating "partner did X" text | 2.20.27 map label notice 6 s, verify |

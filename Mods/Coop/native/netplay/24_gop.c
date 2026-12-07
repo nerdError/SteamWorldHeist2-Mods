@@ -57,6 +57,7 @@ typedef char *(*GopCogRec_t)(void *table, const void *persona);
 typedef size_t (*GopCogFind_t)(void *set, const void *name);
 typedef ULONG_PTR (*GopCogInsert_t)(void *set, void *out, const void *name);
 typedef ULONG_PTR (*GopCogErase_t)(void *set, size_t index);
+static void MapNotice(const char *op);   /* 28_map_status.c: "partner did X" on the map label */
 
 typedef ULONG_PTR (*GopCtxInit_t)(char *ctx, void *scene, void *data, void *x);
 static GopCtxInit_t realCtxInitA, realCtxInitB;
@@ -436,6 +437,7 @@ static void GopFromLine(const char *p)
     text[GOP_OP - 1] = 0;
     text[strcspn(text, "\r\n")] = 0;
     if (gopPending[0] && strcmp(gopPending, text) == 0) gopPending[0] = 0;
+    else MapNotice(text);
     if (!gopCampaign)
     {
         /* no campaign known since the last menu / battle: run it on the next map frame */
@@ -487,6 +489,7 @@ static void GopHostPump(char *campaign)
         if (!campaign) strcpy(why, "no campaign here (battle / menu)");
         if (campaign && GopRun(campaign, op, 1, why))
         {
+            MapNotice(op);
             NetLog("op %d %s", ++gopOpSeq, op);
             NetLog("# gop applied: op %d %s (guest's %d, money %d -> %d)", gopOpSeq, op, seq, money, DigestMoney(campaign));
         }

@@ -1001,3 +1001,8 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   was seen, or 20 s in): `SignalEmitBool 0x151760(scene + 0xd88, 1)` = what Lua ExitMissionToWorldMap (0x316e90) does,
   scene = `[sim+0x10]` (RE: same object as SceneCreate's, offsets 0x1c48/0x1aa8 match; G: works in non-combat
   scenes). Still in the interior 10 s later -> `# ERROR: interior exit: still in ...`. Testplan rows 13-14.
+
+### Coop 2.20.27 (2026-12-07, untested)
+- World map "partner did X": a guest progression op (equipu/equipw/hat/cog/buy/sell) applied from the other player shows
+  on the map status label for 6 s (`MapNotice`, 28_map_status.c; texts `coop_note_<op>`). Host: guest ops in `GopHostPump`;
+  guest: host ops in `GopFromLine` (own pending op skipped). Only visible on the map (label lives in the map HUD).
