@@ -140,7 +140,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         mapJoinPending = 0;
         if (NetTcpRebase(mapJoinFrom))
         {
-            ResetForJoin(0);
+            ResetForJoin(mapJoinEnds);
             joinedMid = 0;
             mapJoin = 1;
             MapJoinRebased();

@@ -33,15 +33,17 @@ static void ReadSide(const wchar_t *slot, const char *key, char *out, int max)
 }
 
 /* tmp + rename: the game (or the loader) never sees half a file; fails while the game has the file open. */
+static DWORD lastWriteError;   /* Win32 error of the last failed WriteAtomic */
 static int WriteAtomic(const wchar_t *path, const void *data, int len)
 {
     wchar_t tmp[MAX_PATH + 16];
     _snwprintf(tmp, MAX_PATH + 16, L"%s.coop.tmp", path);
     FILE *f = _wfopen(tmp, L"wb");
-    if (!f) return 0;
+    if (!f) { lastWriteError = GetLastError(); return 0; }
     int ok = fwrite(data, 1, len, f) == (size_t)len;
     ok = fclose(f) == 0 && ok;
     if (ok && MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 1;
+    lastWriteError = GetLastError();
     DeleteFileW(tmp);
     return 0;
 }
@@ -113,7 +115,7 @@ static void CampaignStore(const char *data, int len)
     char had[40];
     ReadSide(guestSlotPath, "campaign", had, sizeof had);
     if (strcmp(had, id) != 0) BankGuestSlot();   /* another campaign (or the player's own) was there */
-    if (!WriteAtomic(guestSlotPath, data, len)) { NetLog("# campaign: slot %d busy, the host's save is copied later", GuestSlotIndex() + 1); return; }
+    if (!WriteAtomic(guestSlotPath, data, len)) { NetLog("# campaign: slot %d busy (error %lu, %S), the host's save is copied later", GuestSlotIndex() + 1, (unsigned long)lastWriteError, guestSlotPath); return; }
     wchar_t backup[MAX_PATH + 8];
     _snwprintf(backup, MAX_PATH + 8, L"%s.backup", guestSlotPath);
     DeleteFileW(backup);

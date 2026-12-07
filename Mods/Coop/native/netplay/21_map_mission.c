@@ -109,7 +109,7 @@ static ULONG_PTR HookMissionStart(void *state, char *req)
         if (MissionStr(req, name) && MissionStr(req + 0x20, name2) && MapRead(req + 0x40, &id, 4) && MapRead(req + 0x44, &threat, 4) && MapRead(req + 0x48, &now, 1))
         {
             if (!MissionCrewText((char *)state + MISSION_DATA, crew, sizeof crew)) { NetLog("# ERROR: mission start: crew selection unreadable, the guest keeps its own"); strcpy(crew, "?"); }
-            NetLog("mapmission %d %.9g %d %s %s %s", id, threat, now, name, name2[0] ? name2 : "-", crew);
+            NetLog("mapmission %d %.9g %d %s %s %s %d", id, threat, now, name, name2[0] ? name2 : "-", crew, endsLogged);
         }
         else NetLog("# ERROR: mission start: the request can't be read, the guest can't follow from the map");
     }
@@ -126,7 +126,8 @@ static void MissionFromLine(const char *p, long long hostByte)
 {
     int now = 0;
     char crew[MISSION_STR] = "?";
-    if (me != 2 || sscanf(p, "%d %f %d %127s %127s %127s", &mapMission.id, &mapMission.threat, &now, mapMission.name, mapMission.name2, crew) < 5)
+    int ends = 0;   /* last field: the host's turn-end count at this line (its turn numbers are cumulative over the game) */
+    if (me != 2 || sscanf(p, "%d %f %d %127s %127s %127s %d", &mapMission.id, &mapMission.threat, &now, mapMission.name, mapMission.name2, crew, &ends) < 5)
     {
         NetLog("# ERROR: mapmission line not understood: %.120s", p);
         return;
@@ -150,6 +151,7 @@ static void MissionFromLine(const char *p, long long hostByte)
     mapMission.now = (unsigned char)now;
     mapMission.want = 1;
     mapJoinFrom = hostByte;
+    mapJoinEnds = ends;
 }
 
 static ULONGLONG mapJoinAt;

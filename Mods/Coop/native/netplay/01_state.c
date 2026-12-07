@@ -82,6 +82,7 @@ static long long nextFrom, rejoinFrom;
  * after its "mapmission" line (host log byte mapJoinFrom) instead of being this game's own. */
 static int mapJoinPending, mapJoin;
 static long long mapJoinFrom;
+static int mapJoinEnds;   /* the host's turn-end count at that line: the guest's turn numbers must match it */
 static void MapJoinRebased(void);
 static void ResetForJoin(int ends);
 static int askedFor;    /* autoplay host: scriptPos + 1 the guest was asked to play */

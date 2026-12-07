@@ -289,11 +289,13 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
     quitWanted = 0;
     DWORD flag = ExeRva(RVA_SlotsLoaded), load = ExeRva(RVA_LoadSlots);
     /* Once the game has read its slots itself (the menu's own job), a moment into the menu. */
-    if (nextSave && guestSlotPath[0] && flag && load && base[flag] && now - menuSince > 1000)
+    static ULONGLONG slotRetryAt;
+    if (nextSave && guestSlotPath[0] && flag && load && base[flag] && now - menuSince > 1000 && now >= slotRetryAt)
     {
         BankGuestSlot();
         WriteCoopSlot();
         FILE *f = _wfopen(guestSlotPath, L"wb");
+        DWORD openError = f ? 0 : GetLastError();
         int ok = f && fwrite(nextSave, 1, nextSaveLen, f) == (size_t)nextSaveLen;
         if (f) fclose(f);
         if (ok)
@@ -310,9 +312,17 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
             NetLog(userLeft ? "# main menu: the host's save from its %s (host log byte %lld) is in this game's slot %d: Continue there joins it"
                             : "# main menu: the host's save from its %s (host log byte %lld) is in this game's slot %d", nextBattle ? "battle" : "map", nextFrom, GuestSlotIndex() + 1);
         }
-        else NetLog("# ERROR: main menu: the host's save could not be written to the slot");
-        free(nextSave);
-        nextSave = NULL;
+        else
+        {
+            /* Keep the save and retry: Continue on the slot's old content joins a wrong battle. */
+            NetLog("# ERROR: main menu: the host's save could not be written to the slot %S (open error %lu): retry in 3 s", guestSlotPath, (unsigned long)openError);
+            slotRetryAt = now + 3000;
+        }
+        if (ok)
+        {
+            free(nextSave);
+            nextSave = NULL;
+        }
     }
     /* Game start of a guest whose loader put the host's save into its slot: Continue on that slot by itself, as for
      * the next battles (the menu's update, not its entry: LoadingGame there gave a black screen, EXE_NOTES). */

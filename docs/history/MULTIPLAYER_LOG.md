@@ -939,3 +939,12 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   sync first). `# CRASH:` also logs registers + thread; dbghelp preloaded at install, dump failure logs the error code
   (2.20.19 host crash steam_api64+0x1ee3: dump failed). `# day changed a -> b` from the map digest (new-day spawns).
 - Hat change still has no log line (no hook known).
+
+### Coop 2.20.22 (2026-12-07, from the first human test of 2.20.21, untested)
+- Mission from the map: guest's turn numbers started at 0 (`ResetForJoin(0)`) while the host's `endsLogged` is cumulative
+  → host dropped every guest `gend`/AP ("turn 0 ignored (this is turn 22)"), nobody could act. `mapmission` line now ends
+  with the host's `endsLogged`; guest `mapJoinEnds` → `ResetForJoin`. (Host and guest need the same version.)
+- Guest menu: a failed write of the host's save into the slot (Steam test: slot held, Continue loaded the old tutorial
+  save, host's move replayed on another battle) now keeps the save and retries every 3 s; logs path + Win32 error
+  (also in `14_campaign.c` WriteAtomic). Cause of the failed write still unknown — read the new log line.
+- Not fixed: mission 1 desync (host-only spawn of actor 283 in the enemy turn never reached the guest; guest script 19/20 behind).
