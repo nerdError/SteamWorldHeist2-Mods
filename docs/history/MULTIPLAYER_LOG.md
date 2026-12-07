@@ -957,3 +957,21 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   waits for the game (`TURN_OVER_WAIT` 600 frames, then plain end, logged), no FinishFaction (08_replay.c).
 - `# FAULT` lines name the module (`CodeAt`, shared with `# CRASH`). Bar `conversation sync faulted` at 16:57 = caught
   read during scene teardown; harmless (off for that scene only).
+
+## 2026-12-07 human test (Coop 2.20.21/23, 13 host + 9 guest marks) -> 2.20.24
+- Host quit to the main menu, guest followed only the first time: guest `rejoinAskedAt` stayed set after its 90 s menu
+  wait ended with its own Continue (cleared only by a battle join) -> later `hostmenu` ignored (FollowHostMenu returns),
+  map digest resync off, a later battle entry logged as "rejoin ... 195891 ms". Now cleared when the guest leaves the
+  menu into a map/bar/sub scene and on a map-save rejoin.
+- `hostmenu` was not read while the guest was in a bar / the sub (FollowRead off-map took only ops): now it is.
+- After `hostmenu` the guest's menu input was blocked 90 s (rejoin wait) -> end of session: buttons dead, alt+F4. The
+  host-menu wait (`hostMenuWait`) no longer blocks input. Host now also asks for a save after `hostmenu`
+  (`saveForGuest`): its Continue loaded an old save and the guest waited 90 s for nothing.
+- Host "guest not in the battle after 2 minutes" + "guest back" popup when both entered a map mission together:
+  `heldSince` ran on the map (HELD() true with combatScene -1). Now counted only in a battle, per scene.
+- F9 mark beeps (MessageBeep): the user saw no sign of marks.
+- Open: guest stuck "in cutscene mode" on the map after a won mission (G7; script=91/91 stays but no cause found;
+  needs a description of what is stuck); host-only day-change loot/enemies (map follow mirrors only mapped actors);
+  bar/shop follow not built (interiors not followed by design); hat not in gop; guest-destroyed cover not sent;
+  periodic map-follow stalls 0.7-1 s > 220 ms buffer; host UI not refreshed after guest gop; full dialogue skip mirrored
+  line by line; `# shown: host_left` popups logged on the guest in battle but the user saw none.

@@ -175,6 +175,7 @@ static void FollowHostMenu(void)
     if (me != 2 || !live || rejoinAskedAt) return;
     NetLog("# the host quit to the main menu: this game too, the host's next save joins it");
     rejoinAskedAt = joinStartedAt = GetTickCount64();
+    hostMenuWait = 1;
     needFrom = NetTcpBase() + followOffset;
     NetQuitToMenu();
 }
@@ -205,6 +206,7 @@ static void FollowRead(int onMap)
             {
                 if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
                 else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
+                else if (strncmp(line, "hostmenu", 8) == 0) FollowHostMenu();   /* the guest in a bar / the submarine too */
                 continue;
             }
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(line + 8);

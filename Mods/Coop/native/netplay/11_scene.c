@@ -169,6 +169,8 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
                 joinedMid = 0;
                 mapRejoinScene = 1;
                 NetLog("# back to the host's map from its save (host log byte %lld)", rejoinFrom);
+                rejoinAskedAt = 0;
+                hostMenuWait = 0;
             }
         }
         else NetLog("# ERROR: the replay file doesn't reach back to host log byte %lld: not joined", rejoinFrom);
@@ -205,6 +207,11 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         else if ((scenesMade || loaderSave || mapRejoinScene) && !mapJoin)
         {
             NetLog("# a scene of this game alone (the world map, a bar, the submarine): not the host's, the netplay stands aside");
+            /* Out of the menu (the player's Continue after the 90 s wait): a left-over rejoinAskedAt ignored the host's
+             * next "hostmenu" and the map digest's resync (2026-12-07). */
+            if (rejoinAskedAt) NetLog("# the rejoin wait ends: this game is out of the main menu");
+            rejoinAskedAt = 0;
+            hostMenuWait = 0;
             soloScene = 1;
             scenesMade++;
             return realSceneCreate(scene, a2, a3, a4);
@@ -550,6 +557,7 @@ static void ResetForJoin(int ends)
     if (rejoinAskedAt) NetLog("# timing: rejoin: back in the host's battle %llu ms after leaving it", GetTickCount64() - rejoinAskedAt);
     if (!joinStartedAt) joinStartedAt = GetTickCount64();
     rejoinAskedAt = 0;
+    hostMenuWait = 0;
     DeleteFileW(syncPath);
     DeleteFileW(syncedPath);
 }

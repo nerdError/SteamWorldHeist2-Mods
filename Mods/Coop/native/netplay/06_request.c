@@ -232,6 +232,8 @@ static long long scriptOffset;  /* bytes of the replay file already read */
 /* The host is asked for a fresh save ("wantsave": it saves once its battle runs) and this game takes only one written
  * after what it has read: a stuck guest that went back to an old save ended up just as stuck. */
 static ULONGLONG rejoinAskedAt;   /* guest: when this game last went to the menu to rejoin (0 = it is back) */
+static int hostMenuWait;   /* guest: in the menu because the host quit there off a battle: its input stays free (the host
+                            * may never come back; the player must be able to quit) */
 static void Rejoin(const char *why)
 {
     static ULONGLONG times[3];   /* the last rejoins */

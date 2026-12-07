@@ -18,6 +18,7 @@ void NetMarkKey(void)
 {
     static int count;
     MarkSnapshot("MARK", ++count);
+    MessageBeep(MB_ICONASTERISK);   /* the player's only sign the mark was taken (no popup on the map / in menus); async */
 }
 
 static void HeartbeatWatch(void)

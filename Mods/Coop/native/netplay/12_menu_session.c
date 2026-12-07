@@ -214,7 +214,9 @@ static ULONG_PTR HookQuit(void *game, void *a2, void *a3, void *a4)
     }
     if (me == 1 && inBattle && !ours) NetLog("hostleft");
     /* From the map / bar / submarine: the guest went on alone on its map, told nothing (2026-12-07). */
-    if (me == 1 && hosting && !inBattle && !ours) NetLog("hostmenu");
+    /* saveForGuest: the guest waits in its menu for a save of the host's next map / battle (the host's Continue loads an
+     * old one; without a new save the guest waited 90 s and Continued its own old slot). */
+    if (me == 1 && hosting && !inBattle && !ours) { NetLog("hostmenu"); saveForGuest = 1; }
     /* Host: whatever it loads next (Continue) is an old save; a guest joining from it read the log from that old point
      * and replayed this "hostleft" again (in, then out — 2026-11-28, laptop test 6). A save once its next battle runs
      * puts the log byte the guest starts from after this. */
@@ -340,7 +342,7 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
      * corrections "killed" enemies and it gave up (2026-11-29, laptop test 11). Input waits for the dll's Continue
      * (90 s at most: then the slot's save, as the ERROR line in NetIdle says). */
     /* A map rejoin (map digest DIFF) too: the player's Continue loaded the slot's old save (2026-12-07). */
-    if (me == 2 && live && !userLeft && rejoinAskedAt && now - rejoinAskedAt < 90000) inputBlockUntil = now + 500;
+    if (me == 2 && live && !userLeft && !hostMenuWait && rejoinAskedAt && now - rejoinAskedAt < 90000) inputBlockUntil = now + 500;
     if (continueAt && now >= continueAt)
     {
         continueAt = 0;

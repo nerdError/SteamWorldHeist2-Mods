@@ -284,8 +284,12 @@ static void WatchOther(void)
         Notify("guest_quiet", 0);
     }
     /* Host: a new battle waits for the guest (HELD) — not for ever while it is connected but doesn't come. */
+    /* Only a running battle's wait counts, from its own scene: HELD() is true off battles too (combatScene -1 on the
+     * map), so a map trip ran the clock and a battle entered together said "not in after 2 minutes" at once, then
+     * "the guest is back" (2026-12-07). */
     static ULONGLONG heldSince;
-    if (!HELD() || NetTcpState() != NET_TCP_CONNECTED) heldSince = 0;
+    static int heldScene;
+    if (!HELD() || combatScene != 1 || heldScene != scenesMade || NetTcpState() != NET_TCP_CONNECTED) { heldSince = 0; heldScene = scenesMade; }
     else if (!heldSince) heldSince = now;
     else if (now - heldSince > 120000)
     {
