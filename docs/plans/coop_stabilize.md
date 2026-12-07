@@ -54,13 +54,15 @@
 | Item | Status |
 |---|---|
 | Guest joins with frozen poses / can't walk (2.20.18 LockstepWorld) | fixed?, verify |
-| Guest sub ~2 s behind / jerk, 0.8 s stalls | needs-evidence (follow stats + mark) |
+| Guest sub ~2 s behind / jerk, 0.8 s stalls | 2.20.25 adaptive delay + stale 1.2 s (late lines 0.7-1 s seen), verify |
 | Host crew change not redrawn in guest UI until reopen | RE done (MULTIPLAYER_MAP "Crew UI refresh"), needs probe run |
 | Map menu arrows dead (2.20.18 MapUiWatch) | fixed?, verify |
-| Guest enters bars/shops alone -> block; follow host into bar/shop (2.20.10 'kick' on host leaving interior) | S3 [opus] design |
-| Hat change not synced | no op yet |
+| Guest enters bars/shops alone -> block; follow host into bar/shop (2.20.10 'kick' on host leaving interior) | S3 [opus] design; RE entry/exit signals in MULTIPLAYER_LOG 2.20.25 |
+| Hat change not synced | 2.20.25 gop `hat` (UI callers G), verify |
+| Day-change / missed map actors on guest | 2.20.25 mapsync on guest map entry, verify |
+| Map partner status (user wish) | 2.20.25 label bottom-left, verify |
 | Turrets/crates on guest map | needs-evidence |
 | Dash / word master abilities not replayed | needs-evidence |
 | `conversation sync faulted` on bar mission entry | fixed 2.20.19 (stale skipUi on scene change; 21:14 log = older build), verify |
-| gop buy sent 3x (applied 1x or 3x?) | needs check in logs |
+| gop buy sent 3x (applied 1x or 3x?) | checked: applied once (2.20.24 log) |
 | Floating "partner did X" text | user wish, after S4 |

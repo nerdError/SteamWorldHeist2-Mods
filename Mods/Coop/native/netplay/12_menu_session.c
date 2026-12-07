@@ -462,6 +462,18 @@ static void PlaceApartWatch(const char *place, int connected, ULONGLONG now)
     }
 }
 
+/* Host: "hplace <Place()>" in the log stream on change and every 15 s (a guest that connects later gets it), for the
+ * guest's partner status (FollowRead). */
+static void HostPlaceLine(const char *place, ULONGLONG now)
+{
+    static char sent[16];
+    static ULONGLONG sentAt;
+    if (!strcmp(place, sent) && now - sentAt < 15000) return;
+    NetLog("hplace %s", place);
+    strncpy(sent, place, sizeof sent - 1);
+    sentAt = now;
+}
+
 /* Twice a second: the host's answer to a loader's "getstatus" (NetPlayForm shows it while the address is typed); the
  * guest's state for the host ("gstate", the host's HUD and log: before, the host saw nothing of a guest stuck in its
  * menu — 2026-11-29, a friend's game), sent when it changes and after every reconnect. */
@@ -488,9 +500,11 @@ static void StateWatch(void)
         {
             seenSeq = seq;
             if (strcmp(gs, guestState) != 0) NetLog("# the guest's game: %s", gs);
+            if (!strcmp(gs, "map") && strcmp(guestState, "map")) enemyResync = 1;
             strncpy(guestState, gs, sizeof guestState - 1);
         }
         PlaceApartWatch(Place(), st == NET_TCP_CONNECTED, now);
+        HostPlaceLine(Place(), now);
         return;
     }
     if (me != 2) return;

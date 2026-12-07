@@ -7,8 +7,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 - `Coop.csproj` (26)
 - `CoopCampaign.cs` (59) — Stamp = the host save's write time (FILETIME UTC): which copy of a campaign is newer.
   13 record CoopCampaign · 20 SidePath() · 22 Read() · 38 Write() · 40 V() · 45 Label()
-- `CoopMod.cs` (475) — NE Co-op: network play in missions — every player runs their own copy of the game (docs/MULTIPLAYER.md).
-  21 class CoopMod · 25 Apply() · 85 AddStrings() · 257 AddCounters() · 282 HookWorldMap() · 289 AddPopups() · 310 AddNameTags() · 372 AddPartySlotOwner() · 403 CrewAi() · 437 AddMenuInfo() · 463 FitSlotName()
+- `CoopMod.cs` (505) — NE Co-op: network play in missions — every player runs their own copy of the game (docs/MULTIPLAYER.md).
+  21 class CoopMod · 25 Apply() · 85 AddStrings() · 280 AddCounters() · 305 HookWorldMap() · 312 AddPopups() · 333 AddNameTags() · 395 AddPartySlotOwner() · 426 CrewAi() · 460 AddMenuInfo() · 493 FitSlotName()
 - `CoopShared.cs` (156) — Install parts shared by NE Co-op (Coop, network play) and NE Remote Play Coop (RemoteCoop, one game over Parsec): both use the same Lua (Mods/Coop/Lu…
   13 class CoopInstall · 25 CheckAlone() · 64 AddDllLoader() · 97 AddModifiers() · 113 CleanName() · 121 CoopLua() · 140 HookMissions() · 149 Resource()
 - `CoopTools.cs` (133) — Loader window (Network game…: NetPlayForm) and swh2 nettest (network game + developer tests, NetTest).

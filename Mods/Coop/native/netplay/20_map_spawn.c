@@ -20,13 +20,18 @@ typedef size_t (*MapDefFind_t)(void *map, const void *name);   /* slot index; ==
 #define RVA_MapDefMap 0xeb3560     /* name (FNV-1a) -> slot hash map (data): +0x18 capacity, +0x28 entries of 0x28 bytes, +0x20 int index */
 #define RVA_MapDefArray 0xeb3548   /* -> EntityDefinition* array, 16 bytes per entry */
 #define SCENE_PLAYER_DEPTH 0x1078  /* int; the player sim writes it with SetEntityDepth on Q/E */
-#define SPAWN_OPS 512
+#define SPAWN_OPS 4096   /* a mapsync burst is one line per map actor (~700) */
+#define SYNC_LOCAL 4096
 #define SPAWN_OWN 512
 #define SPAWN_ADOPT_DIST 600.0f    /* units: own new actor of the same definition this near the host's spot = the same one */
 #define SPAWN_ORPHAN_MS 3000
 #define SPAWN_SCAN_MS 200
 
-typedef struct { int gone, id, depth; char def[96]; float x, y, hx, hy; } SpawnOp;
+typedef struct { int gone, id, depth; char def[96]; float x, y, hx, hy; } SpawnOp;   /* gone: 0 new, 1 gone, 2 sync begin, 3 sync end */
+/* Guest, between "mapsync begin" / "end": its own actors, claimed by the host's mapnew lines; unclaimed ones are destroyed at the end. */
+typedef struct { int id, claimed; char def[96]; float x, y; } SyncLocal;
+static SyncLocal syncLocal[SYNC_LOCAL];
+static int syncLocalCount, spawnSyncing;
 typedef struct { int id, adopted; char def[96]; float x, y; ULONGLONG seen; } SpawnOwn;
 static SpawnOp spawnOps[SPAWN_OPS];
 static int spawnOpHead, spawnOpTail;
@@ -93,6 +98,7 @@ static void SpawnStart(void)
     memset(spawnKnown, 0, sizeof spawnKnown);
     spawnOwnCount = 0;
     spawnOpHead = spawnOpTail = 0;
+    spawnSyncing = 0;
 }
 
 static int SpawnBaselineFn(void *ctx, int id, char *actor)
@@ -112,7 +118,8 @@ static void SpawnQueue(int gone, const char *p)
     o->gone = gone;
     o->depth = DEPTH_NONE;
     o->hx = 1;
-    if (gone ? sscanf(p, "%d", &o->id) != 1
+    if (gone >= 2) ;
+    else if (gone ? sscanf(p, "%d", &o->id) != 1
              : sscanf(p, "%d %95s %f %f %d %f %f", &o->id, o->def, &o->x, &o->y, &o->depth, &o->hx, &o->hy) < 4) { enemyBad++; return; }
     if (spawnOpTail - spawnOpHead >= SPAWN_OPS) spawnOpHead++;   /* overflow: oldest lost */
     spawnOpTail++;
@@ -124,10 +131,86 @@ static void SpawnDestroy(char *entSim, int id)
     __except (EXCEPTION_EXECUTE_HANDLER) { spawnFailed++; }
 }
 
+static int SyncLocalFn(void *ctx, int id, char *actor)
+{
+    (void)ctx; (void)actor;
+    if (id == enemyPlayer || syncLocalCount >= SYNC_LOCAL) return 1;
+    float xy[2] = { 0, 0 };
+    if (!MapPos(enemyStore, id, xy)) return 1;   /* the host lists only actors with a position (EnemyScanFn) */
+    SyncLocal *l = &syncLocal[syncLocalCount++];
+    memset(l, 0, sizeof *l);
+    l->id = id;
+    MapDefName(enemyStore, id, l->def, sizeof l->def);
+    l->x = xy[0];
+    l->y = xy[1];
+    return 1;
+}
+
+static SyncLocal *SyncLocalOf(int id)
+{
+    for (int i = 0; i < syncLocalCount; i++) if (syncLocal[i].id == id) return &syncLocal[i];
+    return NULL;
+}
+
+static void SyncBegin(void)
+{
+    syncLocalCount = 0;
+    MapEachIn(enemyActorTable, SyncLocalFn, NULL);
+    spawnSyncing = 1;
+    NetLog("# mapsync: the host lists its map actors (%d here)", syncLocalCount);
+}
+
+static void SyncEnd(char *entSim)
+{
+    int destroyed = 0;
+    for (int i = 0; i < syncLocalCount && spawnSyncing; i++)
+    {
+        SyncLocal *l = &syncLocal[i];
+        if (l->claimed) continue;
+        SpawnDestroy(entSim, l->id);
+        for (int k = 0; k < spawnOwnCount; k++) if (spawnOwn[k].id == l->id) spawnOwn[k].adopted = 1;
+        if (destroyed++ < 20) NetLog("# mapsync: own actor %d %s (%.0f, %.0f) not on the host, destroyed", l->id, l->def, l->x, l->y);
+    }
+    NetLog("# mapsync done: %d of %d actors here kept, %d destroyed", syncLocalCount - destroyed, syncLocalCount, destroyed);
+    spawnSyncing = 0;
+}
+
+/* Inside a mapsync: the host's actor o is mapped here already with the same definition (claims it), else it is unmapped
+ * and an unclaimed own actor of that definition near its spot is taken. 1 = done. */
+static int SyncClaim(EnemySlot *e, SpawnOp *o)
+{
+    if (e->local)
+    {
+        SyncLocal *l = SyncLocalOf(e->local - 1);
+        if (l && !l->claimed && (!strcmp(o->def, "?") || !strcmp(l->def, o->def))) { l->claimed = 1; return 1; }
+        e->local = 0;
+    }
+    SyncLocal *best = NULL;
+    float bestD = SPAWN_ADOPT_DIST * SPAWN_ADOPT_DIST;
+    for (int i = 0; i < syncLocalCount; i++)
+    {
+        SyncLocal *l = &syncLocal[i];
+        float dx = l->x - o->x, dy = l->y - o->y;
+        if (l->claimed || strcmp(l->def, o->def) || dx * dx + dy * dy > bestD) continue;
+        best = l;
+        bestD = dx * dx + dy * dy;
+    }
+    if (!best && !strcmp(o->def, "?") && (best = SyncLocalOf(o->id)) && best->claimed) best = NULL;   /* no def name: same id */
+    if (!best) return 0;
+    best->claimed = 1;
+    e->local = best->id + 1;
+    for (int k = 0; k < spawnOwnCount; k++) if (spawnOwn[k].id == best->id) spawnOwn[k].adopted = 1;
+    if (best->id != o->id) NetLog("# mapsync: host %d %s -> here %d (adopted)", o->id, o->def, best->id);
+    return 1;
+}
+
 static void SpawnDo(char *entSim, SpawnOp *o)
 {
+    if (o->gone == 2) { SyncBegin(); return; }
+    if (o->gone == 3) { SyncEnd(entSim); return; }
     EnemySlot *e = EnemySlotOf(o->id, 1);
     if (!e) return;
+    if (!o->gone && spawnSyncing && SyncClaim(e, o)) return;
     if (o->gone)
     {
         /* in the net log: map pickups / enemies that stayed on the guest had no guest-side trace (2026-12-06) */
@@ -166,6 +249,7 @@ static void SpawnDo(char *entSim, SpawnOp *o)
     if (!id) { spawnFailed++; NetLog("# ERROR: map new: host %d %s: spawn failed here", o->id, o->def); return; }
     SpawnKnow((int)id);
     e->local = (int)id + 1;
+    if (spawnSyncing && syncLocalCount < SYNC_LOCAL) { SyncLocal *l = &syncLocal[syncLocalCount++]; memset(l, 0, sizeof *l); l->id = (int)id; l->claimed = 1; }
     spawnMade++;
     NetLog("# map new: host %d %s -> here %u (spawned)", o->id, o->def, id);
 }

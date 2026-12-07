@@ -975,3 +975,21 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   bar/shop follow not built (interiors not followed by design); hat not in gop; guest-destroyed cover not sent;
   periodic map-follow stalls 0.7-1 s > 220 ms buffer; host UI not refreshed after guest gop; full dialogue skip mirrored
   line by line; `# shown: host_left` popups logged on the guest in battle but the user saw none.
+
+### Coop 2.20.25 (2026-12-07, batch from the open list, untested)
+- World map partner status (user request): label `coop_map_status` added to ui.me `worldmap_ui` main_hud (bottom left,
+  `CoopMod.AddMenuInfo`), filled by `28_map_status.c` (WorldMapUI ctor `0x6eb6a0` hook, main_hud = ui+0xc0, FindChild +
+  SetChildLabel every 0.5 s on change). Texts `coop_mapst_<word>`: host shows the guest's gstate, guest the host's new
+  `hplace <Place()>` line (on change + every 15 s). G: ui+0xc0 = main_hud (FindChild at 0x6ebb08); log `# map status:`.
+- Map actors after the guest's absence: host on guest gstate -> map lists every map actor (`mapsync begin` / mapnew... /
+  `mapsync end`); the guest claims its own actors by mapping or def+distance, spawns missing ones, destroys unclaimed
+  (`# mapsync done: k of n kept, d destroyed`). Targets day-change spawns/loot the guest missed in a bar/battle.
+- Hat in gop: EquipHat `0xdac10(CrewState+0x260, &persona view, &hat view)` hooked; UI callers G `0x183f87`/`0x1b16e3`
+  (other callers logged once as `# gop: hat set from <rva>`); op `hat <persona> <hat>`; digest eq hash includes the hat
+  string (roster entry +0x30).
+- Map follow jitter buffer: delay adapts to late lines (target = lateness + 80 ms, max 1 s, back to 220 ms after 180 s
+  without one, changes at 0.25 ms/ms), FOLLOW_STALE 0.5 -> 1.2 s (the 0.7-1 s stalls froze the sub). Ring 32.
+- F9 snapshot: `block= dev= mmode=` (input block / allowed device / menu mode) for G7 "stuck in cutscene".
+- RE (not built): bar/roaming entry = WorldMapUI 0x6ef58f..0x6ef5a9 tail-jumps signal 0xcfb10(scene+0x548, enc);
+  listener thunk 0xd7d30 -> 0xcbdf0(IngameSystemState, 0). Exit: ExitMissionToWorldMap = 0x151760([[ctx]+0x68]+0xd88, 1),
+  listener lambda 0xca680. Map HUD layout: ui.me worldmap_ui (heist_panel top-left; tutorial_instructions bottom).

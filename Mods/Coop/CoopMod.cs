@@ -159,6 +159,18 @@ public sealed partial class CoopMod : IModPlugin
             // guest only (the dll writes them into the game's texts of the world map; "{}" = the game's number)
             ["coop_gtpl_ui_worldmap_gameday"] = "Day {} · {1} picks the missions",
             ["coop_gtpl_ui_worldmap_start_encounter"] = "Start Mission ({1} only)",
+            // world map status of the other player (28_map_status.c: coop_mapst_<gstate / host place word>)
+            ["coop_mapst_map"] = "{1}: on the map",
+            ["coop_mapst_battle"] = "{1}: in a mission",
+            ["coop_mapst_base"] = "{1}: in a bar / shop / the sub",
+            ["coop_mapst_loading"] = "{1}: loading",
+            ["coop_mapst_menu"] = "{1}: in the main menu",
+            ["coop_mapst_rejoin"] = "{1}: rejoining",
+            ["coop_mapst_noguest"] = "Waiting for a guest to connect",
+            ["coop_mapst_lost"] = "{1}: connection lost",
+            ["coop_mapst_catchup"] = "{1}: catching up in the mission",
+            ["coop_mapst_desync"] = "{1}: out of sync in the mission",
+            ["coop_mapst_other"] = "{1}: busy",
         };
         var ru = new Dictionary<string, string>
         {
@@ -234,6 +246,17 @@ public sealed partial class CoopMod : IModPlugin
             ["tutorial_coop_net_solo_you_page1"] = "В этом задании один боец, и им играешь ты.",
             ["coop_gtpl_ui_worldmap_gameday"] = "День {} · задания выбирает {1}",
             ["coop_gtpl_ui_worldmap_start_encounter"] = "Начать задание (только {1})",
+            ["coop_mapst_map"] = "{1}: на карте",
+            ["coop_mapst_battle"] = "{1}: в задании",
+            ["coop_mapst_base"] = "{1}: в баре / магазине / на подлодке",
+            ["coop_mapst_loading"] = "{1}: загружается",
+            ["coop_mapst_menu"] = "{1}: в главном меню",
+            ["coop_mapst_rejoin"] = "{1}: переподключается",
+            ["coop_mapst_noguest"] = "Ждём подключения гостя",
+            ["coop_mapst_lost"] = "{1}: связь потеряна",
+            ["coop_mapst_catchup"] = "{1}: догоняет задание",
+            ["coop_mapst_desync"] = "{1}: рассинхрон в задании",
+            ["coop_mapst_other"] = "{1}: занят(а)",
         };
         Dictionary<string, string> Full(Dictionary<string, string> t)
         {
@@ -453,6 +476,13 @@ public sealed partial class CoopMod : IModPlugin
             $"<Style Name=\"{name}\">\r\n\t\t\t<Font></Font>\r\n\t\t\t<TextSettings>label_generic_drop</TextSettings>\r\n" +
             $"\t\t\t<ContentAlignment>nw</ContentAlignment>\r\n\t\t\t<ContentColor>{color}</ContentColor>\r\n\t\t</Style>\r\n\t\t";
         xml = xml.Insert(open, panel).Insert(styles, Style("CoopMenuTitle", OwnerTextColors[0]) + Style("CoopMenuLine", "255, 255, 255, 255"));
+        // World map: the other player's status (dll 28_map_status.c), a direct child of main_hud at the bottom left.
+        int map = xml.IndexOf("Name=\"worldmap_ui\"", StringComparison.Ordinal);
+        int hud = map < 0 ? -1 : xml.IndexOf("Name=\"main_hud\"", map, StringComparison.Ordinal);
+        int hudOpen = hud < 0 ? -1 : xml.IndexOf('>', hud) + 1;
+        if (hudOpen <= 0) throw new InvalidOperationException($"{file}: world map HUD not found.");
+        xml = xml.Insert(hudOpen, "\r\n\t\t\t\t\t<Label Name=\"coop_map_status\" Text=\"#coop_net_empty\" Style=\"CoopMenuLine\" Anchor=\"SouthWest\" " +
+            "Margins=\"30 auto auto 30\" Width=\"1400\" Height=\"75\" />");
         ctx.Content.WriteText(file, xml, bom: ctx.Content.ReadOriginal(file) is [0xEF, 0xBB, 0xBF, ..]);
     }
 

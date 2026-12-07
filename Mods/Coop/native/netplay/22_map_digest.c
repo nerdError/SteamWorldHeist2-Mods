@@ -74,6 +74,8 @@ static void DigestCrew(char *svc, int *count, unsigned *hash, unsigned *equip)
         h ^= e + 0x9e3779b9u + (h << 6) + (h >> 2);
         MapRead(at + 0x20, items, sizeof items);
         for (int k = 0; k < 4; k++) e = DigestAdd(e, (unsigned)items[k]);
+        if (!MissionStr(at + 0x30, name)) name[0] = 0;   /* hat (EquipHat 0xdac10) */
+        for (size_t i = 0; name[i]; i++) e = DigestAdd(e, (unsigned char)name[i]);
         q += e * 0x9e3779b1u;
         n++;
     }

@@ -90,7 +90,7 @@ int NetMapFollow(void);    /* guest on its map following the host's sub (18_map_
 void NetLoadCheckpoint(void);   /* tests: the pause menu's "Load checkpoint" */
 void NetTestAim(int ordinal, int seconds);   /* tests: the host "aims" with that crewmate (aim lines) */
 void NetMarkKey(void);   /* F9: evidence mark + state snapshot in the net log (26_marks.c) */
-void NetFrameState(int menuOpen);   /* every frame: swh2coop.c state the snapshot needs */
+void NetFrameState(int menuOpen, int allowedDev, int menuMode);   /* every frame: swh2coop.c input state the snapshot needs (allowedDev -1 = all) */
 void NetSoloKey(void);   /* F7, host: a one-crewmate mission goes to the guest (and back) */
 /* Test autopilot: the netplay log (record / replayed) has this text after the last occurrence taken (1). */
 int NetLogTake(const char *text);

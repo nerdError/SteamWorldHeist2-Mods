@@ -12,16 +12,24 @@ typedef struct { float x, y, hx, hy, vx, vy; int have, depth, day; ULONGLONG at,
 #define DEPTH_NONE (-99999)
 #define FOLLOW_READ_MS 30
 #define FOLLOW_AHEAD_MAX 0.25f   /* s: extrapolation along the snapshot velocity at most this far */
-#define FOLLOW_STALE 0.5f        /* s: an older snapshot (host paused / left the map) holds the sub still */
+#define FOLLOW_STALE 1.2f        /* s: an older snapshot (host paused / left the map) holds the sub still; > the
+                                    * 0.7-1 s late-line stalls seen in play (2026-12-07), which only slow the sub */
 #define FOLLOW_LIVE_MS 2000      /* MapQuiet: a snapshot this fresh keeps the guest's own map simulators off */
-#define FOLLOW_DELAY_MS 220      /* the guest's sub shows the host's at host time - this: two snapshots (~110 ms apart) around it */
+#define FOLLOW_DELAY_MS 220      /* least delay: the guest's sub shows the host's at host time - this: two snapshots (~110 ms apart) around it */
+#define FOLLOW_DELAY_MAX 1000    /* adaptive delay (followDelay) cap */
+#define FOLLOW_DELAY_PAD 80      /* target delay = the latest line's lateness + this */
+#define FOLLOW_DELAY_HOLD 180000 /* ms a raised target stays before it falls back to FOLLOW_DELAY_MS (stalls came every 2-3 min) */
+#define FOLLOW_DELAY_RATE 0.25f  /* delay change per ms of real time: the shown sub runs at 0.75x..1.25x speed, never backwards */
 #define FOLLOW_SNAP_MS 150       /* a line this much faster than the clock offset: the offset jumps to it */
-#define FOLLOW_RING 16
+#define FOLLOW_RING 32           /* 3.2 s of snapshots: covers FOLLOW_DELAY_MAX */
 static MapSnap followSnap;       /* newest */
 static MapSnap followRing[FOLLOW_RING];   /* recent snapshots, oldest first */
 static int followRingLen;
 static long long followClock;    /* guest tick - host t, smoothed (FollowFromLine); valid while followRingLen */
 static long long followOffset = -1;
+/* Jitter buffer: late lines (0.7-1 s, every 2-3 min in play) raise the target; the shown delay moves to it smoothly. */
+static float followDelay = FOLLOW_DELAY_MS, followDelayTarget = FOLLOW_DELAY_MS;
+static ULONGLONG followDelayRaised, followDelayStep;
 static ULONGLONG followNextSnap, followNextLog, followNextRead;
 static char *followPos, *followBody, *followActor;   /* player components (node + 0x18), found on map entry */
 static float followWritten[2];
@@ -150,10 +158,21 @@ static void FollowFromLine(const char *p)
         static long long lateMax;
         static int lines;
         if (d - followClock > lateMax) lateMax = d - followClock;
+        if (d - followClock + FOLLOW_DELAY_PAD > followDelayTarget)
+        {
+            followDelayTarget = (float)(d - followClock + FOLLOW_DELAY_PAD > FOLLOW_DELAY_MAX ? FOLLOW_DELAY_MAX : d - followClock + FOLLOW_DELAY_PAD);
+            NetLog("# map follow: a line %lld ms late, delay target %.0f ms", d - followClock, followDelayTarget);
+        }
+        if (d - followClock + FOLLOW_DELAY_PAD >= followDelayTarget - 1) followDelayRaised = s.at;
+        else if (followDelayTarget > FOLLOW_DELAY_MS && s.at - followDelayRaised > FOLLOW_DELAY_HOLD)
+        {
+            followDelayTarget = FOLLOW_DELAY_MS;
+            NetLog("# map follow: no late lines for %d s, delay target back to %d ms", FOLLOW_DELAY_HOLD / 1000, FOLLOW_DELAY_MS);
+        }
         lines++;
         if (s.at >= nextTell)
         {
-            if (nextTell) NetLog("# map follow: %d snapshots, offset %lld ms, latest line up to %lld ms over it, shown %d ms behind", lines, followClock, lateMax, FOLLOW_DELAY_MS);
+            if (nextTell) NetLog("# map follow: %d snapshots, offset %lld ms, latest line up to %lld ms over it, shown %.0f ms behind", lines, followClock, lateMax, followDelay);
             nextTell = s.at + 30000;
             lateMax = 0;
             lines = 0;
@@ -178,6 +197,12 @@ static void FollowHostMenu(void)
     hostMenuWait = 1;
     needFrom = NetTcpBase() + followOffset;
     NetQuitToMenu();
+}
+
+static void HostPlaceFromLine(const char *p)
+{
+    char w[16] = "";
+    if (sscanf(p, "%15s", w) == 1) strcpy(hostPlace, w);
 }
 
 static void FollowRead(int onMap)
@@ -207,6 +232,7 @@ static void FollowRead(int onMap)
                 if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
                 else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
                 else if (strncmp(line, "hostmenu", 8) == 0) FollowHostMenu();   /* the guest in a bar / the submarine too */
+                else if (strncmp(line, "hplace ", 7) == 0) HostPlaceFromLine(line + 7);
                 continue;
             }
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(line + 8);
@@ -217,6 +243,7 @@ static void FollowRead(int onMap)
             else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
             else if (strncmp(line, "map", 3) == 0) EnemyLine(line + 3);
             else if (strncmp(line, "hostmenu", 8) == 0) FollowHostMenu();
+            else if (strncmp(line, "hplace ", 7) == 0) HostPlaceFromLine(line + 7);
         }
     fclose(f);
 }
@@ -276,12 +303,19 @@ static void MapExtrapolate(const MapSnap *s, ULONGLONG now, float *state, float 
     state[3] = s->hy;
 }
 
-/* The host's sub at now, interpolated between the snapshots around host time - FOLLOW_DELAY_MS. Host time = guest time -
+/* The host's sub at now, interpolated between the snapshots around host time - followDelay. Host time = guest time -
  * followClock (~ the least delayed line), so the read jitter (FOLLOW_READ_MS, TCP/file batches) doesn't move the sub. */
 static void FollowSample(ULONGLONG now, float *state, float *vel)
 {
     const MapSnap *a, *b;
-    long long rt = (long long)now - followClock - FOLLOW_DELAY_MS;
+    if (followDelayStep && now > followDelayStep)
+    {
+        float step = (now - followDelayStep) * FOLLOW_DELAY_RATE;
+        if (followDelay < followDelayTarget) followDelay = followDelay + step < followDelayTarget ? followDelay + step : followDelayTarget;
+        else if (followDelay > followDelayTarget) followDelay = followDelay - step > followDelayTarget ? followDelay - step : followDelayTarget;
+    }
+    followDelayStep = now;
+    long long rt = (long long)now - followClock - (long long)followDelay;
     int i = followRingLen - 1;
     if (now - followSnap.at > FOLLOW_STALE * 1000) { MapExtrapolate(&followSnap, now, state, vel); return; }   /* held still */
     if (followRingLen < 2 || rt >= (long long)followRing[i].t)

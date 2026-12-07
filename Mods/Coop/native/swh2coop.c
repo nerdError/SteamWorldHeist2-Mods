@@ -478,7 +478,7 @@ static int AutoEvent(void *ev)
 /* SDL_Event: Uint32 type at 0; keyboard: scancode at 16; controller/joystick: instance id ("which") at 8. */
 static int __cdecl HookPollEvent(void *ev)
 {
-    NetFrameState(menuOpen);
+    NetFrameState(menuOpen, allowed, MenuMode());
     NetIdle();
     if (ev && AutoEvent(ev)) return 1;
     for (;;)

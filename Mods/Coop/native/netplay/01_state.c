@@ -126,6 +126,8 @@ static char crewPersona[64][48];   /* persona of each (the portrait slots know o
 static void RepaintSlots(void);
 static int me;   /* 1 host, 2 guest, 0 = no network game */
 static char guestState[64];   /* host: the guest's last "gstate" word (battle, menu, rejoin, map...; "" = none yet) */
+static int enemyResync;       /* host: list every map actor once ("mapsync"), the guest just came onto its map */
+static char hostPlace[16];    /* guest: the host's last "hplace" word (Place(); "" = none yet) */
 /* A mission with one crewmate (2026-11-29, laptop test 11: "the host always plays those"): the host's player picks who
  * plays it (the mission Lua asks, coop.lua C.netSolo -> swh2_net_swap.txt); "swap 1" in the host's log turns the deal
  * round in both games (1st crewmate = guest, 2nd = host...). One battle long; sent again to a guest that (re)joins. */

@@ -2,7 +2,8 @@
  * its own enemy, movement, behaviour and map script simulators, so nothing on its map acts by itself. Host: every
  * FOLLOW_MS logs the actors (WorldMapActorComponent entities except its sub) whose motion left the dead reckoning of their
  * last line ("mapen t= |id x y hx hy vx vy|..."), and actors that appeared / are gone ("mapnew id def x y" / "mapgone
- * id"). Guest: puts the latest state of each into its entity with the same id (ids are equal after loading the same
+ * id"). Guest entering the host's map (gstate map): one "mapsync begin", mapnew for every actor, "mapsync end"
+ * (20_map_spawn.c reconciles: lines sent while the guest was in a bar / battle were lost). Guest: puts the latest state of each into its entity with the same id (ids are equal after loading the same
  * save) like its sub (MapPlace); new / gone actors and depth: 20_map_spawn.c. Probe log every 5 s: counts + sums. */
 
 typedef void *(*MapTableOf_t)(void *store);
@@ -23,7 +24,7 @@ typedef void *(*MapTableOf_t)(void *store);
  * apply s.depth */
 typedef struct { int key, gen, local, depthSet; MapSnap s; } EnemySlot;
 static EnemySlot enemies[ENEMY_SLOTS];
-static int enemyGen, enemyBaseline, enemyPlayer;
+static int enemyGen, enemyBaseline, enemyPlayer, enemyListing;
 static char *enemyStore, *enemyActorTable;
 static MapTableOf_t mapRigidTable;
 static int enemyRigidOk, enemyActorOk;
@@ -116,7 +117,7 @@ static int EnemyScanFn(void *ctx, int id, char *actor)
     if (!e) return 1;
     int fresh = e->gen == 0;
     e->gen = enemyGen;
-    if (fresh && !enemyBaseline)
+    if ((fresh && !enemyBaseline) || enemyListing)
     {
         char def[96];
         MapDefName(enemyStore, id, def, sizeof def);
@@ -154,7 +155,10 @@ static void EnemyScan(char *scene, int player, ULONGLONG now)
     c.depth = MapDepthTableNow();
     c.now = now;
     c.len = c.n = 0;
+    enemyListing = enemyResync && !enemyBaseline;
+    if (enemyListing) NetLog("mapsync begin");
     MapEachIn(enemyActorTable, EnemyScanFn, &c);
+    if (enemyListing) { NetLog("mapsync end"); enemyResync = enemyListing = 0; }
     EnemyFlush(&c);
     for (int i = 0; i < ENEMY_SLOTS && !enemyBaseline; i++)
         if (enemies[i].key && enemies[i].gen > 0 && enemies[i].gen != enemyGen)
@@ -171,6 +175,8 @@ static void EnemyLine(const char *p)
 {
     if (strncmp(p, "new ", 4) == 0) { enemyNew++; SpawnQueue(0, p + 4); return; }
     if (strncmp(p, "gone ", 5) == 0) { enemyGone++; SpawnQueue(1, p + 5); return; }
+    if (strncmp(p, "sync begin", 10) == 0) { SpawnQueue(2, p); return; }
+    if (strncmp(p, "sync end", 8) == 0) { SpawnQueue(3, p); return; }
     if (strncmp(p, "en ", 3) != 0) return;
     ULONGLONG now = GetTickCount64();
     for (p = strchr(p, '|'); p; p = strchr(p + 1, '|'))
