@@ -685,6 +685,7 @@ static void SoloTick(void *sim)
     frames++;
     if (me && frame % 30 == 0) WriteStatus(sim);
     if (me) WatchOther();
+    if (me == 2 && live) InteriorTick(sim);
     if (me != 2 || !live || toldFor == scenesMade || frames % 15) return;
     if (GetFileAttributesW(combatPath) == INVALID_FILE_ATTRIBUTES) return;   /* the mission Lua's C.Enter: a combat mission */
     toldFor = scenesMade;

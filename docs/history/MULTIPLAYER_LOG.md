@@ -993,3 +993,11 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
 - RE (not built): bar/roaming entry = WorldMapUI 0x6ef58f..0x6ef5a9 tail-jumps signal 0xcfb10(scene+0x548, enc);
   listener thunk 0xd7d30 -> 0xcbdf0(IngameSystemState, 0). Exit: ExitMissionToWorldMap = 0x151760([[ctx]+0x68]+0xd88, 1),
   listener lambda 0xca680. Map HUD layout: ui.me worldmap_ui (heist_panel top-left; tutorial_instructions bottom).
+
+### Coop 2.20.26 (2026-12-07, untested)
+- Bar/shop follow (`netplay/29_interior.c`): host `mapmission` for `*_bar`/`*_shop` now starts the same interior on the
+  guest (MissionTick signal path), taken as a solo scene (`InteriorSceneStart` from HookSceneCreate, no replay join).
+  `_roaming_` scenes still not followed. Guest leaves when the host's `hplace` is `map` again (after a non-map hplace
+  was seen, or 20 s in): `SignalEmitBool 0x151760(scene + 0xd88, 1)` = what Lua ExitMissionToWorldMap (0x316e90) does,
+  scene = `[sim+0x10]` (RE: same object as SceneCreate's, offsets 0x1c48/0x1aa8 match; G: works in non-combat
+  scenes). Still in the interior 10 s later -> `# ERROR: interior exit: still in ...`. Testplan rows 13-14.

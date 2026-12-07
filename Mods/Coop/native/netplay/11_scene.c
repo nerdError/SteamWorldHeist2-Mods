@@ -105,6 +105,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     int joining = 0;  /* guest: this scene is the join of the host's battle from its save */
     int mapRejoinScene = 0;   /* guest: this scene is loaded from a save of the host's map (a map rejoin) */
     soloScene = 0;
+    interiorSince = 0;
     combatScript[0] = 0;
     crewCommands = 0;
     if (me == 1) SwapSet(0, "a new scene");   /* the mission Lua's answer for this mission is read again (SwapRead) */
@@ -134,7 +135,8 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     ConvReset();
     camDefer.want = camDefer.due = 0;
     skipPending = 0;
-    if (mapJoinPending && live)
+    if (mapJoinPending && live && InteriorSceneStart()) mapJoinPending = 0;   /* the solo-scene path below takes it */
+    else if (mapJoinPending && live)
     {
         /* The host's mission from the map, started here by its "mapmission" line: the replay starts at that line. */
         mapJoinPending = 0;

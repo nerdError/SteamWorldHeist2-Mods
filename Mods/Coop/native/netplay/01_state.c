@@ -155,6 +155,11 @@ static void OwnersStart(void);
 static void OwnersLog(void);
 static int OwnersParse(const char *text);
 static void GopStage(const char *op);   /* 24_gop.c */
+static int InteriorKind(const char *name);   /* 29_interior.c */
+static int InteriorSceneStart(void);
+static void InteriorTick(void *sim);
+static int interiorWant;
+static ULONGLONG interiorSince;
 static int gopLastApplied;   /* guest: highest "op <n>" line seen; reset when the replay file is rebased */
 static int gopHeldLen;       /* guest: ops held off the map (24_gop.c); dropped on a rebase (the host's save has them) */
 static char *gopCampaign;   /* campaign object from the last map frame (24_gop.c); NULL from a combat scene / the main menu on */

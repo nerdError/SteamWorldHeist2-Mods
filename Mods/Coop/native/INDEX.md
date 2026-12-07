@@ -7,7 +7,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   18 ExeMapInit() · 31 ExeRva() · 45 SteamRva()
 - `net_test.c` (508) — Offline test of the netplay recorder (netplay.c) on a fake exe image: native\test.cmd (not part of the mod).
   20 Roundtrip() · 31 Ask() · 46 ReadAll() · 66 FakeTraceMake() · 68 FakeTraceAim() · 71 FakeAnimInput() · 76 LastLine() · 86 main()
-- `netplay.c` (105) — SWH2 netplay groundwork (docs/MULTIPLAYER.md, step 3): record and replay of tactics commands, to find out whether replaying the same commands from th…
+- `netplay.c` (106) — SWH2 netplay groundwork (docs/MULTIPLAYER.md, step 3): record and replay of tactics commands, to find out whether replaying the same commands from th…
 - `nettcp.c` (1017) — Netplay transport, first step (docs/MULTIPLAYER.md, "Сеть"): plain TCP, host -> one guest, the host's log as it is written.
   83 NetTcpSetCampaign() · 99 NetTcpSetStatus() · 107 Tune() · 118 SendAll() · 131 SendNewLines() · 165 NetTcpGuestConv() · 174 NetTcpGuestState() · 183 GuestLogLine() · 194 Queue() · 230 PollFiltered() · 255 NetTcpSend() · 265 SplitLines() · 282 ReceiveLines() · 293 FirstLine() · 324 FileSize() · 331 WatchSave() · 345 EndsBefore() · 370 SaveFileStamp() · 379 WaitFreshSave() · 398 SendSave() · 454 ReceiveLogs() · 505 ReceiveLogsThread() · 515 StartReceiveLogs() · 532 AcceptOne() · 581 HostThread() · 680 CompleteLines() · 721 NetTcpHostHeard() · 729 GuestThread() · 825 NetTcpRebase() · 866 NetTcpFetchInfo() · 875 RecvAll() · 890 FetchThread() · 964 NetTcpFetchStart() · 975 NetTcpFetchTake() · 990 Start() · 1002 NetTcpHost() · 1010 NetTcpGuest()
 - `srcid.ps1` (10) — Source id of swh2coop.dll (build.cmd compiles it in, NetSession.DllId reads it): SHA-256 of the sources with line
