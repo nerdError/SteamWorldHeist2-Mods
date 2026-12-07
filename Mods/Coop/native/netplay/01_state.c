@@ -74,6 +74,7 @@ static void WriteCoopSlot(void);
 static int steamMode;   /* see ReadSession */
 static char *nextSave;
 static int nextSaveLen, nextEnds, rejoinEnds, rejoinPending;
+static int nextBattle, rejoinBattle;   /* guest: the host's save in the slot is from its battle (0 = from its map / bar / submarine) */
 static int scenesMade;   /* guest: scenes (battles, the world map) this game made so far */
 static int leftMid;   /* the guest quit to the menu inside the host's battle: it may join that battle again */
 static long long nextFrom, rejoinFrom;

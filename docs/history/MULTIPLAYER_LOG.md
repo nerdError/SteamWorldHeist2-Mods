@@ -918,3 +918,18 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   battle teardown (quit, next scene, Continue load) left `skipUi` on a freed/half-built HUD. HookGameUpdate now clears
   it when the battle object (`[GameState+0xc0]`) changes and runs Skip/ConvWatch only while the world updates
   (`worldTick` < 300 ms). Suite: 7/7 earlier scenarios + guest_rejoin x3 PASS, 0 errors.
+
+## 2026-12-07 human test (Coop 2.20.19, 18 marks) -> 2.20.20
+- Map rejoin (map digest DIFF) before the guest's first battle never fetched the host's save (GuestIdle skipped the
+  fetch for `!wasInBattle && loaderSave`): the player's Continue loaded the guest's own old save (money 78 vs host 604).
+  Now fetched while `rejoinAskedAt`; menu input blocked during any rejoin, not only a mid-battle one.
+- Rejoin from a host MAP save was taken as a join of the host's battle ("joined inside the host's mission", actor
+  table asked 6x, guest ended in the sub 52 s). The fetch's `battle` flag now goes with the slot (`rejoinBattle`):
+  map save -> "back to the host's map from its save", scene treated as a map/bar/sub scene, no "rejoin" sent.
+- Host quit to the main menu off a battle: guest told nothing, stayed on its map. Host logs `hostmenu`, guest
+  (FollowRead) goes to its menu and waits for the host's next save (`needFrom`).
+- Open (not fixed): host crash in steam_api64.dll+0x1ee3 right after its quit to menu (dump failed); bar
+  "conversation sync faulted" on the host at scene teardown (convOff for that bar); map loot ERROR "no loot here
+  (type -1)" 1x; day change not visible in logs (day=6 all session) — new-day spawn issue unconfirmed; hat change: no lines.
+- Bar loot/purchases themselves were mirrored (gop ops applied on both); the guest's money reverted when it left the
+  bar (its saving is off, scene change reloads its old state) -> the DIFF/rejoin above.

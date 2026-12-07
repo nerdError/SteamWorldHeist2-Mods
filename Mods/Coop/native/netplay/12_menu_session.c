@@ -213,6 +213,8 @@ static ULONG_PTR HookQuit(void *game, void *a2, void *a3, void *a4)
                         : "# guest: left the battle for the main menu: Continue there joins the host's battle again");
     }
     if (me == 1 && inBattle && !ours) NetLog("hostleft");
+    /* From the map / bar / submarine: the guest went on alone on its map, told nothing (2026-12-07). */
+    if (me == 1 && hosting && !inBattle && !ours) NetLog("hostmenu");
     /* Host: whatever it loads next (Continue) is an old save; a guest joining from it read the log from that old point
      * and replayed this "hostleft" again (in, then out — 2026-11-28, laptop test 6). A save once its next battle runs
      * puts the log byte the guest starts from after this. */
@@ -302,10 +304,11 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
             ((LoadSlots_t)(base + load))();
             rejoinFrom = nextFrom;
             rejoinEnds = nextEnds;
+            rejoinBattle = nextBattle;
             rejoinPending = 1;
             continueAt = userLeft ? 0 : now + 1500;
-            NetLog(userLeft ? "# main menu: the host's save from its battle (host log byte %lld) is in this game's slot %d: Continue there joins it"
-                            : "# main menu: the host's save from its battle (host log byte %lld) is in this game's slot %d", nextFrom, GuestSlotIndex() + 1);
+            NetLog(userLeft ? "# main menu: the host's save from its %s (host log byte %lld) is in this game's slot %d: Continue there joins it"
+                            : "# main menu: the host's save from its %s (host log byte %lld) is in this game's slot %d", nextBattle ? "battle" : "map", nextFrom, GuestSlotIndex() + 1);
         }
         else NetLog("# ERROR: main menu: the host's save could not be written to the slot");
         free(nextSave);
@@ -326,7 +329,8 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
      * is in the slot loaded the slot's old one — the guest then replayed the host's log onto an old battle, its
      * corrections "killed" enemies and it gave up (2026-11-29, laptop test 11). Input waits for the dll's Continue
      * (90 s at most: then the slot's save, as the ERROR line in NetIdle says). */
-    if (me == 2 && live && leftMid && !userLeft && rejoinAskedAt && now - rejoinAskedAt < 90000) inputBlockUntil = now + 500;
+    /* A map rejoin (map digest DIFF) too: the player's Continue loaded the slot's old save (2026-12-07). */
+    if (me == 2 && live && !userLeft && rejoinAskedAt && now - rejoinAskedAt < 90000) inputBlockUntil = now + 500;
     if (continueAt && now >= continueAt)
     {
         continueAt = 0;
@@ -338,7 +342,7 @@ static ULONG_PTR HookMenuUpdate(void *menu, void *dt)
         else
         {
             ((SetProfile_t)(base + set))(slot);
-            NetLog(((LoadingGame_t)(base + go))(menu) ? (me == 1 ? "# main menu: Continue on slot %d" : "# main menu: Continue on slot %d (the host's battle)")
+            NetLog(((LoadingGame_t)(base + go))(menu) ? (me == 1 ? "# main menu: Continue on slot %d" : rejoinBattle ? "# main menu: Continue on slot %d (the host's battle)" : "# main menu: Continue on slot %d (the host's map)")
                                                       : "# ERROR: main menu: slot %d can't be loaded: Continue by hand", slot + 1);
         }
     }
@@ -612,7 +616,9 @@ void NetIdle(void)
         }
     }
     /* Before the first battle the loader put the save there already — unless the game came from Steam's "Join game". */
-    if ((!wasInBattle && loaderSave) || rejoinPending || mapJoinPending || mapJoin) return;   /* mapJoin: entering the host's mission from the map */
+    /* A rejoin (map digest DIFF) before any battle needs the fetch too: it skipped it and the player's Continue loaded
+     * the slot's old save (2026-12-07). */
+    if ((!wasInBattle && loaderSave && !rejoinAskedAt) || rejoinPending || mapJoinPending || mapJoin) return;   /* mapJoin: entering the host's mission from the map */
     if (!idleLogged) { idleLogged = 1; NetLog("# guest: out of the battle: asking the host for its save every 3 s"); }
     char *data;
     int len, ends, battle;
@@ -640,6 +646,7 @@ void NetIdle(void)
             nextSaveLen = len;
             nextFrom = from;
             nextEnds = ends;
+            nextBattle = battle;
             if (leftMid) NetLog("# the host's save from its battle (host log byte %lld): Continue joins it", from);
             else
             {

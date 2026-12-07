@@ -168,6 +168,17 @@ static void FollowFromLine(const char *p)
  * submarine scene, 10_world.c) only the progression ops are taken - the host shops there too - the rest is passed over
  * as the old jump to the end on map entry did. followOffset -2 = rebased at a "mapmission" line: off the map read on
  * after that line, on the map from the end. */
+/* The host quit to its main menu off a battle ("hostmenu"): this game goes there too and waits for the host's next
+ * save (its Continue: the host saves for a guest joining on the map), as a map rejoin does. */
+static void FollowHostMenu(void)
+{
+    if (me != 2 || !live || rejoinAskedAt) return;
+    NetLog("# the host quit to the main menu: this game too, the host's next save joins it");
+    rejoinAskedAt = joinStartedAt = GetTickCount64();
+    needFrom = NetTcpBase() + followOffset;
+    NetQuitToMenu();
+}
+
 static void FollowRead(int onMap)
 {
     static char line[2 * (MAX_VEC_BYTES + 8) + 512];
@@ -203,6 +214,7 @@ static void FollowRead(int onMap)
             else if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
             else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
             else if (strncmp(line, "map", 3) == 0) EnemyLine(line + 3);
+            else if (strncmp(line, "hostmenu", 8) == 0) FollowHostMenu();
         }
     fclose(f);
 }

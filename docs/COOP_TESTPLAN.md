@@ -16,7 +16,7 @@ Report as / Отчёт: `1 ok, 2 ok, 3 fail mark 1 (стрелки не рабо
 | 5 | Guest equips a weapon, utility, cog on own unit / Гость меняет оружие, предмет, шестерёнку своему | Host sees the same / Хост видит то же |
 | 6 | Guest changes a hat / Гость меняет шляпу | Note if host sees it (not synced yet) / Отметить, видит ли хост (пока не синхронизируется) |
 | 7 | Host enters a shop, guest follows; guest buys 1 and sells 1 / Хост в магазин, гость за ним; гость покупает 1 и продаёт 1 | Money equal on both, bought once / Деньги одинаковые, куплено один раз |
-| 8 | Host enters a bar, guest follows; host takes the bar mission / Хост в бар, гость за ним; хост берёт миссию в баре | Dialogue in sync, both enter the battle / Диалог синхронно, оба в бою |
+| 8 | Host enters a bar, guest follows; host talks to an NPC, then leaves / Хост в бар, гость за ним; хост говорит с NPC и выходит | Guest inside with the host, dialogue in sync, both back on the map / Гость внутри вместе с хостом, диалог синхронно, оба снова на карте |
 | 9 | In battle: use dash and word-master abilities, win / В бою: рывок и word master, победить | Both see the same, victory on both / Одинаково у обоих, победа у обоих |
 | 10 | Map mission from the map (not a bar), win / Миссия с карты (не из бара), победить | Both return to the map together / Оба вернулись на карту |
 | 11 | Host picks up map loot, guest watches / Хост подбирает лут на карте, гость смотрит | Crates/turrets gone on guest too / Ящики/турели пропали и у гостя |

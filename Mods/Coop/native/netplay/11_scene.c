@@ -103,6 +103,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
     unsigned *r = Rng();
     int inside = 0;   /* guest: joined inside the host's battle */
     int joining = 0;  /* guest: this scene is the join of the host's battle from its save */
+    int mapRejoinScene = 0;   /* guest: this scene is loaded from a save of the host's map (a map rejoin) */
     soloScene = 0;
     combatScript[0] = 0;
     crewCommands = 0;
@@ -155,9 +156,20 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
         if (NetTcpRebase(rejoinFrom))
         {
             ResetForJoin(rejoinEnds);
-            joining = 1;
-            NetTcpSend("rejoin");
-            NetLog("# joining the host's battle from its save (host log byte %lld)", rejoinFrom);
+            if (rejoinBattle)
+            {
+                joining = 1;
+                NetTcpSend("rejoin");
+                NetLog("# joining the host's battle from its save (host log byte %lld)", rejoinFrom);
+            }
+            else
+            {
+                /* A save of the host's map: this scene is the save's map / bar / submarine, not a mission (it was taken
+                 * for a join inside the host's mission: actor table asked for, 2026-12-07). */
+                joinedMid = 0;
+                mapRejoinScene = 1;
+                NetLog("# back to the host's map from its save (host log byte %lld)", rejoinFrom);
+            }
         }
         else NetLog("# ERROR: the replay file doesn't reach back to host log byte %lld: not joined", rejoinFrom);
     }
@@ -190,7 +202,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
          * save (joinedMid, above). A loader join from a map save: its first scene is that save's map / bar / submarine,
          * never a host mission (those come by "mapmission" = mapJoin). The fresh map save starts the replay after the
          * host's last scene line, so waiting here hung the loading screen until the host loaded another scene. */
-        else if ((scenesMade || loaderSave) && !mapJoin)
+        else if ((scenesMade || loaderSave || mapRejoinScene) && !mapJoin)
         {
             NetLog("# a scene of this game alone (the world map, a bar, the submarine): not the host's, the netplay stands aside");
             soloScene = 1;
