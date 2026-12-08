@@ -425,7 +425,8 @@ static const char *Place(void)
     if (menuSince) return "menu";
     if (gameTick && now - gameTick < 1000 && gameLevel >= 2) return "map";
     if (battleTick && now - battleTick < 2000) return combatScene == 1 && !soloScene ? "battle" : "base";
-    if (sceneTick && now - sceneTick < 2000 && combatScene == 0) return "base";
+    /* soloScene = the guest's own bar / submarine / shop (its map is caught above): combatScene stays -1 there */
+    if (sceneTick && now - sceneTick < 2000 && (combatScene == 0 || soloScene)) return "base";
     return "loading";
 }
 

@@ -162,6 +162,8 @@ static void GhostTick(void);
 static void IconvFromLine(const char *text);   /* 33_interior_conv.c */
 static void IconvHostMission(const char *name);
 static void IconvTick(void *world);
+static void IconvHostPressed(char *seq);
+static int IconvGuestBlocks(char *seq);
 static void IconvInstall(void);
 static void IpickInstall(void);               /* 34_interior_loot.c */
 static void IpickTick(char *world);

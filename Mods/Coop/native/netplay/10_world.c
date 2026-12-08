@@ -16,6 +16,7 @@ static ULONG_PTR HookSimUpdate(void *sim, void *arg)
         if (soloScene)
         {
             SoloTick(sim);
+            sceneTick = GetTickCount64();   /* Place() = "base": the ghost / interior lines need it here too */
             /* A bar / shop / submarine entered alone: the host's shop and crew ops still apply (the map frames read
              * them themselves: not both). */
             if (!mapTick || GetTickCount64() - mapTick > 300) GopSceneTick();

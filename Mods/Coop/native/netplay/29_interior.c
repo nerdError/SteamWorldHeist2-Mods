@@ -46,9 +46,11 @@ static void InteriorExit(void *sim)
 }
 
 /* SoloTick, guest. A host still "map" 20 s in: it left before this scene ran (its "base" would have come by now). Still
- * here 10 s after the exit (HookSceneCreate of the next scene clears interiorSince): the signal did nothing. */
+ * here 3 s after the exit (HookSceneCreate of the next scene clears interiorSince): the signal did nothing (a rejoin scene
+ * signalled 3 s after its start stayed - test 2026-12-08), so it is sent again (INTERIOR_EXIT_TRIES - 1 sends in all). */
 #define INTERIOR_STALE_MS 20000
-#define INTERIOR_EXIT_MS 10000
+#define INTERIOR_RETRY_MS 3000
+#define INTERIOR_EXIT_TRIES 5
 static ULONGLONG interiorLeftAt;
 #define REJOIN_EXIT_MIN_MS 3000
 
@@ -70,7 +72,11 @@ static void InteriorTick(void *sim)
     if (interiorRejoin && !interiorLeft && (now - interiorSince < REJOIN_EXIT_MIN_MS || strcmp(Place(), "map") == 0)) return;
     if (interiorLeft)
     {
-        if (interiorLeft == 1 && now - interiorLeftAt > INTERIOR_EXIT_MS) { interiorLeft = 2; NetLog("# ERROR: interior exit: still in the scene 10 s later, walk out by hand"); }
+        if (interiorLeft > INTERIOR_EXIT_TRIES || now - interiorLeftAt < INTERIOR_RETRY_MS) return;
+        interiorLeftAt = now;
+        if (interiorLeft++ == INTERIOR_EXIT_TRIES) { NetLog("# ERROR: interior exit: still in the scene after %d tries, walk out by hand", INTERIOR_EXIT_TRIES); return; }
+        NetLog("# interior exit: still in the scene, sent again (try %d)", interiorLeft);
+        InteriorExit(sim);
         return;
     }
     int hostOnMap = strcmp(hostPlace, "map") == 0;

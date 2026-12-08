@@ -19,10 +19,13 @@ typedef ULONG_PTR (*ConvStart_t)(void *convSim, StrView *id);
 typedef char *(*SeqList_t)(void *owner);
 static ConvStart_t realConvStart;
 static void *iconvSim;   /* the scene's conversation simulator the table below is for */
-static struct { char id[ICONV_ID]; char *seq; int ended, told; } iconv[ICONV_SLOTS];
+/* presses: host = its presses on the dialogue's Speak lines (told as "iconv <interior> <id> <n>"); guest = done here.
+ * want: guest, the host's count to press up to. host: guest, the host runs it too (else the guest's own, left alone). */
+static struct { char id[ICONV_ID]; char *seq; int ended, told, presses, want, host; } iconv[ICONV_SLOTS];
+static int iconvPressing;   /* guest: IconvTick presses for the host (HookConvContinue lets it through) */
 static int iconvLen;
 static char hostInterior[MISSION_STR];   /* host: its bar / shop (HookMissionStart), "" otherwise */
-static struct { char tag[MISSION_STR], id[ICONV_ID]; int end; ULONGLONG at; } iconvQueue[ICONV_SLOTS];
+static struct { char tag[MISSION_STR], id[ICONV_ID]; int end, presses; ULONGLONG at; } iconvQueue[ICONV_SLOTS];
 static int iconvQueueLen;
 
 /* The sequence vector [begin, end) of convSim; 0 if unreadable. Faults go to the caller's __try. */
@@ -76,7 +79,7 @@ static ULONG_PTR IconvStart(void *convSim, StrView *id)
     for (size_t i = 0; i < id->n; i++) if ((unsigned char)name[i] <= ' ') return r;   /* one token in the log line */
     int k = IconvFind(name);
     if (k < 0) { k = iconvLen < ICONV_SLOTS ? iconvLen++ : ICONV_SLOTS - 1; strcpy(iconv[k].id, name); }
-    iconv[k].seq = seq; iconv[k].ended = 0;
+    iconv[k].seq = seq; iconv[k].ended = 0; iconv[k].presses = iconv[k].want = iconv[k].host = 0;
     iconv[k].told = me == 1 && hostInterior[0] && strcmp(Place(), "base") == 0;
     if (iconv[k].told) NetLog("iconv %s %s", hostInterior, name);
     if (!seq) NetLog("# iconv: %s started but no new sequence seen", name);
@@ -96,7 +99,7 @@ static void IconvHostMission(const char *name)
     if (InteriorKind(name) == 1) strcpy(hostInterior, name); else hostInterior[0] = 0;
 }
 
-/* Guest, FollowRead: "<interior> <id> [end]". */
+/* Guest, FollowRead: "<interior> <id> [end | <presses>]". */
 static void IconvFromLine(const char *text)
 {
     char tag[MISSION_STR], id[ICONV_ID], end[8] = "";
@@ -105,6 +108,7 @@ static void IconvFromLine(const char *text)
     strcpy(iconvQueue[iconvQueueLen].tag, tag);
     strcpy(iconvQueue[iconvQueueLen].id, id);
     iconvQueue[iconvQueueLen].end = strcmp(end, "end") == 0;
+    iconvQueue[iconvQueueLen].presses = atoi(end);
     iconvQueue[iconvQueueLen].at = GetTickCount64();
     iconvQueueLen++;
 }
@@ -119,6 +123,13 @@ static int IconvApply(void *convSim, int q)
     if (convSim != iconvSim) { iconvSim = convSim; iconvLen = 0; }
     const char *id = iconvQueue[q].id;
     int k = IconvFind(id);
+    if (iconvQueue[q].presses > 0)
+    {
+        if (k < 0) return 0;   /* its start line is still queued */
+        if (iconvQueue[q].presses > iconv[k].want) iconv[k].want = iconvQueue[q].presses;
+        iconv[k].host = 1;
+        return 1;
+    }
     if (iconvQueue[q].end)
     {
         if (k < 0 || iconv[k].ended) return 1;
@@ -136,11 +147,71 @@ static int IconvApply(void *convSim, int q)
     }
     int running = 0;
     __try { running = k >= 0 && SeqAlive(convSim, iconv[k].seq); } __except (EXCEPTION_EXECUTE_HANDLER) { running = 0; }
-    if (running) { NetLog("# iconv: the host's dialogue %s already runs here", id); return 1; }
+    if (running) { iconv[k].host = 1; NetLog("# iconv: the host's dialogue %s already runs here", id); return 1; }
     StrView sv = { id, strlen(id) };
-    __try { IconvStart(convSim, &sv); NetLog("# iconv: the host's dialogue %s started here", id); }
+    __try
+    {
+        IconvStart(convSim, &sv);
+        if ((k = IconvFind(id)) >= 0) iconv[k].host = 1;
+        NetLog("# iconv: the host's dialogue %s started here", id);
+    }
     __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: iconv: starting %s faulted", id); }
     return 1;
+}
+
+static int IconvOfSeq(char *seq)
+{
+    for (int i = 0; i < iconvLen; i++) if (seq && iconv[i].seq == seq && !iconv[i].ended && (me == 1 || iconv[i].host)) return i;
+    return -1;
+}
+
+/* HookConvContinue, a press on a Speak line of seq (after the game took it). Host: tells it for a shared dialogue. */
+static void IconvHostPressed(char *seq)
+{
+    int k = me == 1 && hostInterior[0] ? IconvOfSeq(seq) : -1;
+    if (k < 0 || !iconv[k].told) return;
+    iconv[k].presses++;
+    NetLog("iconv %s %s %d", hostInterior, iconv[k].id, iconv[k].presses);
+}
+
+/* HookConvContinue, guest in a solo scene: 1 = drop this player's own press (the dialogue is the host's: it goes on
+ * when the host presses, IconvTick). */
+static int IconvGuestBlocks(char *seq)
+{
+    if (me != 2 || iconvPressing) return 0;
+    int k = IconvOfSeq(seq);
+    if (k < 0) return 0;
+    static char *toldFor;
+    if (toldFor != seq) { toldFor = seq; NetLog("# iconv: own press in the host's dialogue %s ignored: it follows the host", iconv[k].id); }
+    return 1;
+}
+
+/* Guest: presses the host's dialogues on to the host's press count, as ConvWatch does in a battle (the UI's own answer;
+ * without one after 2 s: the sequence's press fields directly, the box may lag a line). */
+static void IconvGuestPress(void *convSim)
+{
+    static int waitFrames;
+    for (int i = 0; i < iconvLen; i++)
+    {
+        char *seq = iconv[i].seq;
+        if (iconv[i].ended || iconv[i].presses >= iconv[i].want || !SeqAlive(convSim, seq)) continue;
+        int lines;
+        if (*(int *)(seq + 0x68) != 3 || seq[0x98] || !IsSpeak(ConvNode(seq, &lines))) continue;
+        char *ui = *(char **)((char *)convSim + 0x20);
+        DWORD answer = ExeRva(RVA_ConvAnswer);
+        if (ui && answer && *(void **)(ui + 0xf0))
+        {
+            iconvPressing = 1;
+            ((ConvAnswer_t)(base + answer))(ui, -1);
+            iconvPressing = 0;
+        }
+        else if (++waitFrames < 120) return;
+        else { *(int *)(seq + 0x94) = -1; seq[0x98] = 1; NetLog("# iconv: %s: the box takes no answer: line passed without it", iconv[i].id); }
+        waitFrames = 0;
+        iconv[i].presses++;
+        return;
+    }
+    waitFrames = 0;
 }
 
 /* HookWorldUpdate, netplay on, every scene, game thread. */
@@ -154,6 +225,9 @@ static void IconvTick(void *world)
         int keep = 0;
         for (int q = 0; q < iconvQueueLen; q++) if (!IconvApply(convSim, q)) iconvQueue[keep++] = iconvQueue[q];
         iconvQueueLen = keep;
+        if (convSim == iconvSim)
+            __try { IconvGuestPress(convSim); }
+            __except (EXCEPTION_EXECUTE_HANDLER) { iconvPressing = 0; NetLog("# ERROR: iconv: pressing on faulted"); }
         return;
     }
     if (me != 1 || convSim != iconvSim || !hostInterior[0]) return;

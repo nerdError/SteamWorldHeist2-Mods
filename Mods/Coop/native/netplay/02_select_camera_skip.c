@@ -420,7 +420,7 @@ static void HookConvContinue(void *cb, int *choice)
 {
     char *seq = NULL;
     int speak = 0;
-    if (me && !soloScene && !convOff && choice && *choice == -1)
+    if (me && !convOff && choice && *choice == -1)
         __try
         {
             DWORD cur = ExeRva(RVA_ConvCurrent);
@@ -429,8 +429,12 @@ static void HookConvContinue(void *cb, int *choice)
             speak = seq && *(int *)(seq + 0x68) == 3 && !seq[0x98] && IsSpeak(ConvNode(seq, &lines));
         }
         __except (EXCEPTION_EXECUTE_HANDLER) { speak = 0; }
+    /* Bar / shop (33_interior_conv.c): the guest's own press in a host's dialogue waits for the host's. */
+    if (speak && soloScene && IconvGuestBlocks(seq)) return;
     realConvContinue(cb, choice);
     if (!speak) return;
+    IconvHostPressed(seq);
+    if (soloScene) return;
     ConvEnter(seq);
     convPresses++;
     if (convPresses > ConvWanted()) ConvTell(convCount, convPresses);
