@@ -1023,3 +1023,14 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
 - Not fixed, open: rejoin lands on sub (host label "loading"), guest left in main menu after host quit (save only after host's
   next scene, 04:24-04:27 gap), cutscene mode stuck (guest MARK 2 script=43/43 off=86104), map enemy kill kick / day-end
   locks / loot, 3-5 s late lines after rejoin (freezes), host->guest hat UI refresh (needs Crew UI refresh RE).
+
+## Coop 2.20.32 (2026-12-08, no human test): log triage of the 12-08 open items
+- Rejoin on sub (02:28): host lost a battle; the game's save right after (< 3 s after the last battle frame, new scene
+  already) went out as "battle" (`saveInBattle` = battleTick < 3 s). Guest (leftMid takes any) Continued it as the host's
+  battle, landed in the submarine ("not a combat mission"), didn't follow the host's map (2.20.29/30 rejoin-scene exit
+  untested then). Fix: `NetBattleTick` 0 unless `combatScene == 1 && !soloScene` (10_world.c).
+- "Guest left in main menu" 02:24-02:27: not a host quit (no `hostmenu` in host log). Guest quit from the map by hand
+  (02:26:35, no log line: HookQuit logs only in battle); its slot got the host's map save (02:26:44), it waited for the
+  player's Continue = as designed. A real host-quit case is still unseen in logs.
+- Cutscene mode stuck: guest MARK 2 02:15:35 on the map after a won battle; last Coop cutscene line `cutscene off`
+  02:14:03 -> game-side cutscene state, not Coop's flag. Needs RE of the map's cutscene/UI-hidden state; open.
