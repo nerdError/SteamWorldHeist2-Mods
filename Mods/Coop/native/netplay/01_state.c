@@ -182,6 +182,7 @@ static int uiRefreshTest;                      /* 36_ui_watch.c: probe line "uir
 static void UiAfterOp(int n, const char *op);
 static void UiTick(void);
 static void UiWatchInstall(void);
+static void UiForget(void);
 static void GopFailFromLine(const char *p);
 static void CrewSigTick(void *sim);            /* 27_battle_entry.c */
 static void CrewSigFromLine(const char *p);

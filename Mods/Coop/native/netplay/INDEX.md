@@ -2,8 +2,8 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `01_state.c` (583) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
-  21 OriginLabel() · 140 MappedOwner() · 146 OwnerStage() · 188 SlotOwner() · 199 SwapSet() · 210 SwapRead() · 226 NetSoloKey() · 238 ReadCrew() · 285 Notify() · 306 ApSet() · 317 RcOf() · 350 HasRecast() · 358 HasPoints() · 367 RecastList() · 384 RecastSet() · 410 WriteStatus() · 447 OwnerOf() · 454 Mine() · 463 FocusOn() · 489 OwnerOfPersona() · 496 ShowChild() · 517 SetChildLabel() · 536 PaintSlot() · 554 HookSlotUpdate() · 573 RepaintSlots()
+- `01_state.c` (584) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
+  21 OriginLabel() · 140 MappedOwner() · 146 OwnerStage() · 189 SlotOwner() · 200 SwapSet() · 211 SwapRead() · 227 NetSoloKey() · 239 ReadCrew() · 286 Notify() · 307 ApSet() · 318 RcOf() · 351 HasRecast() · 359 HasPoints() · 368 RecastList() · 385 RecastSet() · 411 WriteStatus() · 448 OwnerOf() · 455 Mine() · 464 FocusOn() · 490 OwnerOfPersona() · 497 ShowChild() · 518 SetChildLabel() · 537 PaintSlot() · 555 HookSlotUpdate() · 574 RepaintSlots()
 - `02_select_camera_skip.c` (692) — Unit selection lock, camera target/pan hooks, cutscene skip and dialogue line sync, cutscene hold of the replay.
   4 HookCanSelect() · 23 HookCameraPan() · 60 CamLog() · 71 CamDeferRun() · 80 HookCameraTarget() · 136 CameraToActor() · 166 HookSkipMode() · 205 SkipState() · 222 SkippableNow() · 239 FirstSequence() · 248 IsConversation() · 256 SkipApply() · 296 SkipWatch() · 303 HookSkipUpdate() · 349 ConvFromLine() · 358 ConvTell() · 366 ConvReset() · 379 ConvBase() · 387 ConvWanted() · 395 ConvEnter() · 404 ConvNode() · 411 IsSpeak() · 419 HookConvContinue() · 440 ConvWatch() · 546 SkipGateOpen() · 602 CutsceneHold()
 - `03_log_sync.c` (705) — Netplay log writing, command targets as bytes, RNG / entity counter sync, actor lookup and ordinals, sending commands.
@@ -22,8 +22,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   3 CutsceneNow() · 16 CurrentFactionActors() · 40 QuietReport() · 63 EndsPlayed() · 70 ApWatch() · 120 EvacReady() · 137 GuestEvacNote() · 151 GuestGatherCheck() · 164 HookPlayerTurnOver() · 184 EvacInstead() · 201 TurnWatch() · 237 WatchOther() · 331 SelectWatch() · 387 AiCrewFactions() · 436 AiOwnFilter() · 454 AiHostHold() · 465 AiGuestDone() · 486 HookTurnOver() · 501 HookBeginFaction() · 515 AiCrewReport() · 544 StuckWatch() · 564 LuaStale() · 573 Diagnostics() · 607 PathRefresh() · 642 RecastWatch() · 680 SoloTick()
 - `10_world.c` (584) — World update hooks: fixed steps and lockstep pace, skeleton poses, camera once per frame, motion/jerk/anim diagnostics.
   2 HookSimUpdate() · 101 NetBattleTick() · 147 HookActorPose() · 153 HookSkinned() · 159 PoseStep() · 223 HookCamUpdate() · 233 HeldWatch() · 258 LagWantHeld() · 295 MotionReset() · 305 MotionTrace() · 391 StdString() · 402 HookAnimComp() · 447 StepCap() · 454 HookWorldUpdate()
-- `11_scene.c` (634) — AI step / enemy turn hooks, spawns, scene creation, record parsing (ReadMore/LoadScript), join reset, logo skip.
-  6 HookAiStep() · 35 HookEnemyTurn() · 63 WaitForHost() · 71 SpawnHook() · 91 HookSpawnReinf() · 96 HookSpawnEntrance() · 101 HookSceneCreate() · 249 HookPopupShow() · 257 FromHex() · 273 NetParseLine() · 323 Append() · 338 ParseScriptLine() · 505 ReadMore() · 521 LoadScript() · 537 ResetForJoin() · 615 SkipLogoMovie()
+- `11_scene.c` (635) — AI step / enemy turn hooks, spawns, scene creation, record parsing (ReadMore/LoadScript), join reset, logo skip.
+  6 HookAiStep() · 35 HookEnemyTurn() · 63 WaitForHost() · 71 SpawnHook() · 91 HookSpawnReinf() · 96 HookSpawnEntrance() · 101 HookSceneCreate() · 250 HookPopupShow() · 258 FromHex() · 274 NetParseLine() · 324 Append() · 339 ParseScriptLine() · 506 ReadMore() · 522 LoadScript() · 538 ResetForJoin() · 616 SkipLogoMovie()
 - `12_menu_session.c` (711) — Checkpoint load, pause menu, GameState update, quit, main menu auto-continue, Steam join/version, state watch, NetIdle.
   2 HookCheckpoint() · 27 HookPauseSystem() · 49 NetLogFind() · 79 NetLogTake() · 87 NetQuitToMenu() · 99 MapUiWatch() · 114 HookGameUpdate() · 203 HookQuit() · 228 GuestSlotIndex() · 242 BankGuestSlot() · 283 HookMenuUpdate() · 367 SteamJoinWatch() · 395 SteamVersionCheck() · 422 Place() · 436 PlaceApartWatch() · 467 HostPlaceLine() · 480 StateWatch() · 536 ByeBox() · 542 GuestBye() · 554 GuestHostWatch() · 614 NetIdle()
 - `13_install.c` (639) — Cosmetic RNG redirect, co-op slot mark in the menu, inline hooks, session/mode files, NetInstall (all hooks).
@@ -72,5 +72,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   34 IpickRead() · 46 IpickComp() · 52 HookPickup() · 74 IpickFind() · 91 IpickHostPump() · 108 IpickFromLine() · 123 IpickApply() · 142 IpickTick() · 153 IpickInstall()
 - `35_map_setup.c` (62) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
   14 SetupNoteEncounter() · 23 SetupFromLine() · 30 SetupTick() · 49 HookSetupConfirm() · 56 SetupInstall()
-- `36_ui_watch.c` (136) — UI refresh watch (docs/MULTIPLAYER_MAP.md "UI refresh on sync"), netplay on: pass-through hooks (ProbeThunk, any argument count) on the map's crew /…
-  32 UiCrewPersona() · 38 UiHit() · 74 UiCall() · 85 UiAfterOp() · 107 UiTick() · 119 UiWatchInstall()
+- `36_ui_watch.c` (170) — UI refresh watch (docs/MULTIPLAYER_MAP.md "UI refresh on sync"), netplay on: pass-through hooks (ProbeThunk, any argument count) on the map's crew /…
+  42 UiCrewPersona() · 48 UiHit() · 100 UiCall() · 117 UiAfterOp() · 141 UiTick() · 153 UiWatchInstall()

@@ -196,21 +196,31 @@ built; no observer / version counter / per-frame re-read found (V-negative, stat
 stale on an open screen until the game rebuilds it. Rebuild entry points (S = static read, G = guess):
 crew screen select `0x1a3410(screen, &persona view, ..)` (callers `0x1a2c80`/`0x1a2e10`) and re-populate for its current
 persona `0x1a62d0(ui)` (callers: job change `0x1a62af`, cog toggle `0x1a7f25`, hat picks), both → `0x1a46b0` populate;
-G persona std::string `ui+0xd0`, CrewState `[ui+0x68]`. Loadout: setup `0x1abfe0` sets dirty `[ui+0x78]=1`;
-refresh-if-dirty `0x191990(ui)` (S `cmp [rcx+0x78],0; je` in prologue, not hookable; 8 event callers, not per frame).
-Shop list `0x194570` (G args). EquipHat `0xdac10` callers S: `0x1405b5`, `0x166c06`, `0x181ca0` (in `0x181b20`, which
+G persona std::string `ui+0xd0`, CrewState `[ui+0x68]`. Map UIs = plain structs, no vtable, built once as
+persistent members of WorldMapUI (ctor `0x6eb6a0`, from `0xc7f30`): `+0x50` LoadoutUI (ctor `0x1ab070` "loadout_ui",
+children crewselect `0x162cb0`, equipment_ui `0x17d1d0`, job_ui `0x1a1ca0`; also built by the tactics UI `0x60fca0`),
+`+0x60` loot_ui, `+0x80` mission_info_ui, `+0xa0` PauseUI (`0x1bd600`, tabs; item / crew inventory sub-UIs `0x190190`
+/ `0x162f70`; update `0x1bd430`, open flag `[pause+0x88]`). No screen stack: shown = a flag. LoadoutUI open `0x1abfe0`
+sets `[ui+0x40]=1` (S `0x1ac221`). No global path to WorldMapUI found (hook its ctor or take `this`). Item inventory
+panel (iteminventoryui): SetItems `0x1910d0` sets dirty `[panel+0x78]=1` (S `0x191185`; also `0x1915f0`),
+refresh-if-dirty `0x191990(panel)` (S `cmp [rcx+0x78],0; je` in prologue, not hookable; callers incl. PauseUI update,
+shop `0x194570`, sell `0x1953a0`). Shop UI ctor `0x19fd50` (from vendor `0x423f70`). Screen "open" for missions =
+scene change `0xef460(sceneObj+8, &name)`. EquipHat `0xdac10` callers S: `0x1405b5`, `0x166c06`, `0x181ca0` (in `0x181b20`, which
 then calls loadout `0x17f990`/`0x180150`: G hat pick in loadout, NOT in `gopHatCallers`), `0x183f87`, `0x1b16e3`, Lua,
 `0x3ae853`, `0x558653`. EquipCaptainHat `0xdaff0` callers: Lua + `0x1c13e4` (G captain hat UI; not shared by gop).
-No close/dtor hook found: a remembered UI pointer may be dangling. Scene-level screen stack (G, unverified agent claim):
-vector at `scene+0x1d40`, base vtable slots +8 Update / +0x10 OnShow / +0x18 OnHide / +0x28 Refresh.
-Watch: pass-through thunks (`ProbeThunk`) on crewopen/crewrepop/loadout/shopbuild/caphat log `# ui: <name> ui= from=
+Watch: pass-through thunks (`ProbeThunk`) on crewopen/crewrepop/loadout/invset/shopbuild/caphat (+ pause: only on
+ui/open-flag change) log `# ui: <name> ui= from=
 ...` (80 per hook, all inside an op window) and keep the last ui per hook; after each applied shared op (guest `op`, host
 applying a guest op) `# ui: op N applied; last seen: crew .. persona= .. loadout .. dirty= ..` and 3 s later
 `# ui: op N: game redrew in 3000 ms: <hooks> | nothing`. Probe line `uirefresh` (swh2_probe.txt, tests) also calls
-`0x1a62d0(last crew ui)` and dirty=1 + `0x191990(last loadout ui)` after each op under SEH (may crash on a dangling ui).
+`0x1a62d0(last crew ui)` and dirty=1 + `0x191990(last inventory panel)` after each op under SEH.
 Questions for the next log: does `persona(+0xd0)` read the right persona; is the crew ui pointer stable across
-open/close; which hook fires on hat change (`from=`); does `uirefresh` redraw visibly. Next: find a close/visibility
-check (widget `[w+0x28]` bit0 G, `0x9b4f0`) so a refresh only hits a live, shown screen.
+open/close; which hook fires on hat change (`from=`); does `uirefresh` redraw visibly. JobUI (job/cog screen, `operator new 0x228`, ctor `0x1a1ca0`, init
+`0x1a2ce0`) = child of LoadoutUI `[+0x30]` (siblings: crewselect `[+0x18]` 0x198, item_inventory_popup `[+0x20]` 0x368,
+EquipmentUI `[+0x28]` 0x1d8) and of the crew-select UI `0x163200` `[+0x38]`; freed with the scene (WorldMapUI dtor path
+`0x6ecfe5`, LoadoutUI dtor `0x1abab0`) -> watch drops pointers at each scene start. `0x1a3410(JobUI, ?, r8 = &persona
+view, r9b)`; `0x1a65a0` 2nd arg = pointer to a >= 0x28-byte job/cog view (not a bool; don't call). Next: confirm r8 persona
++ `+0xd0`, refresh only shown UIs (loadout `[+0x40]`, pause `[+0x88]`), share hat picks from `0x181ca0` if `equiphatui` fires.
 
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is

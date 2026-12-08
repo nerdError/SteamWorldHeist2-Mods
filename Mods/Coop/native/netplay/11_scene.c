@@ -102,6 +102,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
 {
     unsigned *r = Rng();
     int inside = 0;   /* guest: joined inside the host's battle */
+    UiForget();
     int joining = 0;  /* guest: this scene is the join of the host's battle from its save */
     int mapRejoinScene = 0;   /* guest: this scene is loaded from a save of the host's map (a map rejoin) */
     soloScene = 0;
