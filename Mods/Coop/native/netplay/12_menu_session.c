@@ -594,6 +594,9 @@ static void GuestHostWatch(void)
         GuestBye(L"The host's game was started again, so this network game is over.\n\nJoin again from the loader (Network game → Start the game).");
     }
     ULONGLONG heard = NetTcpHostHeard(), since = heard ? heard : startedAt, limit = heard ? 180000 : 300000;
+    /* heard is read after now (its own GetTickCount64, or the TCP thread's stamp): a tick later made the unsigned
+     * now - since wrap = "no word for 18446744073709551 s" and closed a live game */
+    if (since > now) since = now;
     static int warned;
     if (now - since > limit / 2 && !warned) { warned = 1; NetLog("# no word from the host's game for %llu s: it closes in %llu s more if the host stays gone", (now - since) / 1000, (limit - (now - since)) / 1000); }
     if (now - since < limit / 2) warned = 0;

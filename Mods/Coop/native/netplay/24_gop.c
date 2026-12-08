@@ -319,6 +319,7 @@ static void HookEquipHat(void *inventory, const void *persona, const void *hat)
         if (k < 8 && !told[k]) { told[k] = from; NetLog("# gop: hat set from %x (not a known UI call, not shared)", from); }
     }
     if (ui) { _snprintf(op, sizeof op, "hat %s %s", who, name); op[sizeof op - 1] = 0; }
+    if (ui && me == 2 && !GopGuestInterceptsNow()) NetLog("# gop: %s stays here (map digest %d, connection %d)", op, mapDigestSeen, NetTcpState());
     if (ui && GopGuestInterceptsNow() && !GopSend(op)) return;
     realEquipHat(inventory, persona, hat);
     if (ui) GopLogLocal(op);
@@ -578,4 +579,6 @@ static void GopInstall(void)
     if (probeLog) fprintf(probeLog, "# gop hooks: equip %s, hat %s, weapon %s, cog %s/%s, buy %s, sell %s, add/take money %s, scene ctx %s/%s\n", realEquipU ? "in" : "NOT in", realEquipHat ? "in" : "NOT in", realEquipW ? "in" : "NOT in", realCogInsert ? "in" : "NOT in", realCogErase ? "in" : "NOT in", realBuy ? "in" : "NOT in",
                           realRemove ? "in" : "NOT in", gopAddItem && gopTakeMoney ? "mapped" : "NOT mapped", realCtxInitA ? "in" : "NOT in", realCtxInitB ? "in" : "NOT in");
     if (!realCtxInitA || !realCtxInitB) NetLog("# ERROR: gop scene context hooks not installed: shop ops can't run in the shop");
+    if (!realEquipU || !realEquipHat || !realEquipW || !realCogInsert || !realCogErase || !realBuy || !realRemove)
+        NetLog("# ERROR: gop hooks missing: equip %d hat %d weapon %d cog %d/%d buy %d sell %d (those crew / shop changes aren't shared)", !!realEquipU, !!realEquipHat, !!realEquipW, !!realCogInsert, !!realCogErase, !!realBuy, !!realRemove);
 }

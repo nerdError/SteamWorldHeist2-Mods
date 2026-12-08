@@ -416,7 +416,8 @@ static void FollowTick(char *sim, int post)
         if (pos && MapRead(pos + 0x10, st, 16))
         {
             if (body) MapRead(body + 0x40, v, 8);
-            NetLog("mapsnap t=%llu x=%.2f y=%.2f hx=%.4f hy=%.4f vx=%.2f vy=%.2f d=%d day=%d", now - probeStart, st[0], st[1], st[2], st[3],
+            /* t from the 1 ms clock: GetTickCount64's 15.6 ms steps put up to 15% error on each 100 ms segment's speed */
+            NetLog("mapsnap t=%llu x=%.2f y=%.2f hx=%.4f hy=%.4f vx=%.2f vy=%.2f d=%d day=%d", PreciseTickMs() - probeStart, st[0], st[1], st[2], st[3],
                    v[0], v[1], MapDepthOf(MapDepthTableNow(), player), MapDay(sim));
         }
         if (scene) EnemyScan(scene, player, now);

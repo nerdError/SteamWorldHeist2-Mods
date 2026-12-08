@@ -103,3 +103,4 @@ static int NetFault(const char *what, EXCEPTION_POINTERS *e); /* 03_log_sync.c *
 #include "netplay/27_battle_entry.c"
 #include "netplay/28_map_status.c"
 #include "netplay/29_interior.c"
+#include "netplay/30_end_day.c"

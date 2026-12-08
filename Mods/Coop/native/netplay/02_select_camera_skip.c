@@ -476,6 +476,15 @@ static void ConvWatch(void)
             }
         }
         static int waitFrom = -1;
+        /* The other game is past this conversation (it skipped it, or clicked to its end): skip it here as the skip
+         * button does ([+0x90], 0x12bab0) instead of pressing through every line one by one (2026-12-08: the host's
+         * dialogue skip sends no "skipcut", only "conv n 9999"; the guest had to watch / skip each dialogue itself). */
+        if (ConvWanted() == CONV_ENDED && !cur[0x90])
+        {
+            cur[0x90] = 1;
+            NetLog("# conversation %d: the other player is past it: skipped here", convCount);
+            return;
+        }
         if (state == 3 && !cur[0x98] && ConvWanted() > convPresses && IsSpeak(node))
         {
             static int toldFor = -1;

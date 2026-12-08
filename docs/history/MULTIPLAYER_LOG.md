@@ -1006,3 +1006,20 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
 - World map "partner did X": a guest progression op (equipu/equipw/hat/cog/buy/sell) applied from the other player shows
   on the map status label for 6 s (`MapNotice`, 28_map_status.c; texts `coop_note_<op>`). Host: guest ops in `GopHostPump`;
   guest: host ops in `GopFromLine` (own pending op skipped). Only visible on the map (label lives in the map HUD).
+
+## 2026-12-08 human test (Coop 2.20.27, checklist, host 01:57-02:32) + boat tests 02:39 (2.20.28) / 02:50 (2.20.29) -> 2.20.31
+- Boat jerk: 2.20.28 `# jerk follow` step max = 2x avg every second (GetTickCount64 15.6 ms frame clock) -> 2.20.29 1 ms
+  clock, which wrapped `now - at` (max 200-300 vs avg 30, 02:51) -> 2.20.30 fix (untested). Host `mapsnap t=` was also
+  GetTickCount64 (snap gaps 109/110/125 ms: segment speed off by up to 15%) -> 2.20.31 host t from PreciseTickMs.
+- Guest closed "host not responding" with "no word for 18446744073709551 s": `GuestHostWatch` now - heard wrapped (heard
+  stamped after now) -> clamp.
+- Dialogue skip: host skip of a conversation sends only `conv n 9999` (no `skipcut`); guest then pressed line by line ->
+  2.20.31 sets the conversation's skip byte [+0x90] on "the other is past it".
+- Guest could end the day: `netplay/30_end_day.c` hooks CanEndDay `0x13a520`, false on a live guest for the barkeeper
+  condition (call 0x12c262) and UI try-end-day 0x13a6c0 (call 0x13a6ef). EndDay action handler (`imf::ConversationEndDay`,
+  vtable 0xb8b328) not found; 0xca280 = day start ("start_new_day") guess.
+- Hat: `op 3 hat` was the host's own; guest logged no hat call at all (no `gop sent`, no unknown-caller line) -> guest hat
+  path unknown; 2.20.31 logs ui hat changes not sent + any missing gop hook as ERROR.
+- Not fixed, open: rejoin lands on sub (host label "loading"), guest left in main menu after host quit (save only after host's
+  next scene, 04:24-04:27 gap), cutscene mode stuck (guest MARK 2 script=43/43 off=86104), map enemy kill kick / day-end
+  locks / loot, 3-5 s late lines after rejoin (freezes), host->guest hat UI refresh (needs Crew UI refresh RE).
