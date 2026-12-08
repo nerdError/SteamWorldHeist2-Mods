@@ -453,6 +453,7 @@ static long long StepCap(int stopped)
 
 static ULONG_PTR HookWorldUpdate(void *world, void *game, WorldDt *dt)
 {
+    if (mode != NET_OFF && dt && Origin() != ORIGIN_PREVIEW) IconvTick(world);
     if (mode == NET_OFF || soloScene || !dt || Origin() == ORIGIN_PREVIEW) return realWorldUpdate(world, game, dt);
     convWorld = world;
     /* Guest in a bar / submarine / shop: nothing there is the host's (it neither waits for nor follows this game), so

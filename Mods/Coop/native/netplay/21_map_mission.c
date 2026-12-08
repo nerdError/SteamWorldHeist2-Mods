@@ -110,6 +110,7 @@ static ULONG_PTR HookMissionStart(void *state, char *req)
         {
             if (!MissionCrewText((char *)state + MISSION_DATA, crew, sizeof crew)) { NetLog("# ERROR: mission start: crew selection unreadable, the guest keeps its own"); strcpy(crew, "?"); }
             NetLog("mapmission %d %.9g %d %s %s %s %d", id, threat, now, name, name2[0] ? name2 : "-", crew, endsLogged);
+            IconvHostMission(name);
         }
         else NetLog("# ERROR: mission start: the request can't be read, the guest can't follow from the map");
     }

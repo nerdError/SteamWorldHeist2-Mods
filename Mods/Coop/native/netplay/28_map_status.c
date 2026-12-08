@@ -92,6 +92,7 @@ static void EndDayInstall(void);
 static void MapStatusInstall(void)
 {
     EndDayInstall();
+    IconvInstall();
     static const unsigned char ctor[] = { 0x4c, 0x89, 0x4c, 0x24, 0x20, 0x48, 0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x55 };
     realMapUiCtor = (MapUiCtor_t)InlineHook(RVA_MapUiCtor, ctor, sizeof ctor, (void *)HookMapUiCtor);
     if (probeLog) fprintf(probeLog, "# map status hook %s\n", realMapUiCtor ? "in" : "NOT in");

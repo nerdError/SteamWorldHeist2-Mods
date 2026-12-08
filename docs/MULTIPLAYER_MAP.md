@@ -347,6 +347,13 @@ enter bar → guest buys → leave → mission.
 **P7 — Polish + late join on the map.** Late join / reconnect on the map = host save → guest → load on the map → snapshots
 take over (no lockstep, so this is cheap). Loader texts, README (EN+RU), GUIDE, version bumps.
 
+**P6 dialogues BUILT (Coop 2.22.0, `netplay/33_interior_conv.c`, untested):** hook on the one conversation start
+`0x12a890(convSim, string_view *id)` (13 callers: Lua StartConversation `0x26e490`, NPC talk, quests). Host in its bar /
+shop logs `iconv <interior> <id>` and `iconv <interior> <id> end` (sequence done flag `0x40000` or gone from the vector
+`[0xd4090(convSim[+8])+0x10]`). Guest in the same interior (>= 3 s in, so its own script intro ran) starts the id unless
+it already runs, and at `end` sets the skip byte `[seq+0x90]`. Guest's own dialogues stay local. G: NPC talk in bars goes
+through `0x12a890`; the new sequence is the one not in the vector before the call. Log: `iconv` / `# iconv:` lines.
+
 **P8 (future) — a sub per player.** Host spawns a second player-ship entity for the guest on both maps; guest steering
 sent as `gsteer` (target point), host simulates it; triggers/encounters by either sub, enemies host-only. Snapshot format
 from P2 already carries a list of ships, so P2–P7 don't need rework.

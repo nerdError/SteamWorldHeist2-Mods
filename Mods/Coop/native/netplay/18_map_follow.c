@@ -235,6 +235,7 @@ static void FollowRead(int onMap)
                 else if (strncmp(line, "hostmenu", 8) == 0) FollowHostMenu();   /* the guest in a bar / the submarine too */
                 else if (strncmp(line, "hplace ", 7) == 0) HostPlaceFromLine(line + 7);
                 else if (strncmp(line, "ghost ", 6) == 0) GhostFromLine(line + 6);
+                else if (strncmp(line, "iconv ", 6) == 0) IconvFromLine(line + 6);
                 continue;
             }
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(line + 8);
@@ -244,6 +245,7 @@ static void FollowRead(int onMap)
             else if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
             else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
             else if (strncmp(line, "mapseq ", 7) == 0) MapSeqFromLine(line + 7);
+            else if (strncmp(line, "iconv ", 6) == 0) IconvFromLine(line + 6);   /* the host's bar dialogue while this game still loads it */
             else if (strncmp(line, "map", 3) == 0) EnemyLine(line + 3);
             else if (strncmp(line, "hostmenu", 8) == 0) FollowHostMenu();
             else if (strncmp(line, "hplace ", 7) == 0) HostPlaceFromLine(line + 7);

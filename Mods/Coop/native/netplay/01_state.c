@@ -159,6 +159,10 @@ static int InteriorKind(const char *name);   /* 29_interior.c */
 static void GhostPaths(const wchar_t *dir);   /* 32_ghost.c */
 static void GhostFromLine(const char *text);
 static void GhostTick(void);
+static void IconvFromLine(const char *text);   /* 33_interior_conv.c */
+static void IconvHostMission(const char *name);
+static void IconvTick(void *world);
+static void IconvInstall(void);
 static int InteriorSceneStart(void);
 static void InteriorTick(void *sim);
 static void InteriorRejoinStart(int fromSave);
