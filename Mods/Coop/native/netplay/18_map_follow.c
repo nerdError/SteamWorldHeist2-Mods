@@ -349,6 +349,42 @@ static void FollowWrite(void)
     followWrote = 1;
 }
 
+/* Diagnostic, once a second while the guest's followed sub moves: per-frame step of the sub as drawn (after the game's
+ * update) - zero steps (a frame that repeated the position) and steps over 2x the average are the visible jerks - plus
+ * the longest frame and the longest gap between snapshots read. Line "# jerk follow ...". */
+static ULONGLONG followSnapAtSeen;
+static void FollowMotionTrace(ULONGLONG now)
+{
+    static float last[2];
+    static int have, frames, zero, steps;
+    static double sum, max;
+    static ULONGLONG lastFrame, maxDt, nextLog, maxGap;
+    float cur[2];
+    if (!followPos || !MapRead(followPos + 0x10, cur, 8)) { have = 0; return; }
+    if (followSnap.at != followSnapAtSeen)
+    {
+        if (followSnapAtSeen && followSnap.at - followSnapAtSeen > maxGap) maxGap = followSnap.at - followSnapAtSeen;
+        followSnapAtSeen = followSnap.at;
+    }
+    if (have)
+    {
+        double st = sqrt((double)(cur[0] - last[0]) * (cur[0] - last[0]) + (double)(cur[1] - last[1]) * (cur[1] - last[1]));
+        frames++;
+        if (st < 0.01) zero++;
+        else { steps++; sum += st; if (st > max) max = st; }
+        if (lastFrame && now - lastFrame > maxDt) maxDt = now - lastFrame;
+    }
+    last[0] = cur[0]; last[1] = cur[1]; have = 1; lastFrame = now;
+    if (now < nextLog) return;
+    nextLog = now + 1000;
+    if (steps > 5)
+    {
+        double avg = sum / steps;
+        NetLog("# jerk follow: %d frames, %d still, step avg %.2f max %.2f, longest frame %llu ms, longest snapshot gap %llu ms, delay %.0f", frames, zero, avg, max, maxDt, maxGap, followDelay);
+    }
+    frames = zero = steps = 0; sum = max = 0; maxDt = maxGap = 0;
+}
+
 /* Every map frame, before the game's update (pre) and after it (post). */
 static void FollowTick(char *sim, int post)
 {
@@ -397,6 +433,7 @@ static void FollowTick(char *sim, int post)
         if (d > followDriftMax) followDriftMax = d;
         followFrames++;
     }
+    FollowMotionTrace(now);
     if (probeLog && now >= followNextLog)
     {
         float cur[2] = { 0, 0 };

@@ -36,8 +36,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   37 MapRead() · 46 MapClassOf() · 59 MapPos() · 74 MapDefName() · 85 MapHex() · 98 MapDump() · 154 HookMapUpdate() · 193 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (424) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  55 MapTableOf() · 71 MapEachIn() · 88 MapFindFn() · 97 MapComponentOf() · 105 FollowScene() · 114 FollowStart() · 128 FollowForget() · 134 FollowFromLine() · 192 FollowHostMenu() · 202 HostPlaceFromLine() · 208 FollowRead() · 251 FollowDist() · 261 MapPlace() · 293 MapExtrapolate() · 308 FollowSample() · 342 FollowWrite() · 353 FollowTick() · 419 NetMapFollow()
+- `18_map_follow.c` (461) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  55 MapTableOf() · 71 MapEachIn() · 88 MapFindFn() · 97 MapComponentOf() · 105 FollowScene() · 114 FollowStart() · 128 FollowForget() · 134 FollowFromLine() · 192 FollowHostMenu() · 202 HostPlaceFromLine() · 208 FollowRead() · 251 FollowDist() · 261 MapPlace() · 293 MapExtrapolate() · 308 FollowSample() · 342 FollowWrite() · 356 FollowMotionTrace() · 389 FollowTick() · 456 NetMapFollow()
 - `19_map_enemies.c` (280) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   46 EnemySlotOf() · 63 MapFindIn() · 70 MapTableCall() · 78 EnemyStart() · 97 EnemyFlush() · 105 EnemyScanFn() · 147 EnemyScan() · 174 EnemyLine() · 198 EnemyApply() · 222 EnemySumFn() · 236 EnemyReport() · 250 MapQuiet() · 255 QuietCall() · 266 EnemyInstall()
 - `20_map_spawn.c` (446) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
