@@ -23,6 +23,9 @@
 3. Batch: one version per batch of fixes, one human test per batch with the fixed checklist (S4). No version per micro-fix.
 4. Raw logs never in the main context: `tools/coop_triage.py` output or `swh2-coop-logs` agent only.
 5. Bug backlog lives in one table (below); each item: status evidence / repro / fixed / verified-human.
+6. Every log dig is saved to `docs/history/coop_logs/<date>_<host start hhmm>.md` (session, versions, log paths,
+   timeline with exact lines, facts verified/guess, questions answered). Before a new dig of the same session read that
+   file first and send the agent only the questions it doesn't answer; append new findings there.
 
 ## Stages
 - **S0 [sonnet] Evidence. DONE 2026-12-06 (F9 = netplay/26_marks.c, `# MARK n` / `# hb:` lines go to history log; tools/coop_triage.py; `nettest_keys.ps1 -Do mark`; stand-verified on host, guest same code, build not versioned).** (a) Mark key (F9, both games): writes `# MARK n` + state snapshot (place, scene, follow/mute,
@@ -66,3 +69,4 @@
 | `conversation sync faulted` on bar mission entry | fixed 2.20.19 (stale skipUi on scene change; 21:14 log = older build), verify |
 | gop buy sent 3x (applied 1x or 3x?) | checked: applied once (2.20.24 log) |
 | Floating "partner did X" text | 2.20.27 map label notice 6 s, verify |
+| Guest 'cutscene mode' on the map after a won battle (12-08 MARK 2) | needs-evidence: logs clean, Coop cutscene off, input free (menu=1); what did the user see? digest docs/history/coop_logs/2026-12-08_0157.md |
