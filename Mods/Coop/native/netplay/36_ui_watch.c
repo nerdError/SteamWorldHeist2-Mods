@@ -106,7 +106,11 @@ static void UiCall(int id, void *ui)
 }
 
 /* Scene start: the map UIs are freed with their scene (WorldMapUI dtor 0x6ecfe5): forget them. */
-static void UiForget(void) { for (int i = 0; i < UI_KINDS; i++) { uiSeen[i].ui = NULL; uiSeen[i].at = 0; } }
+static void UiForget(void)
+{
+    for (int i = 0; i < UI_KINDS; i++) { uiSeen[i].ui = NULL; uiSeen[i].at = 0; }
+    setupWin.ui = NULL;   /* 35_map_setup.c: the LoadoutUI is freed with the scene too */
+}
 
 /* The crew screen last seen: JobUI from a select or a re-populate, the newer one. */
 static void *UiJob(void) { return uiSeen[UI_CREWOPEN].at > uiSeen[UI_CREWREPOP].at ? uiSeen[UI_CREWOPEN].ui : uiSeen[UI_CREWREPOP].ui; }

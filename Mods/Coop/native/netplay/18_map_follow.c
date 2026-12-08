@@ -50,6 +50,9 @@ static void LootFromLine(const char *p);
 static void LootTick(char *mapSim);
 static void SetupFromLine(const char *p);
 static void SetupTick(char *mapSim);
+static void SetupCrewFromLine(const char *p);
+static void SetupEndFromLine(const char *p);
+static void SetupHostTick(void);
 static void MissionSelfTest(char *mapSim, ULONGLONG now);
 static void EnemyReport(ULONGLONG now);
 
@@ -245,6 +248,8 @@ static void FollowRead(int onMap)
             else if (strncmp(line, "mapmission ", 11) == 0) MissionFromLine(line + 11, NetTcpBase() + followOffset - (long long)n);
             else if (strncmp(line, "maploot ", 8) == 0) LootFromLine(line + 8);
             else if (strncmp(line, "mapsetup ", 9) == 0) SetupFromLine(line + 9);
+            else if (strncmp(line, "mapsetupcrew ", 13) == 0) SetupCrewFromLine(line + 13);
+            else if (strncmp(line, "mapsetupend ", 12) == 0) SetupEndFromLine(line + 12);
             else if (strncmp(line, "mapdigest ", 10) == 0) DigestFromLine(line + 10);
             else if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
             else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
@@ -430,6 +435,7 @@ static void FollowTick(char *sim, int post)
             NetLog("mapsnap t=%llu x=%.2f y=%.2f hx=%.4f hy=%.4f vx=%.2f vy=%.2f d=%d day=%d", PreciseTickMs() - probeStart, st[0], st[1], st[2], st[3],
                    v[0], v[1], MapDepthOf(MapDepthTableNow(), player), MapDay(sim));
         }
+        SetupHostTick();
         if (scene) EnemyScan(scene, player, now);
         if (scene && probeLog) SpawnSelfTest(sim, scene, player, now);
         if (probeLog) MissionSelfTest(sim, now);

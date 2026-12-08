@@ -36,8 +36,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   38 MapRead() · 47 MapClassOf() · 60 MapPos() · 75 MapDefName() · 86 MapHex() · 99 MapDump() · 155 HookMapUpdate() · 195 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (489) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  57 MapTableOf() · 73 MapEachIn() · 90 MapFindFn() · 99 MapComponentOf() · 107 FollowScene() · 116 FollowStart() · 130 FollowForget() · 136 FollowFromLine() · 194 FollowHostMenu() · 204 HostPlaceFromLine() · 211 FollowRead() · 261 FollowDist() · 271 MapPlace() · 303 MapExtrapolate() · 318 FollowSample() · 356 PreciseTickMs() · 368 FollowWrite() · 382 FollowMotionTrace() · 415 FollowTick() · 484 NetMapFollow()
+- `18_map_follow.c` (495) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  60 MapTableOf() · 76 MapEachIn() · 93 MapFindFn() · 102 MapComponentOf() · 110 FollowScene() · 119 FollowStart() · 133 FollowForget() · 139 FollowFromLine() · 197 FollowHostMenu() · 207 HostPlaceFromLine() · 214 FollowRead() · 266 FollowDist() · 276 MapPlace() · 308 MapExtrapolate() · 323 FollowSample() · 361 PreciseTickMs() · 373 FollowWrite() · 387 FollowMotionTrace() · 420 FollowTick() · 490 NetMapFollow()
 - `19_map_enemies.c` (280) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   46 EnemySlotOf() · 63 MapFindIn() · 70 MapTableCall() · 78 EnemyStart() · 97 EnemyFlush() · 105 EnemyScanFn() · 147 EnemyScan() · 174 EnemyLine() · 198 EnemyApply() · 222 EnemySumFn() · 236 EnemyReport() · 250 MapQuiet() · 255 QuietCall() · 266 EnemyInstall()
 - `20_map_spawn.c` (446) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
@@ -70,7 +70,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   29 SeqVector() · 39 SeqAlive() · 47 IconvFind() · 54 IconvStart() · 86 HookConvStart() · 93 IconvHostMission() · 100 IconvFromLine() · 113 IconvApply() · 147 IconvTick() · 171 IconvInstall()
 - `34_interior_loot.c` (166) — Pickups (chests, master loot) in a shared roaming scene / bar taken in both games (docs/MULTIPLAYER_MAP.md P6).
   34 IpickRead() · 46 IpickComp() · 52 HookPickup() · 74 IpickFind() · 91 IpickHostPump() · 108 IpickFromLine() · 123 IpickApply() · 142 IpickTick() · 153 IpickInstall()
-- `35_map_setup.c` (62) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
-  14 SetupNoteEncounter() · 23 SetupFromLine() · 30 SetupTick() · 49 HookSetupConfirm() · 56 SetupInstall()
-- `36_ui_watch.c` (170) — UI refresh watch (docs/MULTIPLAYER_MAP.md "UI refresh on sync"), netplay on: pass-through hooks (ProbeThunk, any argument count) on the map's crew /…
-  42 UiCrewPersona() · 48 UiHit() · 100 UiCall() · 117 UiAfterOp() · 141 UiTick() · 153 UiWatchInstall()
+- `35_map_setup.c` (229) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
+  35 SetupSlots() · 44 SetupName() · 55 SetupCrewOf() · 71 HookSetupCommit() · 88 SetupRecord() · 101 SetupApplyCrew() · 121 SetupCrewFromLine() · 131 SetupEndFromLine() · 144 SetupHostTick() · 157 SetupNoteEncounter() · 170 SetupFromLine() · 177 SetupTick() · 207 HookSetupConfirm() · 215 SetupInstall()
+- `36_ui_watch.c` (174) — UI refresh watch (docs/MULTIPLAYER_MAP.md "UI refresh on sync"), netplay on: pass-through hooks (ProbeThunk, any argument count) on the map's crew /…
+  42 UiCrewPersona() · 48 UiHit() · 100 UiCall() · 109 UiForget() · 121 UiAfterOp() · 145 UiTick() · 157 UiWatchInstall()

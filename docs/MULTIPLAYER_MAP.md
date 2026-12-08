@@ -188,8 +188,14 @@ std::function lambdas: vtable `0xbbc388` → `0x6a53e0` (opener: calls `0x6a5b90
 `0x6a5c10`, `0xbbc308` → (bool,bool) `0x6a6110`. ValidateLoadout `0x1aca90` called from `0x1abe78` in `0x1abcf0`
 (input handler; G that it is the loadout's). `0x1b0fc0` = hide (`0x1ad7b0`) + callback `[ui+0x88]` vfunc+0x10 with
 `false` + `[ui+0x40]=0` + `0x1af100` — G: the Back/cancel path; check by call probe on Back. UI class built by `0x1ab070`
-("loadout_ui"); `[ui+0x40]` = shown flag (G). Next: host picks → hook commit `0x1ad6c0`, log crew, guest replays via
-`0x1adae0`/`0x1ad940`; host cancel → guest calls `0x1b0fc0`-like close.
+("loadout_ui"); `[ui+0x40]` = shown flag (G).
+Live picks + cancel (Coop 2.27.0, untested): commit `0x1ad6c0(ui)` hooked (runs after every assign/unassign/open/start);
+host logs `mapsetupcrew <id> name,name,-` (record names per slot), guest empties differing slots with unassign
+`0x1adae0(ui, idx)` then assigns `0x1ad940(ui, idx, rec)` (rec from `[S+0x368..]` stride 0x58 by name; never NULL).
+Host window closed without its confirm → `mapsetupend <id>` → guest calls Back lambda `0x1b0fc0` with a fake capture
+`{?, ui}` (V: std::function vtable `0xb87eb8` registered in ctor `0x1ab070` on `generic_back`/`menu_cancel`). Slot
+record `[w+0x7e8]` (V), `0x168620(w)` clears it, player pick path `0x1ade70` → popup → `0x1b1430` → `0x1ae360` (by name)
+→ `0x1ad940`. GOG: same RVAs for the four loadout functions (bytes checked). Log: `# setup:` lines.
 
 **UI refresh on sync — watch (Coop 2.26.0, `netplay/36_ui_watch.c`, untested).** Map UIs copy data into widgets when
 built; no observer / version counter / per-frame re-read found (V-negative, static), so data changed by a remote op stays
