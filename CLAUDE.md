@@ -28,6 +28,7 @@ QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory f
 | Build, deploy, packaging, setup exes, updater, releases | `docs/BUILD.md` |
 | Every file of the game (generated: `python tools/gen_file_index.py`) | `docs/FILE_INDEX.md` (grep only) |
 | Rebel campaign | `docs/CAMPAIGN_REBELS.md` |
+| Coop recurring problems: status board (show to user at session start, update every Coop session) | `docs/COOP_STATUS.md` |
 
 Game install: `C:\Program Files (x86)\Steam\steamapps\common\SteamWorld Heist 2`, data in `Bundle/Core/Game.pak` (ZIP).
 GOG copy: `C:\GOG Games\SteamWorld Heist 2` — same paks (Game.pak byte-identical), separate exe build (`GameBuild`).
