@@ -19,7 +19,8 @@ static void SetupInstall(void);
 static StartEncounter_t realStartEncounter;
 static EncounterAt_t encounterAt;
 static int lootApplying;
-typedef struct { int id, depth; float xy[2]; unsigned rng[2]; } LootOp;
+#define LOOT_RETRY_MS 4000   /* the guest's sub trails the host's: the loot may not be in reach yet */
+typedef struct { int id, depth; float xy[2]; unsigned rng[2]; ULONGLONG since; } LootOp;
 static LootOp lootQueue[LOOT_QUEUE];
 static int lootQueued;
 
@@ -79,6 +80,7 @@ static void LootFromLine(const char *p)
     LootOp o;
     if (sscanf(p, "%d %f %f %d %u %u", &o.id, &o.xy[0], &o.xy[1], &o.depth, &o.rng[0], &o.rng[1]) != 6) { NetLog("# ERROR: maploot line not understood: %.120s", p); return; }
     if (lootQueued >= LOOT_QUEUE) { NetLog("# ERROR: map loot %d dropped: queue full", o.id); return; }
+    o.since = GetTickCount64();
     lootQueue[lootQueued++] = o;
 }
 
@@ -93,6 +95,7 @@ static void LootTick(char *mapSim)
         lootQueued = 0;
         return;
     }
+    int kept = 0;
     for (int i = 0; i < lootQueued; i++)
     {
         LootOp *o = &lootQueue[i];
@@ -101,6 +104,7 @@ static void LootTick(char *mapSim)
         unsigned *rng = Rng();
         if (!LootRead(enc, &id, &type) || type != ENC_LOOT || !rng)
         {
+            if (GetTickCount64() - o->since < LOOT_RETRY_MS) { lootQueue[kept++] = *o; continue; }
             NetLog("# ERROR: the host's map loot %d at %.0f,%.0f depth %d: no loot here (type %d), inventories may differ", o->id, o->xy[0], o->xy[1], o->depth, type);
             continue;
         }
@@ -111,7 +115,7 @@ static void LootTick(char *mapSim)
         realStartEncounter(encSim, enc);
         lootApplying = 0;
     }
-    lootQueued = 0;
+    lootQueued = kept;
 }
 
 /* EnemyInstall. */

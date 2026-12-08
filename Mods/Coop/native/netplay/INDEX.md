@@ -50,8 +50,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
 - `24_gop.c` (586) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
   95 GopIsUi() · 109 GopInventoryEntry() · 123 GopCrewEntry() · 134 GopRun() · 246 GopSend() · 271 GopLogLocal() · 276 GopGuestInterceptsNow() · 282 GopView() · 296 HookEquipU() · 309 HookEquipHat() · 330 HookEquipW() · 351 GopCogPersona() · 360 GopCogOp() · 368 HookCogInsert() · 380 HookCogErase() · 393 HookVendorBuy() · 409 HookSellPrice() · 415 HookRemoveItem() · 427 GopFromLine() · 459 GopGuestPump() · 473 GopFailFromLine() · 480 GopHostPump() · 510 GopSceneCampaign() · 521 GopSceneTick() · 534 GopStage() · 543 GopTestTick() · 552 GopInstall()
-- `25_map_loot.c` (126) — World map loot pickups mirrored to the guest, netplay on.
-  27 LootRead() · 38 EncounterPlace() · 47 LootLog() · 60 HookStartEncounter() · 77 LootFromLine() · 86 LootTick() · 118 LootInstall()
+- `25_map_loot.c` (130) — World map loot pickups mirrored to the guest, netplay on.
+  28 LootRead() · 39 EncounterPlace() · 48 LootLog() · 61 HookStartEncounter() · 78 LootFromLine() · 88 LootTick() · 122 LootInstall()
 - `26_marks.c` (61) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
   8 MarkSnapshot() · 24 HookPlayCue() · 30 CueInstall() · 38 PlayGameCue() · 46 NetMarkKey() · 53 HeartbeatWatch()
 - `27_battle_entry.c` (97) — Battle-entry invariant (docs/plans/coop_stabilize.md S2): at the crew's first turn of a battle, before any crew command, the host logs "crewsig <miss…
