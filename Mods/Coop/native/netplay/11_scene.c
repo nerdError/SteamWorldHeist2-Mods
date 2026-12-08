@@ -216,6 +216,7 @@ static void *HookSceneCreate(void *scene, void *a2, void *a3, void *a4)
             hostMenuWait = 0;
             soloScene = 1;
             scenesMade++;
+            InteriorRejoinStart(loaderSave || mapRejoinScene);
             return realSceneCreate(scene, a2, a3, a4);
         }
         else WaitForHost(&scenesLen, scenePos, mapJoin ? 30000 : 180000, "mission scene");

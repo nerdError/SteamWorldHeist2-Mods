@@ -339,10 +339,31 @@ static void FollowSample(ULONGLONG now, float *state, float *vel)
     vel[1] = a->vy + (b->vy - a->vy) * f;
 }
 
+/* GetTickCount64 ticks in 15.6 ms steps: at 60 fps the frame deltas alternate 16/31 ms, so the sampled sub moved
+ * 1x/2x per frame (log "# jerk follow": step max = 2x avg) - the constant visible jerk. Same epoch as GetTickCount64,
+ * 1 ms resolution (offset fixed on first use). */
+static ULONGLONG PreciseTickMs(void)
+{
+    static LONGLONG freq, offset;
+    static int init;
+    LARGE_INTEGER c;
+    if (!init)
+    {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        QueryPerformanceCounter(&c);
+        freq = f.QuadPart;
+        offset = (LONGLONG)GetTickCount64() - c.QuadPart * 1000 / freq;
+        init = 1;
+    }
+    QueryPerformanceCounter(&c);
+    return (ULONGLONG)(c.QuadPart * 1000 / freq + offset);
+}
+
 static void FollowWrite(void)
 {
     float state[4], vel[2];
-    FollowSample(GetTickCount64(), state, vel);
+    FollowSample(PreciseTickMs(), state, vel);
     if (!MapPlace(followPos, followBody, followActor, state, vel)) { followPos = NULL; return; }
     followWritten[0] = state[0];
     followWritten[1] = state[1];

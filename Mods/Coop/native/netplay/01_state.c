@@ -158,6 +158,7 @@ static void GopStage(const char *op);   /* 24_gop.c */
 static int InteriorKind(const char *name);   /* 29_interior.c */
 static int InteriorSceneStart(void);
 static void InteriorTick(void *sim);
+static void InteriorRejoinStart(int fromSave);
 static int interiorWant;
 static ULONGLONG interiorSince;
 static int gopLastApplied;   /* guest: highest "op <n>" line seen; reset when the replay file is rebased */

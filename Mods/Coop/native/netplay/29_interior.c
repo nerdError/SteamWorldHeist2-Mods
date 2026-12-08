@@ -15,11 +15,13 @@ static int InteriorKind(const char *name)
  * interiorSince (01_state.c): guest, in the host's interior since (0 = not in one). */
 static int interiorHostIn;        /* guest: an "hplace" other than "map" seen since */
 static int interiorLeft;          /* guest: exit asked for this interior */
+static int interiorRejoin;        /* guest: this solo scene is the one the rejoin save loaded (a submarine / bar when the host is on its map) */
 
 /* HookSceneCreate, guest, the scene of a pending map start: 1 = it is the host's interior (taken as a solo scene). */
 static int InteriorSceneStart(void)
 {
     interiorSince = 0;
+    interiorRejoin = 0;
     if (!interiorWant) return 0;
     interiorWant = 0;
     interiorSince = GetTickCount64();
@@ -48,13 +50,26 @@ static void InteriorExit(void *sim)
 #define INTERIOR_STALE_MS 20000
 #define INTERIOR_EXIT_MS 10000
 static ULONGLONG interiorLeftAt;
+#define REJOIN_EXIT_MIN_MS 3000
+
+/* HookSceneCreate, guest, a solo scene: one loaded from the rejoin save is left for the map once the host is on it (the
+ * save of a host in the submarine / bar put the guest there: "rejoins into the submarine only"). Place() tells map from base. */
+static void InteriorRejoinStart(int fromSave)
+{
+    interiorSince = fromSave && me == 2 ? GetTickCount64() : 0;
+    interiorRejoin = interiorSince != 0;
+    interiorHostIn = 1;
+    interiorLeft = 0;
+}
+
 static void InteriorTick(void *sim)
 {
     if (!interiorSince) return;
     ULONGLONG now = GetTickCount64();
+    if (interiorRejoin && !interiorLeft && (now - interiorSince < REJOIN_EXIT_MIN_MS || strcmp(Place(), "base") != 0)) return;
     if (interiorLeft)
     {
-        if (interiorLeft == 1 && now - interiorLeftAt > INTERIOR_EXIT_MS) { interiorLeft = 2; NetLog("# ERROR: interior exit: still in %s 10 s later, walk out by hand", mapMission.name); }
+        if (interiorLeft == 1 && now - interiorLeftAt > INTERIOR_EXIT_MS) { interiorLeft = 2; NetLog("# ERROR: interior exit: still in the scene 10 s later, walk out by hand"); }
         return;
     }
     int hostOnMap = strcmp(hostPlace, "map") == 0;
@@ -62,6 +77,6 @@ static void InteriorTick(void *sim)
     if (!hostOnMap || (!interiorHostIn && now - interiorSince < INTERIOR_STALE_MS)) return;
     interiorLeft = 1;
     interiorLeftAt = now;
-    NetLog("# the host is back on the map: leaving %s here too", mapMission.name);
+    NetLog("# the host is back on the map: leaving %s here too", interiorRejoin ? "the rejoin scene" : mapMission.name);
     InteriorExit(sim);
 }
