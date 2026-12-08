@@ -14,11 +14,40 @@ static void MarkSnapshot(const char *tag, int n)
            scriptOffset, eventSeq, gopSeq, gopOpSeq, mapDigestSeen, mapDigestBad, NetBlockInput(), markAllowed, markMenuMode);
 }
 
+/* The game's own UI sound: widget method PlayCue 0x750b70(widget, string_view *cue) (callers do it with "menu_ok" etc.;
+ * flag [widget + 0x2c0] bit 19 = silent widget). Any widget's call hands us a widget to play through later. */
+typedef void (*PlayCue_t)(void *widget, const void *cueView);
+#define RVA_PlayCue 0x750b70
+static PlayCue_t realPlayCue;
+static void *cueWidget;
+
+static void HookPlayCue(void *widget, const void *cueView)
+{
+    cueWidget = widget;
+    realPlayCue(widget, cueView);
+}
+
+static void CueInstall(void)
+{
+    static const unsigned char pro[] = { 0x48, 0x83, 0xec, 0x68, 0x8b, 0x81, 0xc0, 0x02, 0x00, 0x00, 0xc1, 0xe8, 0x13, 0xa8, 0x01 };
+    realPlayCue = (PlayCue_t)InlineHook(RVA_PlayCue, pro, sizeof pro, (void *)HookPlayCue);
+    NetLog(realPlayCue ? "# cue hook in" : "# ERROR: cue hook NOT in (F9 falls back to a system beep)");
+}
+
+/* A sound of the game; FALSE until some widget has played one (the first menu hover). */
+static int PlayGameCue(const char *name)
+{
+    struct { const char *p; size_t n; } sv = { name, strlen(name) };
+    if (!realPlayCue || !cueWidget) return 0;
+    __try { realPlayCue(cueWidget, &sv); } __except (EXCEPTION_EXECUTE_HANDLER) { cueWidget = NULL; return 0; }
+    return 1;
+}
+
 void NetMarkKey(void)
 {
     static int count;
     MarkSnapshot("MARK", ++count);
-    MessageBeep(MB_ICONASTERISK);   /* the player's only sign the mark was taken (no popup on the map / in menus); async */
+    if (!PlayGameCue("menu_open_loot_rare")) MessageBeep(MB_ICONASTERISK);   /* the player's only sign the mark was taken */
 }
 
 static void HeartbeatWatch(void)

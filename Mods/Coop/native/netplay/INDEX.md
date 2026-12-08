@@ -52,24 +52,24 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   95 GopIsUi() · 109 GopInventoryEntry() · 123 GopCrewEntry() · 134 GopRun() · 246 GopSend() · 271 GopLogLocal() · 276 GopGuestInterceptsNow() · 282 GopView() · 296 HookEquipU() · 309 HookEquipHat() · 330 HookEquipW() · 351 GopCogPersona() · 360 GopCogOp() · 368 HookCogInsert() · 380 HookCogErase() · 393 HookVendorBuy() · 409 HookSellPrice() · 415 HookRemoveItem() · 427 GopFromLine() · 459 GopGuestPump() · 473 GopFailFromLine() · 480 GopHostPump() · 510 GopSceneCampaign() · 521 GopSceneTick() · 534 GopStage() · 543 GopTestTick() · 552 GopInstall()
 - `25_map_loot.c` (126) — World map loot pickups mirrored to the guest, netplay on.
   27 LootRead() · 38 EncounterPlace() · 47 LootLog() · 60 HookStartEncounter() · 77 LootFromLine() · 86 LootTick() · 118 LootInstall()
-- `26_marks.c` (32) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
-  8 MarkSnapshot() · 17 NetMarkKey() · 24 HeartbeatWatch()
+- `26_marks.c` (61) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
+  8 MarkSnapshot() · 24 HookPlayCue() · 30 CueInstall() · 38 PlayGameCue() · 46 NetMarkKey() · 53 HeartbeatWatch()
 - `27_battle_entry.c` (97) — Battle-entry invariant (docs/plans/coop_stabilize.md S2): at the crew's first turn of a battle, before any crew command, the host logs "crewsig <miss…
   15 CrewSig() · 45 CrewActionsLog() · 58 CrewSigCompare() · 74 CrewSigTick() · 90 CrewSigFromLine()
-- `28_map_status.c` (100) — World map: the other player's status in a label at the bottom left (CoopMod.AddMenuInfo: Label "coop_map_status" in UI/ui.me worldmap_ui main_hud).
-  21 MapNotice() · 30 HookMapUiCtor() · 40 MapStatusLabel() · 57 MapStatusWord() · 65 MapStatusTick() · 92 MapStatusInstall()
+- `28_map_status.c` (103) — World map: the other player's status in a label at the bottom left (CoopMod.AddMenuInfo: Label "coop_map_status" in UI/ui.me worldmap_ui main_hud).
+  22 MapNotice() · 32 HookMapUiCtor() · 42 MapStatusLabel() · 59 MapStatusWord() · 67 MapStatusTick() · 94 MapStatusInstall()
 - `29_interior.c` (90) — Guest follows the host into its bar / shop (docs/MULTIPLAYER_MAP.md P6, first cut): the host's "mapmission" for an interior starts the same interior…
   7 InteriorKind() · 21 InteriorSceneStart() · 39 InteriorExit() · 59 InteriorRejoinStart() · 68 InteriorTick()
 - `30_end_day.c` (34) — Network guest can't end the day: the day is the host's (its day change reaches the guest through the map digest).
   11 HookCanEndDay() · 28 EndDayInstall()
 - `31_map_sequence.c` (66) — World map sequences (cutscenes / dialogues on the map): both games log the first not-done one ("# map sequence"); the host also sends "mapseq <name|-…
   13 MapSeqFromLine() · 20 MapSeqName() · 29 MapSeqTick()
-- `32_ghost.c` (96) — The other player's captain in a shared bar / shop (docs/MULTIPLAYER_MAP.md P6).
-  13 GhostPaths() · 22 GhostIn() · 36 GhostFromLine() · 46 GhostTick()
+- `32_ghost.c` (110) — The other player's captain in a shared bar / shop (docs/MULTIPLAYER_MAP.md P6).
+  13 GhostPaths() · 25 GhostNotice() · 36 GhostIn() · 50 GhostFromLine() · 60 GhostTick()
 - `33_interior_conv.c` (253) — Host's dialogues in a shared bar / shop play on the guest too (docs/MULTIPLAYER_MAP.md P6).
   32 SeqVector() · 42 SeqAlive() · 50 IconvFind() · 57 IconvStart() · 89 HookConvStart() · 96 IconvHostMission() · 103 IconvFromLine() · 117 IconvApply() · 162 IconvOfSeq() · 169 IconvHostPressed() · 179 IconvGuestBlocks() · 191 IconvGuestPress() · 218 IconvTick() · 245 IconvInstall()
-- `34_interior_loot.c` (166) — Pickups (chests, master loot) in a shared roaming scene / bar taken in both games (docs/MULTIPLAYER_MAP.md P6).
-  34 IpickRead() · 46 IpickComp() · 52 HookPickup() · 74 IpickFind() · 91 IpickHostPump() · 108 IpickFromLine() · 123 IpickApply() · 142 IpickTick() · 153 IpickInstall()
+- `34_interior_loot.c` (168) — Pickups (chests, master loot) in a shared roaming scene / bar taken in both games (docs/MULTIPLAYER_MAP.md P6).
+  34 IpickRead() · 46 IpickComp() · 52 HookPickup() · 74 IpickFind() · 91 IpickHostPump() · 109 IpickFromLine() · 124 IpickApply() · 144 IpickTick() · 155 IpickInstall()
 - `35_map_setup.c` (228) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
   35 SetupSlots() · 44 SetupName() · 55 SetupCrewOf() · 71 HookSetupCommit() · 88 SetupRecord() · 101 SetupApplyCrew() · 121 SetupCrewFromLine() · 131 SetupEndFromLine() · 144 SetupHostTick() · 157 SetupNoteEncounter() · 170 SetupFromLine() · 177 SetupTick() · 207 HookSetupConfirm() · 215 SetupInstall()
 - `36_ui_watch.c` (174) — UI refresh watch (docs/MULTIPLAYER_MAP.md "UI refresh on sync"), netplay on: pass-through hooks (ProbeThunk, any argument count) on the map's crew /…

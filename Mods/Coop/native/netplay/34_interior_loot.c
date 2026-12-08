@@ -100,6 +100,7 @@ static void IpickHostPump(char *world)
         void *comp = IpickFind(world, id, def, xy, "the guest's");
         if (!comp || !MapRead(world + WORLD_INTERACT_SIM, &sim, 8) || !sim) continue;
         NetLog("# ipick: the guest picked up %d (%s): taken here", id, def);
+        MapNotice("pick");
         __try { HookPickup(sim, comp); } __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: ipick: the guest's pickup %d faulted", id); }
     }
 }
@@ -132,6 +133,7 @@ static int IpickApply(char *world, int q)
     rng[0] = ipickQueue[q].rng[0];
     rng[1] = ipickQueue[q].rng[1];
     ipickApplying = 1;
+    MapNotice("pick");
     __try { realPickup(sim, comp); NetLog("# ipick: the host picked up %d (%s): taken here too", ipickQueue[q].id, ipickQueue[q].def); }
     __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: ipick: the host's pickup %d faulted here", ipickQueue[q].id); }
     ipickApplying = 0;

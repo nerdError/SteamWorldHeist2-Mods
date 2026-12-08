@@ -180,6 +180,16 @@ public sealed partial class CoopMod : IModPlugin
             ["coop_note_buy"] = "{1}: bought something",
             ["coop_note_sell"] = "{1}: sold something",
             ["coop_note_other"] = "{1}: changed something",
+            ["coop_note_pick"] = "{1}: picked something up",
+            // floated over the partner's captain in a bar / shop (coop.lua C.ghost)
+            ["coop_say_equipu"] = "changed a utility",
+            ["coop_say_equipw"] = "changed a weapon",
+            ["coop_say_hat"] = "changed a hat",
+            ["coop_say_cog"] = "changed cogs",
+            ["coop_say_buy"] = "bought something",
+            ["coop_say_sell"] = "sold something",
+            ["coop_say_pick"] = "picked something up",
+            ["coop_say_other"] = "changed something",
         };
         var ru = new Dictionary<string, string>
         {
@@ -273,6 +283,15 @@ public sealed partial class CoopMod : IModPlugin
             ["coop_note_buy"] = "{1}: купил(а) предмет",
             ["coop_note_sell"] = "{1}: продал(а) предмет",
             ["coop_note_other"] = "{1}: что-то изменил(а)",
+            ["coop_note_pick"] = "{1}: подобрал(а) предмет",
+            ["coop_say_equipu"] = "сменил(а) утилиту",
+            ["coop_say_equipw"] = "сменил(а) оружие",
+            ["coop_say_hat"] = "сменил(а) шляпу",
+            ["coop_say_cog"] = "изменил(а) шестерни",
+            ["coop_say_buy"] = "купил(а) предмет",
+            ["coop_say_sell"] = "продал(а) предмет",
+            ["coop_say_pick"] = "подобрал(а) предмет",
+            ["coop_say_other"] = "что-то изменил(а)",
         };
         Dictionary<string, string> Full(Dictionary<string, string> t)
         {

@@ -18,6 +18,7 @@ static char mapStatusShown[160];
 static char mapNoticeWord[16];
 static ULONGLONG mapNoticeUntil;
 
+static void GhostNotice(const char *word);   /* 32_ghost.c */
 static void MapNotice(const char *op)
 {
     size_t n = strcspn(op, " ");
@@ -25,6 +26,7 @@ static void MapNotice(const char *op)
     memcpy(mapNoticeWord, op, n);
     mapNoticeWord[n] = 0;
     mapNoticeUntil = GetTickCount64() + MAP_NOTICE_MS;
+    GhostNotice(mapNoticeWord);
 }
 
 static void *HookMapUiCtor(void *ui, void *a, void *b, void *c, void *d, void *e, void *f, void *g, void *h, void *i, void *j, void *k)
@@ -93,6 +95,7 @@ static void MapStatusInstall(void)
 {
     EndDayInstall();
     IconvInstall();
+    CueInstall();
     static const unsigned char ctor[] = { 0x4c, 0x89, 0x4c, 0x24, 0x20, 0x48, 0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x55 };
     realMapUiCtor = (MapUiCtor_t)InlineHook(RVA_MapUiCtor, ctor, sizeof ctor, (void *)HookMapUiCtor);
     if (probeLog) fprintf(probeLog, "# map status hook %s\n", realMapUiCtor ? "in" : "NOT in");

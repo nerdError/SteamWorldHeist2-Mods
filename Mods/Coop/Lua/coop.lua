@@ -476,6 +476,8 @@ end
 -- E = { FindEntityWithName, GetEntityPosition, SetEntityPosition, SetEntityDirection, SpawnEntity, DestroyEntity, SpawnWorldText, Vector }.
 local GHOST_OUT, GHOST_IN, GHOST = "swh2_ghost_out.txt", "swh2_ghost_in.txt", "coop_ghost"
 local ghostFrame, ghostSent, ghostTo, ghostFailed = 0, nil, nil, nil
+local NOTICE = "swh2_notice.txt"   -- removed once shown, so an old one doesn't replay in the next scene
+local SAY = { equipu = true, equipw = true, hat = true, cog = true, buy = true, sell = true, pick = true, other = true }
 function C.ghost(scene, E)
 	if not C.netTest then return end
 	ghostFrame = ghostFrame + 1
@@ -516,6 +518,16 @@ function C.ghost(scene, E)
 		E.SetEntityDirection(g, x < ghostTo.x and E.Vector.Left or E.Vector.Right)
 	end
 	ghostTo = { x = x, y = y }
+	-- What the other player just did (dll MapNotice -> swh2_notice.txt "<seq> <word>"): floated over its captain.
+	local nf = io.open(file(NOTICE), "r")
+	local nl = nf and nf:read("*l")
+	if nf then nf:close() end
+	local word = nl and nl:match("^%d+ (%a+)$")
+	if word then
+		if os and os.remove then os.remove(file(NOTICE)) end
+		if not SAY[word] then word = "other" end
+		E.SpawnWorldText(g, "worldtext_speak_important", "coop_say_" .. word)
+	end
 end
 
 -- Guest: its battle is won and the host picks the next one. On the world map (map_hook.lua, OnEnterMap) the game's

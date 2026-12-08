@@ -3,7 +3,7 @@
  * in its log, read by the guest's FollowRead; guest: "gghost <text>" to the host, kept by nettcp.c) while both games
  * are in a bar / shop / submarine (Place() "base"), and writes the other one's last text as swh2_ghost_in.txt
  * "<owner> <text>", which the Lua draws. In-file gone 3 s after the last text; out-file deleted off "base". */
-static wchar_t ghostOutPath[MAX_PATH], ghostInPath[MAX_PATH];
+static wchar_t ghostOutPath[MAX_PATH], ghostInPath[MAX_PATH], ghostNoticePath[MAX_PATH];
 static ULONGLONG ghostInAt;
 #define GHOST_SEND_MS 150
 #define GHOST_KEEP_MS 1000
@@ -16,6 +16,20 @@ static void GhostPaths(const wchar_t *dir)
     _snwprintf(ghostInPath, MAX_PATH, L"%s\\swh2_ghost_in.txt", dir);
     DeleteFileW(ghostOutPath);
     DeleteFileW(ghostInPath);
+    _snwprintf(ghostNoticePath, MAX_PATH, L"%s\\swh2_notice.txt", dir);
+    DeleteFileW(ghostNoticePath);
+}
+
+/* The other player did something (MapNotice, 28_map_status.c): "<seq> <word>" for the Lua, which floats
+ * coop_say_<word> over the ghost (coop.lua C.ghost). */
+static void GhostNotice(const char *word)
+{
+    static int seq;
+    if (!ghostNoticePath[0]) return;
+    FILE *f = _wfopen(ghostNoticePath, L"w");
+    if (!f) return;
+    fprintf(f, "%d %s\n", ++seq, word);
+    fclose(f);
 }
 
 /* text = "<scene> <x> <y>" of the other game (no newline). */
