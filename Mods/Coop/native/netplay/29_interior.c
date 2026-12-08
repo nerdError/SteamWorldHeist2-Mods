@@ -60,13 +60,14 @@ static void InteriorRejoinStart(int fromSave)
     interiorRejoin = interiorSince != 0;
     interiorHostIn = 1;
     interiorLeft = 0;
+    if (interiorRejoin) NetLog("# rejoin scene: leaves for the map once the host is on it (host place %s)", hostPlace);
 }
 
 static void InteriorTick(void *sim)
 {
     if (!interiorSince) return;
     ULONGLONG now = GetTickCount64();
-    if (interiorRejoin && !interiorLeft && (now - interiorSince < REJOIN_EXIT_MIN_MS || strcmp(Place(), "base") != 0)) return;
+    if (interiorRejoin && !interiorLeft && (now - interiorSince < REJOIN_EXIT_MIN_MS || strcmp(Place(), "map") == 0)) return;
     if (interiorLeft)
     {
         if (interiorLeft == 1 && now - interiorLeftAt > INTERIOR_EXIT_MS) { interiorLeft = 2; NetLog("# ERROR: interior exit: still in the scene 10 s later, walk out by hand"); }

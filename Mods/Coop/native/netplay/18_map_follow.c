@@ -340,24 +340,19 @@ static void FollowSample(ULONGLONG now, float *state, float *vel)
 }
 
 /* GetTickCount64 ticks in 15.6 ms steps: at 60 fps the frame deltas alternate 16/31 ms, so the sampled sub moved
- * 1x/2x per frame (log "# jerk follow": step max = 2x avg) - the constant visible jerk. Same epoch as GetTickCount64,
- * 1 ms resolution (offset fixed on first use). */
+ * 1x/2x per frame (log "# jerk follow": step max = 2x avg). Same epoch as GetTickCount64 with 1 ms resolution; the offset
+ * only grows so the result is never behind a GetTickCount64 value (the snapshots' `at`): unsigned "now - at" would wrap
+ * and FollowSample's stale test would hold the newest position (one frame 200 ms ahead). */
 static ULONGLONG PreciseTickMs(void)
 {
-    static LONGLONG freq, offset;
-    static int init;
+    static LONGLONG freq, offset = -1;
     LARGE_INTEGER c;
-    if (!init)
-    {
-        LARGE_INTEGER f;
-        QueryPerformanceFrequency(&f);
-        QueryPerformanceCounter(&c);
-        freq = f.QuadPart;
-        offset = (LONGLONG)GetTickCount64() - c.QuadPart * 1000 / freq;
-        init = 1;
-    }
+    LONGLONG q, tick = (LONGLONG)GetTickCount64();
+    if (!freq) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); freq = f.QuadPart; }
     QueryPerformanceCounter(&c);
-    return (ULONGLONG)(c.QuadPart * 1000 / freq + offset);
+    q = c.QuadPart * 1000 / freq;
+    if (offset == -1 || tick - q > offset) offset = tick - q;
+    return (ULONGLONG)(q + offset);
 }
 
 static void FollowWrite(void)
