@@ -162,6 +162,17 @@ static char guestState[64];
 static volatile LONG guestStateSeq;
 static char guestConv[64];
 static volatile LONG guestConvSeq;
+static char guestGhost[96];
+static volatile LONG guestGhostSeq;
+/* Host: the guest captain's last position in a bar / shop ("gghost <scene> <x> <y>", netplay/32_ghost.c). */
+int NetTcpGuestGhost(char *out, int max)
+{
+    AcquireSRWLockShared(&guestStateLock);
+    strncpy(out, guestGhost, max - 1);
+    out[max - 1] = 0;
+    ReleaseSRWLockShared(&guestStateLock);
+    return (int)guestGhostSeq;
+}
 int NetTcpGuestConv(char *out, int max)
 {
     AcquireSRWLockShared(&guestStateLock);
@@ -203,6 +214,16 @@ static void Queue(const char *text, int n)
         guestConv[k] = 0;
         ReleaseSRWLockExclusive(&guestStateLock);
         InterlockedIncrement(&guestConvSeq);
+        return;
+    }
+    if (n >= 7 && memcmp(text, "gghost ", 7) == 0)
+    {
+        AcquireSRWLockExclusive(&guestStateLock);
+        int k = n - 7 < (int)sizeof guestGhost - 1 ? n - 7 : (int)sizeof guestGhost - 1;
+        memcpy(guestGhost, text + 7, k);
+        guestGhost[k] = 0;
+        ReleaseSRWLockExclusive(&guestStateLock);
+        InterlockedIncrement(&guestGhostSeq);
         return;
     }
     if (n >= 7 && memcmp(text, "gstate ", 7) == 0)

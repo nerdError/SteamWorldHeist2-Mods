@@ -145,6 +145,15 @@ public static class CoopInstall
         return ctx.Lua.AppendToMissionScripts(script => missions.Combat.Contains(script) ? hook.Replace("{SCRIPT}", script).TrimEnd() : null);
     }
 
+    /// <summary>The interior hook (Lua/interior_hook.lua: the network partner's captain in a shared bar / shop) appended
+    /// to every bar / shop script.</summary>
+    public static int HookInteriors(ModContext ctx)
+    {
+        var interiors = new SWH2.Mods.Challenges.MissionScripts(ctx, addGeneric: false).InteriorScripts(ctx);
+        var hook = Resource("interior_hook.lua");
+        return ctx.Lua.AppendToMissionScripts(script => interiors.Contains(script) ? hook.Replace("{SCRIPT}", script).TrimEnd() : null);
+    }
+
     /// <summary>Embedded Lua source (the calling mod embeds Mods/Coop/Lua/*.lua), stored with LF; the game's files use CRLF.</summary>
     public static string Resource(string name)
     {

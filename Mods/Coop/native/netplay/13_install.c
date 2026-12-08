@@ -482,6 +482,7 @@ static void NetInstallHooks(char *exeBase, const wchar_t *dir)
     _snwprintf(movePath, MAX_PATH, L"%s\\swh2_net_move.txt", dir);
     _snwprintf(motionPath, MAX_PATH, L"%s\\swh2_net_motion.log", dir);
     DeleteFileW(movePath);
+    GhostPaths(dir);
     _snwprintf(combatPath, MAX_PATH, L"%s\\swh2_net_combat.txt", dir);
     DeleteFileW(combatPath);
     _snwprintf(swapPath, MAX_PATH, L"%s\\swh2_net_swap.txt", dir);

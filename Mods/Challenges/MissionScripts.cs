@@ -54,6 +54,36 @@ public sealed class MissionScripts
 
     public static string ScriptName(string path) => Regex.Replace(path, @"^.*[\\/]|\.lua$", "");
 
+    /// <summary>Bar / shop mission (same rule as the Coop dll's InteriorKind, netplay/29_interior.c).</summary>
+    public static bool IsInterior(string name) =>
+        name.IndexOf("_roaming_", StringComparison.Ordinal) < 0 && (name.EndsWith("_bar", StringComparison.Ordinal) || name.EndsWith("_shop", StringComparison.Ordinal));
+
+    /// <summary>Script names used only by bar / shop missions. A bar / shop without a script gets one of its own
+    /// (Lua/Missions/swh2_interior_&lt;mission&gt;.lua) so a hook runs there.</summary>
+    public HashSet<string> InteriorScripts(ModContext ctx)
+    {
+        var onlyInterior = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, m) in _missions)
+        {
+            if (m.IsAbstract()) continue;
+            bool interior = IsInterior(name);
+            string? script = Resolve(name, "Script");
+            if (script == null)
+            {
+                if (!interior) continue;
+                script = $@"Lua\Missions\swh2_interior_{name}.lua";
+                string path = script.Replace('\\', '/');
+                if (ctx.Content.ExistsInOriginal(path)) throw new InvalidOperationException($"{path} already exists (built from a modded file?)");
+                ctx.Content.WriteText(path, "-- SWH2 Coop: script of a bar / shop that has none of its own (the co-op hook runs here).\r\n");
+                if (m.Element("Script") is { } own) own.Value = script;
+                else m.Add(new XElement("Script", script));
+            }
+            var file = ScriptName(script);
+            onlyInterior[file] = (!onlyInterior.TryGetValue(file, out bool only) || only) && interior;
+        }
+        return new HashSet<string>(onlyInterior.Where(kv => kv.Value).Select(kv => kv.Key), StringComparer.OrdinalIgnoreCase);
+    }
+
     string? Resolve(string name, string field)
     {
         for (int guard = 0; guard < 20 && _missions.TryGetValue(name, out var m); guard++)

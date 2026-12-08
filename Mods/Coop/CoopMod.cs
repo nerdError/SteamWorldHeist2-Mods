@@ -34,6 +34,7 @@ public sealed partial class CoopMod : IModPlugin
             s.Bool("labelTurn"), s.Bool("labelSelect"), inputLock: false, netplay: true, ["all", "all", "all", "all"], s.Bool("labelAlways"),
             NetSession.DllId(Path.Combine(ctx.Mod.Dir, "swh2coop.dll")), s.Bool("testAi")));
         int scripts = CoopInstall.HookMissions(ctx);
+        int interiors = CoopInstall.HookInteriors(ctx);
         HookWorldMap(ctx);
         CoopInstall.AddModifiers(ctx);
         AddStrings(ctx);
@@ -49,7 +50,7 @@ public sealed partial class CoopMod : IModPlugin
         ctx.Report.Line("Start a network game from the loader: select NE Co-op → Network game… (host or join, nickname).");
         ctx.Report.Line("The crew is dealt alternately: 1st crewmate host, 2nd guest, 3rd host…");
         ctx.Report.Line($"{scripts} combat mission scripts hooked.");
-        ctx.Log($"Co-op: network play, hooks in {scripts} combat mission scripts.");
+        ctx.Log($"Co-op: network play, hooks in {scripts} combat mission scripts and {interiors} bar / shop scripts.");
         ctx.Summary = "network play (host / join in the Network game window)";
     }
 

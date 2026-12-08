@@ -1043,3 +1043,15 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
 - netplay/31_map_sequence.c: both games log `# map sequence: <name> flags` on change (checks the G that the map scene
   has the same vector), host sends `mapseq <name|->`; guest ends a letterbox sequence held 15 s while the host has none
   for 5 s (conversation: [+0x90] skip, else Done flag): `# map: letterbox sequence ... ended here`.
+
+## Coop 2.21.0 (2026-12-08, no human test): partner's captain in a shared bar / shop (P6 ghost)
+- `Lua/interior_hook.lua` appended to every bar / shop script (`MissionScripts.InteriorScripts`, `CoopInstall.HookInteriors`;
+  15 scripts) wraps OnUpdate -> `coop.lua C.ghost`: writes own captain (`FindEntityWithName("captain")`) to
+  `swh2_ghost_out.txt` "<scene> <x> <y>"; reads `swh2_ghost_in.txt` "<owner> <scene> <x> <y>" and keeps an entity
+  `crew_captain` named `coop_ghost` there (SpawnEntity / SetEntityPosition, owner tag text), destroyed when the file goes.
+- dll `netplay/32_ghost.c` (NetIdle GhostTick, 150 ms): both games Place()=="base" and the other one there too (host:
+  gstate, guest: hplace) -> host logs `ghost <text>` (guest FollowRead), guest sends `gghost <text>` (nettcp.c keeps the
+  last, `NetTcpGuestGhost`). In-file removed 3 s after the last position. Logs `# ghost: the other captain is in ...` / `gone`.
+- G: SpawnEntity of crew_captain in a roaming scene draws a standing captain (not verified); scene name match is the
+  only check that both are in the same interior; sim_sandbox ran clean (stub can't spawn).
+- Check in game: host + guest in the same bar -> each sees the other's captain moving (~150 ms steps); log lines above.

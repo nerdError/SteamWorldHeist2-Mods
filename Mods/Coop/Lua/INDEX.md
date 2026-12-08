@@ -2,8 +2,10 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `coop.lua` (600) — SWH2 Co-op backend: runs in the GLOBAL Lua environment (loaded from system.lua via require_global).
-  9 file() · 39 C.log() · 45 C.safe() · 52 C.persona() · 63 C.owner() · 65 save() · 74 C.Enter() · 104 C.netWrite() · 117 loadRecord() · 136 C.netFix() · 238 netSwap() · 245 C.netCrew() · 282 showCounter() · 291 C.netClearStatus() · 300 netEvent() · 315 C.netStatus() · 370 C.netFocus() · 385 pan() · 406 C.netTags() · 421 C.netCutscene() · 433 C.netWon() · 452 C.netMove() · 476 C.netMapWaitMark() · 480 C.netMapWait() · 489 num() · 494 pos() · 506 side() · 513 C.netState() · 527 C.input() · 538 C.blockedPress() · 550 C.Resume() · 563 C.assign()
+- `coop.lua` (649) — SWH2 Co-op backend: runs in the GLOBAL Lua environment (loaded from system.lua via require_global).
+  9 file() · 39 C.log() · 45 C.safe() · 52 C.persona() · 63 C.owner() · 65 save() · 74 C.Enter() · 104 C.netWrite() · 117 loadRecord() · 136 C.netFix() · 238 netSwap() · 245 C.netCrew() · 282 showCounter() · 291 C.netClearStatus() · 300 netEvent() · 315 C.netStatus() · 370 C.netFocus() · 385 pan() · 406 C.netTags() · 421 C.netCutscene() · 433 C.netWon() · 452 C.netMove() · 479 C.ghost() · 525 C.netMapWaitMark() · 529 C.netMapWait() · 538 num() · 543 pos() · 555 side() · 562 C.netState() · 576 C.input() · 587 C.blockedPress() · 599 C.Resume() · 612 C.assign()
+- `interior_hook.lua` (17) — ==== SWH2 Co-op (auto-appended) ==== Bar / shop of a network game: the other player's captain walks here too (coop.lua C.ghost; positions relayed by…
+  9 OnUpdate()
 - `map_hook.lua` (13) — ==== SWH2 Co-op (auto-appended) ==== World map: a network guest back from a won battle is told it waits for the host's next mission (coop.lua C.netMa…
   6 OnEnterMap()
 - `mission_hook.lua` (276) — ==== SWH2 Co-op (auto-appended) ====

@@ -7,8 +7,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 - `Challenges.csproj` (9)
 - `Hardcore.cs` (331) — Hardcore runs, both stored in the save through hidden quests: - Permadeath: a scrapped crewmate completes quest swh2_scrapped_<persona>.
   19 class Hardcore · 29 Apply() · 84 AddQuests() · 110 AddStrings() · 132 GlobalModule()
-- `MissionScripts.cs` (85) — Mission definitions as the Lua challenges see them: which scripts belong to combat missions, plus a shared stub script for the procedural combat miss…
-  12 class MissionScripts · 55 ScriptName()
+- `MissionScripts.cs` (115) — Mission definitions as the Lua challenges see them: which scripts belong to combat missions, plus a shared stub script for the procedural combat miss…
+  12 class MissionScripts · 55 ScriptName() · 58 IsInterior() · 63 InteriorScripts()
 - `Mutators.cs` (229) — Whole-game mutators: pure data edits, so they apply to every mission (scripted or procedural) and every actor.
   12 class Mutators · 19 CrewOneHp() · 52 EnemiesOneHp() · 113 ExplosiveShots() · 162 DeathBlasts() · 196 AllEntities() · 206 Resolve() · 217 SetText() · 223 AddChild()
 - `NoCheckpoints.cs` (25) — "No checkpoints": no "Load Checkpoint" in missions (pause menu and the objective-failed popup).

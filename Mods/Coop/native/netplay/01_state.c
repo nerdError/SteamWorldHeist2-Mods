@@ -156,6 +156,9 @@ static void OwnersLog(void);
 static int OwnersParse(const char *text);
 static void GopStage(const char *op);   /* 24_gop.c */
 static int InteriorKind(const char *name);   /* 29_interior.c */
+static void GhostPaths(const wchar_t *dir);   /* 32_ghost.c */
+static void GhostFromLine(const char *text);
+static void GhostTick(void);
 static int InteriorSceneStart(void);
 static void InteriorTick(void *sim);
 static void InteriorRejoinStart(int fromSave);

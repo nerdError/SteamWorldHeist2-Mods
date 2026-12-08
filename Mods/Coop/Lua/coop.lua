@@ -469,6 +469,55 @@ function C.netMove(frameNo, E)
 	end
 end
 
+-- Bar / shop of a network game (interior_hook.lua, every frame): own captain's position out to swh2_ghost_out.txt
+-- "<scene> <x> <y>"; the dll (netplay/32_ghost.c) sends it to the other game and writes the other captain's last line to
+-- swh2_ghost_in.txt "<owner> <scene> <x> <y>" (deleted 3 s after the last one). That captain is drawn as entity GHOST
+-- (crew_captain) gliding to each new position; gone with the file or in another scene.
+-- E = { FindEntityWithName, GetEntityPosition, SetEntityPosition, SetEntityDirection, SpawnEntity, DestroyEntity, SpawnWorldText, Vector }.
+local GHOST_OUT, GHOST_IN, GHOST = "swh2_ghost_out.txt", "swh2_ghost_in.txt", "coop_ghost"
+local ghostFrame, ghostSent, ghostTo, ghostFailed = 0, nil, nil, nil
+function C.ghost(scene, E)
+	if not C.netTest then return end
+	ghostFrame = ghostFrame + 1
+	local g = E.FindEntityWithName(GHOST)
+	if not g then ghostTo = nil end
+	if g and ghostTo then
+		local p = E.GetEntityPosition(g)
+		E.SetEntityPosition(g, E.Vector(p.x + (ghostTo.x - p.x) * 0.2, p.y + (ghostTo.y - p.y) * 0.2))
+	end
+	if ghostFrame % 6 ~= 0 then return end
+	local own = E.FindEntityWithName("captain")
+	if own then
+		local p = E.GetEntityPosition(own)
+		local line = string.format("%s %.2f %.2f", scene, p.x, p.y)
+		if line ~= ghostSent or ghostFrame % 60 == 0 then   -- the dll deletes the file off a bar / shop
+			local f = io.open(file(GHOST_OUT), "w")
+			if f then f:write(line, "\n"); f:close(); ghostSent = line end
+		end
+	end
+	local f = io.open(file(GHOST_IN), "r")
+	local line = f and f:read("*l")
+	if f then f:close() end
+	local owner, s, x, y
+	if line then owner, s, x, y = line:match("^(%d) (%S+) ([%-%d%.]+) ([%-%d%.]+)$") end
+	x, y = tonumber(x), tonumber(y)
+	if s ~= scene or not x or not y then
+		if g then E.DestroyEntity(g); ghostTo = nil; C.log("ghost: the other captain left " .. scene) end
+		return
+	end
+	if not g then
+		if ghostFailed == scene then return end
+		E.SpawnEntity("crew_captain", E.Vector(x, y), E.Vector.Right, GHOST)
+		g = E.FindEntityWithName(GHOST)
+		if not g then ghostFailed = scene; C.log("ghost: spawn failed in " .. scene); return end
+		E.SpawnWorldText(g, "worldtext_speak_important", "coop_owner_" .. owner)
+		C.log("ghost: the other captain (player " .. owner .. ") in " .. scene .. " at " .. x .. "," .. y)
+	elseif ghostTo and math.abs(x - ghostTo.x) > 0.05 then
+		E.SetEntityDirection(g, x < ghostTo.x and E.Vector.Left or E.Vector.Right)
+	end
+	ghostTo = { x = x, y = y }
+end
+
 -- Guest: its battle is won and the host picks the next one. On the world map (map_hook.lua, OnEnterMap) the game's
 -- popup says so (coop_net_wait_host): the host's next battle is joined by itself (the dll: main menu, Continue).
 -- Marked by the mission hook's OnMissionVictory; a mark older than 15 min is old news.

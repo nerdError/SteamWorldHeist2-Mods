@@ -614,7 +614,7 @@ static void CampaignStore(const char *data, int len);
 void NetIdle(void)
 {
     MenuInfo();   /* before the main menu is built too: its labels read the texts then */
-    if (me) { StateWatch(); GuestLogFlush(); }
+    if (me) { StateWatch(); GuestLogFlush(); GhostTick(); }
     if (me == 2 && live) GuestHostWatch();
     CampaignWatch();
     HeartbeatWatch();
