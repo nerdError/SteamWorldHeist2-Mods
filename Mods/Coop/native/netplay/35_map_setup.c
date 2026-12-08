@@ -215,7 +215,6 @@ static void HookSetupConfirm(void *lambda)
 static void SetupInstall(void)
 {
     static const unsigned char confirm[] = { 0x48, 0x8b, 0xc4, 0x55, 0x57, 0x41, 0x56, 0x48, 0x8d, 0x68, 0xa1, 0x48, 0x81, 0xec, 0xe0, 0x00, 0x00, 0x00 };
-    realSetupConfirm = (SetupConfirm_t)InlineHook(RVA_SetupConfirm, confirm, sizeof confirm, (void *)HookSetupConfirm);
     static const unsigned char commit[] = { 0x40, 0x57, 0x48, 0x83, 0xec, 0x50, 0x48, 0xc7, 0x44, 0x24, 0x20, 0xfe, 0xff, 0xff, 0xff };
     DWORD assign = ExeRva(RVA_SetupAssign), unassign = ExeRva(RVA_SetupUnassign), back = ExeRva(RVA_SetupBack);
     realSetupConfirm = (SetupConfirm_t)InlineHook(RVA_SetupConfirm, confirm, sizeof confirm, (void *)HookSetupConfirm);

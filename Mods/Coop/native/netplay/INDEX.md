@@ -70,7 +70,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   29 SeqVector() · 39 SeqAlive() · 47 IconvFind() · 54 IconvStart() · 86 HookConvStart() · 93 IconvHostMission() · 100 IconvFromLine() · 113 IconvApply() · 147 IconvTick() · 171 IconvInstall()
 - `34_interior_loot.c` (166) — Pickups (chests, master loot) in a shared roaming scene / bar taken in both games (docs/MULTIPLAYER_MAP.md P6).
   34 IpickRead() · 46 IpickComp() · 52 HookPickup() · 74 IpickFind() · 91 IpickHostPump() · 108 IpickFromLine() · 123 IpickApply() · 142 IpickTick() · 153 IpickInstall()
-- `35_map_setup.c` (229) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
+- `35_map_setup.c` (228) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
   35 SetupSlots() · 44 SetupName() · 55 SetupCrewOf() · 71 HookSetupCommit() · 88 SetupRecord() · 101 SetupApplyCrew() · 121 SetupCrewFromLine() · 131 SetupEndFromLine() · 144 SetupHostTick() · 157 SetupNoteEncounter() · 170 SetupFromLine() · 177 SetupTick() · 207 HookSetupConfirm() · 215 SetupInstall()
 - `36_ui_watch.c` (174) — UI refresh watch (docs/MULTIPLAYER_MAP.md "UI refresh on sync"), netplay on: pass-through hooks (ProbeThunk, any argument count) on the map's crew /…
   42 UiCrewPersona() · 48 UiHit() · 100 UiCall() · 109 UiForget() · 121 UiAfterOp() · 145 UiTick() · 157 UiWatchInstall()
