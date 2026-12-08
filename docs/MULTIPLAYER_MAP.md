@@ -178,6 +178,19 @@ can still be loading when the guest is already in. Stand `--map-missions 3` (`--
 time (2nd poe,adventure_boy; 3rd empty → both filled from the roster), the conversation synced from line 1, no menu trip
 (the guest's own map/bar scenes between). Not stand-tested: defeat / restart / abandon on the map path.
 
+**P3 setup mirror (Coop 2.25.0, `netplay/35_map_setup.c`, untested):** host's StartEncounter on a mission encounter
+(type 0) logs `mapsetup <id> <x> <y> <depth>`; guest runs StartEncounter on its encounter at that place → its own loadout
+window opens (own crew list). Guest's confirm lambda `0x6a52a0` is skipped (log `# setup: guest pressed start`); mission
+starts from the host's `mapmission`. Not mirrored yet: host's live picks, host's cancel (guest presses Back).
+Loadout RE (V unless G): StartEncounter → `0xef460("loadout")` at `0x69ef32` → `0x6a4d70` at `0x69ef83` builds
+std::function lambdas: vtable `0xbbc388` → `0x6a53e0` (opener: calls `0x6a5b90`, then LoadoutUI init
+`0x1abfe0(ui, [cap+0x20], ?, &std::function)`), `0xbbc3c0` → confirm `0x6a52a0`, `0xbbc378`/`0xbbc3b0` → `0x6a5b90`/
+`0x6a5c10`, `0xbbc308` → (bool,bool) `0x6a6110`. ValidateLoadout `0x1aca90` called from `0x1abe78` in `0x1abcf0`
+(input handler; G that it is the loadout's). `0x1b0fc0` = hide (`0x1ad7b0`) + callback `[ui+0x88]` vfunc+0x10 with
+`false` + `[ui+0x40]=0` + `0x1af100` — G: the Back/cancel path; check by call probe on Back. UI class built by `0x1ab070`
+("loadout_ui"); `[ui+0x40]` = shown flag (G). Next: host picks → hook commit `0x1ad6c0`, log crew, guest replays via
+`0x1adae0`/`0x1ad940`; host cancel → guest calls `0x1b0fc0`-like close.
+
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
 unchanged, else "save2 … <stamp> <campaign> <nick>"), every new host save goes byte-for-byte into the guest's co-op slot

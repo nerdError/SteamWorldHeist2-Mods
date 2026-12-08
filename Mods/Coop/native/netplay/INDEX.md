@@ -36,8 +36,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   38 MapRead() · 47 MapClassOf() · 60 MapPos() · 75 MapDefName() · 86 MapHex() · 99 MapDump() · 155 HookMapUpdate() · 195 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (485) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  55 MapTableOf() · 71 MapEachIn() · 88 MapFindFn() · 97 MapComponentOf() · 105 FollowScene() · 114 FollowStart() · 128 FollowForget() · 134 FollowFromLine() · 192 FollowHostMenu() · 202 HostPlaceFromLine() · 209 FollowRead() · 258 FollowDist() · 268 MapPlace() · 300 MapExtrapolate() · 315 FollowSample() · 353 PreciseTickMs() · 365 FollowWrite() · 379 FollowMotionTrace() · 412 FollowTick() · 480 NetMapFollow()
+- `18_map_follow.c` (489) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  57 MapTableOf() · 73 MapEachIn() · 90 MapFindFn() · 99 MapComponentOf() · 107 FollowScene() · 116 FollowStart() · 130 FollowForget() · 136 FollowFromLine() · 194 FollowHostMenu() · 204 HostPlaceFromLine() · 211 FollowRead() · 261 FollowDist() · 271 MapPlace() · 303 MapExtrapolate() · 318 FollowSample() · 356 PreciseTickMs() · 368 FollowWrite() · 382 FollowMotionTrace() · 415 FollowTick() · 484 NetMapFollow()
 - `19_map_enemies.c` (280) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   46 EnemySlotOf() · 63 MapFindIn() · 70 MapTableCall() · 78 EnemyStart() · 97 EnemyFlush() · 105 EnemyScanFn() · 147 EnemyScan() · 174 EnemyLine() · 198 EnemyApply() · 222 EnemySumFn() · 236 EnemyReport() · 250 MapQuiet() · 255 QuietCall() · 266 EnemyInstall()
 - `20_map_spawn.c` (446) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
@@ -50,8 +50,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   5 OwnersText() · 13 OwnersLog() · 20 OwnersParse() · 42 OwnersStart()
 - `24_gop.c` (585) — Guest progression ops on the world map (docs/MULTIPLAYER_MAP.md P5 stage 3).
   95 GopIsUi() · 109 GopInventoryEntry() · 123 GopCrewEntry() · 134 GopRun() · 246 GopSend() · 271 GopLogLocal() · 276 GopGuestInterceptsNow() · 282 GopView() · 296 HookEquipU() · 309 HookEquipHat() · 330 HookEquipW() · 351 GopCogPersona() · 360 GopCogOp() · 368 HookCogInsert() · 380 HookCogErase() · 393 HookVendorBuy() · 409 HookSellPrice() · 415 HookRemoveItem() · 427 GopFromLine() · 459 GopGuestPump() · 473 GopFailFromLine() · 480 GopHostPump() · 509 GopSceneCampaign() · 520 GopSceneTick() · 533 GopStage() · 542 GopTestTick() · 551 GopInstall()
-- `25_map_loot.c` (113) — World map loot pickups mirrored to the guest, netplay on.
-  24 LootRead() · 35 LootLog() · 49 HookStartEncounter() · 65 LootFromLine() · 74 LootTick() · 106 LootInstall()
+- `25_map_loot.c` (126) — World map loot pickups mirrored to the guest, netplay on.
+  27 LootRead() · 38 EncounterPlace() · 47 LootLog() · 60 HookStartEncounter() · 77 LootFromLine() · 86 LootTick() · 118 LootInstall()
 - `26_marks.c` (32) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
   8 MarkSnapshot() · 17 NetMarkKey() · 24 HeartbeatWatch()
 - `27_battle_entry.c` (97) — Battle-entry invariant (docs/plans/coop_stabilize.md S2): at the crew's first turn of a battle, before any crew command, the host logs "crewsig <miss…
@@ -70,3 +70,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   29 SeqVector() · 39 SeqAlive() · 47 IconvFind() · 54 IconvStart() · 86 HookConvStart() · 93 IconvHostMission() · 100 IconvFromLine() · 113 IconvApply() · 147 IconvTick() · 171 IconvInstall()
 - `34_interior_loot.c` (166) — Pickups (chests, master loot) in a shared roaming scene / bar taken in both games (docs/MULTIPLAYER_MAP.md P6).
   34 IpickRead() · 46 IpickComp() · 52 HookPickup() · 74 IpickFind() · 91 IpickHostPump() · 108 IpickFromLine() · 123 IpickApply() · 142 IpickTick() · 153 IpickInstall()
+- `35_map_setup.c` (62) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
+  14 SetupNoteEncounter() · 23 SetupFromLine() · 30 SetupTick() · 49 HookSetupConfirm() · 56 SetupInstall()

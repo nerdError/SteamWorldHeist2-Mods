@@ -11,7 +11,10 @@ typedef char *(*EncounterAt_t)(char *encSim, const float *xy, int depth);
 #define RVA_StartEncounter 0x69e2d0
 #define RVA_EncounterAt 0x69cf30   /* (encSim, float xy[2], depth): best active encounter whose radius (def + 0x88) holds xy, or NULL */
 #define ENC_SIM 0x340              /* mapSim + 0x340 = encSim; encSim + 0x10 = map scene */
-#define ENC_LOOT 2                 /* [[enc + 8] + 8]: 0 mission, 1 ?, 2 loot */
+#define ENC_MISSION 0              /* [[enc + 8] + 8]: 0 mission, 1 ?, 2 loot */
+#define ENC_LOOT 2
+static void SetupNoteEncounter(char *encSim, int id);   /* 35_map_setup.c */
+static void SetupInstall(void);
 #define LOOT_QUEUE 8
 static StartEncounter_t realStartEncounter;
 static EncounterAt_t encounterAt;
@@ -32,23 +35,32 @@ static int LootRead(char *enc, int *id, int *type)
 
 /* The sub's place and depth: StartEncounter's own query 0x69d190 uses exactly these, so the guest's 0x69cf30 there
  * finds the same encounter. */
-static void LootLog(char *encSim, int id)
+static int EncounterPlace(char *encSim, float *xy, int *depth)
 {
     char *scene = NULL;
-    float xy[2];
     int player = 0;
+    if (!MapRead(encSim + 0x10, &scene, 8) || !scene || !MapRead(scene + 0xe18, &player, 4) || !MapPos(scene + 0xc90, player, xy)) return 0;
+    *depth = MapDepthOf(MapDepthTableNow(), player);
+    return 1;
+}
+
+static void LootLog(char *encSim, int id)
+{
+    float xy[2];
+    int depth = 0;
     unsigned *rng = Rng();
-    if (!MapRead(encSim + 0x10, &scene, 8) || !scene || !MapRead(scene + 0xe18, &player, 4) || !rng || !MapPos(scene + 0xc90, player, xy))
+    if (!rng || !EncounterPlace(encSim, xy, &depth))
     {
         NetLog("# ERROR: map loot %d: sub place / RNG unreadable, the guest won't get it", id);
         return;
     }
-    NetLog("maploot %d %.3f %.3f %d %u %u", id, xy[0], xy[1], MapDepthOf(MapDepthTableNow(), player), rng[0], rng[1]);
+    NetLog("maploot %d %.3f %.3f %d %u %u", id, xy[0], xy[1], depth, rng[0], rng[1]);
 }
 
 static ULONG_PTR HookStartEncounter(char *encSim, char *enc)
 {
     int id = 0, type = -1;
+    if (me == 1 && mode != NET_OFF && LootRead(enc, &id, &type) && type == ENC_MISSION) SetupNoteEncounter(encSim, id);
     if (mode != NET_OFF && !lootApplying && LootRead(enc, &id, &type) && type == ENC_LOOT)
     {
         if (me == 1) LootLog(encSim, id);
@@ -109,4 +121,5 @@ static void LootInstall(void)
     if (ExeRva(RVA_EncounterAt)) encounterAt = (EncounterAt_t)((char *)base + ExeRva(RVA_EncounterAt));
     realStartEncounter = (StartEncounter_t)InlineHook(RVA_StartEncounter, start, sizeof start, (void *)HookStartEncounter);
     if (probeLog) fprintf(probeLog, "# map loot hook %s\n", realStartEncounter ? "in" : "NOT in");
+    SetupInstall();
 }
