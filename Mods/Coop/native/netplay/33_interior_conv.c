@@ -174,4 +174,5 @@ static void IconvInstall(void)
     static const unsigned char convStart[] = { 0x48, 0x8b, 0xc4, 0x55, 0x57, 0x41, 0x56, 0x48, 0x8d, 0xa8, 0x38, 0xff, 0xff, 0xff };
     realConvStart = (ConvStart_t)InlineHook(RVA_ConvStart, convStart, sizeof convStart, (void *)HookConvStart);
     if (!realConvStart) NetLog("# ERROR: conversation start hook not installed: bar / shop dialogues are not shared");
+    IpickInstall();
 }

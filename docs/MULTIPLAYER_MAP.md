@@ -354,6 +354,19 @@ shop logs `iconv <interior> <id>` and `iconv <interior> <id> end` (sequence done
 it already runs, and at `end` sets the skip byte `[seq+0x90]`. Guest's own dialogues stay local. G: NPC talk in bars goes
 through `0x12a890`; the new sequence is the one not in the vector before the call. Log: `iconv` / `# iconv:` lines.
 
+**P6 pickups BUILT (Coop 2.24.0, `netplay/34_interior_loot.c`, untested):** every interaction ends in
+InteractableSimulator `0x444100(interactSim, comp)` (only caller `0x4427e7`, walk-to-interact sequence; return ignored,
+then seq flag `0x40000`). comp = `0xcdc90(0x1332b0(world+0x1c48), id)`, `[comp]` = record (+0 id). Pickup branch = no
+door `0x30aaa0` / talk `0x1251c0` component and `0x2fa390(record)`; removes the entity (`0x446cb0(state+0x668, ent)`),
+then `0x3a7d90` -> `0x3ad900` (loot vector `[state+0x2060]`, stride 0x58, collected byte +0x50; random loot rolled) ->
+GiveLoot `0x13f410` at `0x3adeea`. Exe string: plain pickups in roaming are NOT persistent ("You can loot again every
+single time you enter the mission"); MasterLoot has SpawnIfLooted (persistence storage not found). Mission Lua only reacts
+(`OnEntityPickedUp("masterloot")`). Sync: host logs `ipick <interior> <id> <def> <x> <y> <rng z w>` before its pickup;
+guest in the same interior (>= 3 s) sets RNG, finds the same id/def/place, runs the real pickup. Guest's own pickup is
+swallowed and sent as `gipick` (TCP; NetTcpPoll skips it, `IpickHostPump` drains it every host scene frame, dropped if the
+host is not in that interior = lost for the guest). Already gone = nothing (first one counts). G: host pickup always
+succeeds (logged before the call); entity ids equal on both games in the same interior.
+
 **P8 (future) — a sub per player.** Host spawns a second player-ship entity for the guest on both maps; guest steering
 sent as `gsteer` (target point), host simulates it; triggers/encounters by either sub, enemies host-only. Snapshot format
 from P2 already carries a list of ships, so P2–P7 don't need rework.

@@ -163,6 +163,9 @@ static void IconvFromLine(const char *text);   /* 33_interior_conv.c */
 static void IconvHostMission(const char *name);
 static void IconvTick(void *world);
 static void IconvInstall(void);
+static void IpickInstall(void);               /* 34_interior_loot.c */
+static void IpickTick(char *world);
+static void IpickFromLine(const char *text);
 static int InteriorSceneStart(void);
 static void InteriorTick(void *sim);
 static void InteriorRejoinStart(int fromSave);
