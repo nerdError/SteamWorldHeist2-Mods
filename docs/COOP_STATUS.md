@@ -1,4 +1,4 @@
-# Coop recurring problems — status board (update EVERY session that touches Coop; show user the table at session start)
+﻿# Coop recurring problems — status board (update EVERY session that touches Coop; show user the table at session start)
 Rule (user, 2026-12-09): a problem seen in >=2 tests gets a row here: what we think the cause is, what was done (version), why stalled, next concrete step, and whether a retest is NEEDED (only when new logs/fix exist). Never ask for a retest of a row with "retest: no". When user describes a problem, restate it in one sentence and ask if understood right.
 Cols: seen in tests | cause (checked/guess) | done | stall reason | next | retest?
 

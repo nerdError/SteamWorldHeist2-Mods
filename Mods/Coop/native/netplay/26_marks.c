@@ -43,11 +43,35 @@ static int PlayGameCue(const char *name)
     return 1;
 }
 
+/* Always audible: the game cue is silent for some widgets/menus, so the beep runs on its own thread too. */
+static DWORD WINAPI MarkBeepThread(LPVOID unused) { (void)unused; Beep(1000, 150); return 0; }
+
+/* swh2_marks.txt next to the net log: one line per mark with time and place, for the user to write a caption after it. */
+static void MarkCaptionLine(int n)
+{
+    wchar_t path[MAX_PATH];
+    wcsncpy(path, outPath, MAX_PATH - 1);
+    path[MAX_PATH - 1] = 0;
+    wchar_t *slash = wcsrchr(path, L'\\');
+    if (!slash) return;
+    wcsncpy(slash + 1, L"swh2_marks.txt", path + MAX_PATH - slash - 2);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    FILE *f = _wfopen(path, L"a");
+    if (!f) return;
+    fprintf(f, "MARK %d  %02d:%02d:%02d  %s  place=%s  =\n", n, t.wHour, t.wMinute, t.wSecond, me == 1 ? "host" : "guest", Place());
+    fclose(f);
+}
+
 void NetMarkKey(void)
 {
     static int count;
     MarkSnapshot("MARK", ++count);
-    if (!PlayGameCue("menu_open_loot_rare")) MessageBeep(MB_ICONASTERISK);   /* the player's only sign the mark was taken */
+    MarkCaptionLine(count);
+    int cue = PlayGameCue("menu_open_loot_rare");
+    NetLog("# mark %d: game cue %s", count, cue ? "played" : "not available");
+    HANDLE h = CreateThread(NULL, 0, MarkBeepThread, NULL, 0, NULL);
+    if (h) CloseHandle(h);
 }
 
 static void HeartbeatWatch(void)
