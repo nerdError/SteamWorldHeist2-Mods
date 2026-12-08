@@ -178,6 +178,10 @@ static void GopGuestPump(char *campaign);
 static void GopSceneTick(void);
 static void FollowForget(void);   /* 18_map_follow.c */
 static void GopFromLine(const char *p);
+static int uiRefreshTest;                      /* 36_ui_watch.c: probe line "uirefresh" */
+static void UiAfterOp(int n, const char *op);
+static void UiTick(void);
+static void UiWatchInstall(void);
 static void GopFailFromLine(const char *p);
 static void CrewSigTick(void *sim);            /* 27_battle_entry.c */
 static void CrewSigFromLine(const char *p);

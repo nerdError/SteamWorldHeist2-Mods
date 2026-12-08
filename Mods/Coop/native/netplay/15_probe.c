@@ -28,8 +28,9 @@ static void __cdecl ProbeHit(int id, ULONG_PTR *frame)
     fflush(probeLog);
 }
 
-/* Saves rcx/rdx/r8/r9/xmm0-3, calls ProbeHit(id, frame), restores them, jumps to the trampoline. 110 bytes. */
-static unsigned char *ProbeThunk(unsigned char *p, int id, void *tramp)
+/* Saves rcx/rdx/r8/r9/xmm0-3, calls hit(id, frame), restores them, jumps to the trampoline. 110 bytes. Also used by
+ * 36_ui_watch.c (any argument count passes through untouched). */
+static unsigned char *ProbeThunk(unsigned char *p, int id, void *tramp, void (__cdecl *hitFn)(int, ULONG_PTR *))
 {
     static const unsigned char head[] = { 0x51,0x52,0x41,0x50,0x41,0x51, 0x48,0x83,0xec,0x68,
         0xf3,0x0f,0x7f,0x44,0x24,0x20, 0xf3,0x0f,0x7f,0x4c,0x24,0x30, 0xf3,0x0f,0x7f,0x54,0x24,0x40, 0xf3,0x0f,0x7f,0x5c,0x24,0x50 };
@@ -39,7 +40,7 @@ static unsigned char *ProbeThunk(unsigned char *p, int id, void *tramp)
     *p++ = 0xb9; memcpy(p, &id, 4); p += 4;                          /* mov ecx, id */
     static const unsigned char leaRdx[] = { 0x48,0x8d,0x54,0x24,0x68 }; /* lea rdx, [rsp+0x68] */
     memcpy(p, leaRdx, 5); p += 5;
-    void *hit = (void *)ProbeHit;
+    void *hit = (void *)hitFn;
     *p++ = 0x48; *p++ = 0xb8; memcpy(p, &hit, 8); p += 8;            /* mov rax, ProbeHit */
     *p++ = 0xff; *p++ = 0xd0;                                        /* call rax */
     memcpy(p, tail, sizeof tail); p += sizeof tail;
@@ -67,6 +68,7 @@ static void ProbeInstall(const wchar_t *dir)
         if (strncmp(line, "gop ", 4) == 0) { GopStage(line + 4); fprintf(probeLog, "# gop self-test: %s", line + 4); continue; }
         if (strncmp(line, "crewsig bad", 11) == 0) { probeCrewSigBad = 1; fprintf(probeLog, "# battle entry self-test: own crew hash spoiled\n"); continue; }
         if (strncmp(line, "own ", 4) == 0) { OwnerStage(line + 4); fprintf(probeLog, "# ownership self-test: %s", line + 4); continue; }
+        if (strncmp(line, "uirefresh", 9) == 0) { uiRefreshTest = 1; fprintf(probeLog, "# ui self-test: redraw the last crew / loadout UI after each shared op (36_ui_watch.c)\n"); continue; }
         if (sscanf(line, "money %d", &probeMoney) == 1) { fprintf(probeLog, "# map digest self-test: money %+d\n", probeMoney); continue; }
         if (line[0] == '#' || sscanf(line, "%x %u %127s %47s", &rva, &len, hex, name) < 3 || len > 32 || strlen(hex) != len * 2) continue;
         if (probeLineCount < PROBE_MAX) _snprintf(probeLines[probeLineCount++], 160, "%x %u %s %s", rva, len, hex, name);
@@ -92,7 +94,7 @@ static void ProbeHooks(void)
         /* InlineHook copies the prologue and jumps to the thunk; the thunk needs the trampoline, so it is written after. */
         void *tramp = InlineHook(rva, bytes, (int)len, thunk);
         if (!tramp) { fprintf(probeLog, "# %s %#x: not hooked (other bytes)\n", name, rva); continue; }
-        ProbeThunk(thunk, id, tramp);
+        ProbeThunk(thunk, id, tramp, ProbeHit);
         FlushInstructionCache(GetCurrentProcess(), thunk, 128);
         strcpy(probes[id].name, name);
         probes[id].rva = rva;

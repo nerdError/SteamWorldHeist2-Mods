@@ -451,7 +451,7 @@ static void GopFromLine(const char *p)
         return;
     }
     int money = DigestMoney(gopCampaign);
-    if (GopRun(gopCampaign, text, 0, why)) NetLog("# gop applied: op %d %s (money %d -> %d)", n, text, money, DigestMoney(gopCampaign));
+    if (GopRun(gopCampaign, text, 0, why)) { NetLog("# gop applied: op %d %s (money %d -> %d)", n, text, money, DigestMoney(gopCampaign)); UiAfterOp(n, text); }
     else NetLog("# ERROR: gop op %d (%s) failed here: %s", n, text, why);
 }
 
@@ -464,7 +464,7 @@ static void GopGuestPump(char *campaign)
         const char *op = strchr(gopHeld[i], ' ');
         if (!op) continue;
         op++;
-        if (GopRun(campaign, op, 0, why)) NetLog("# gop applied (held): op %s", gopHeld[i]);
+        if (GopRun(campaign, op, 0, why)) { NetLog("# gop applied (held): op %s", gopHeld[i]); UiAfterOp(atoi(gopHeld[i]), op); }
         else NetLog("# ERROR: held gop op %s failed here: %s", gopHeld[i], why);
     }
     gopHeldLen = 0;
@@ -493,6 +493,7 @@ static void GopHostPump(char *campaign)
             MapNotice(op);
             NetLog("op %d %s", ++gopOpSeq, op);
             NetLog("# gop applied: op %d %s (guest's %d, money %d -> %d)", gopOpSeq, op, seq, money, DigestMoney(campaign));
+            UiAfterOp(gopOpSeq, op);
         }
         else
         {

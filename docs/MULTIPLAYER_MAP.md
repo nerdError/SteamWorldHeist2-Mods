@@ -191,6 +191,27 @@ std::function lambdas: vtable `0xbbc388` → `0x6a53e0` (opener: calls `0x6a5b90
 ("loadout_ui"); `[ui+0x40]` = shown flag (G). Next: host picks → hook commit `0x1ad6c0`, log crew, guest replays via
 `0x1adae0`/`0x1ad940`; host cancel → guest calls `0x1b0fc0`-like close.
 
+**UI refresh on sync — watch (Coop 2.26.0, `netplay/36_ui_watch.c`, untested).** Map UIs copy data into widgets when
+built; no observer / version counter / per-frame re-read found (V-negative, static), so data changed by a remote op stays
+stale on an open screen until the game rebuilds it. Rebuild entry points (S = static read, G = guess):
+crew screen select `0x1a3410(screen, &persona view, ..)` (callers `0x1a2c80`/`0x1a2e10`) and re-populate for its current
+persona `0x1a62d0(ui)` (callers: job change `0x1a62af`, cog toggle `0x1a7f25`, hat picks), both → `0x1a46b0` populate;
+G persona std::string `ui+0xd0`, CrewState `[ui+0x68]`. Loadout: setup `0x1abfe0` sets dirty `[ui+0x78]=1`;
+refresh-if-dirty `0x191990(ui)` (S `cmp [rcx+0x78],0; je` in prologue, not hookable; 8 event callers, not per frame).
+Shop list `0x194570` (G args). EquipHat `0xdac10` callers S: `0x1405b5`, `0x166c06`, `0x181ca0` (in `0x181b20`, which
+then calls loadout `0x17f990`/`0x180150`: G hat pick in loadout, NOT in `gopHatCallers`), `0x183f87`, `0x1b16e3`, Lua,
+`0x3ae853`, `0x558653`. EquipCaptainHat `0xdaff0` callers: Lua + `0x1c13e4` (G captain hat UI; not shared by gop).
+No close/dtor hook found: a remembered UI pointer may be dangling. Scene-level screen stack (G, unverified agent claim):
+vector at `scene+0x1d40`, base vtable slots +8 Update / +0x10 OnShow / +0x18 OnHide / +0x28 Refresh.
+Watch: pass-through thunks (`ProbeThunk`) on crewopen/crewrepop/loadout/shopbuild/caphat log `# ui: <name> ui= from=
+...` (80 per hook, all inside an op window) and keep the last ui per hook; after each applied shared op (guest `op`, host
+applying a guest op) `# ui: op N applied; last seen: crew .. persona= .. loadout .. dirty= ..` and 3 s later
+`# ui: op N: game redrew in 3000 ms: <hooks> | nothing`. Probe line `uirefresh` (swh2_probe.txt, tests) also calls
+`0x1a62d0(last crew ui)` and dirty=1 + `0x191990(last loadout ui)` after each op under SEH (may crash on a dangling ui).
+Questions for the next log: does `persona(+0xd0)` read the right persona; is the crew ui pointer stable across
+open/close; which hook fires on hat change (`from=`); does `uirefresh` redraw visibly. Next: find a close/visibility
+check (widget `[w+0x28]` bit0 G, `0x9b4f0`) so a refresh only hits a live, shown screen.
+
 **P1 — Shared campaign save — BUILT (Coop 2.14.0, stand gate pending).** As built: pull, not push — the guest's dll
 already asked "getsave" every 3 s out of a battle; now "getsave 2 <stamp>" (nettcp.c top comment: "same" when the file is
 unchanged, else "save2 … <stamp> <campaign> <nick>"), every new host save goes byte-for-byte into the guest's co-op slot

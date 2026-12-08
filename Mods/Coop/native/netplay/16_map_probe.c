@@ -207,6 +207,7 @@ static void MapInstall(void)
     if (realMapUpdate) EnemyInstall();
     DigestInstall();
     GopInstall();
+    UiWatchInstall();
     MapStatusInstall();
     if (probeLog) { fprintf(probeLog, "# map hook %s\n",realMapUpdate ? "in" : "NOT in"); fflush(probeLog); }
 }
