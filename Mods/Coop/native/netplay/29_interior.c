@@ -1,13 +1,13 @@
 /* Guest follows the host into its bar / shop (docs/MULTIPLAYER_MAP.md P6, first cut): the host's "mapmission" for an
  * interior starts the same interior here (MissionTick, as for a mission), but as a scene of this game alone (soloScene:
  * no replay, each walks its own captain); once the host's "hplace" is "map" again this game leaves it too
- * (InteriorExit = what the Lua ExitMissionToWorldMap does). Roaming scenes (_roaming_NN) are not followed. */
+ * (InteriorExit = what the Lua ExitMissionToWorldMap does). Roaming scenes (_roaming_NN) are followed the same way. */
 
-/* Mission name of an interior the guest follows: 1 bar/shop, 0 not an interior, -1 an interior not followed. */
+/* Mission name of an interior the guest follows: 1 bar/shop/roaming scene, 0 not an interior. */
 static int InteriorKind(const char *name)
 {
     const char *tail = strrchr(name, '_');
-    if (strstr(name, "_roaming_")) return -1;
+    if (strstr(name, "_roaming_")) return 1;
     return tail && (strcmp(tail, "_bar") == 0 || strcmp(tail, "_shop") == 0);
 }
 

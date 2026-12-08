@@ -136,13 +136,7 @@ static void MissionFromLine(const char *p, long long hostByte)
     if (strcmp(mapMission.name2, "-") == 0) mapMission.name2[0] = 0;
     /* Interiors (entity template WM_ROAMING): bar / shop followed as a scene of this game alone (29_interior.c); taken
      * as the host's battle, the host's exit looked like "left its battle" -> main menu (2026-12-06 play test). */
-    int interior = InteriorKind(mapMission.name);
-    if (interior < 0)
-    {
-        NetLog("# the host enters %s (a roaming scene): not followed, this game stays on the map", mapMission.name);
-        return;
-    }
-    interiorWant = interior;
+    interiorWant = InteriorKind(mapMission.name);
     /* "?" = the host couldn't read it: keep ours. "-" = empty: both fill it from the shared roster. */
     mapMission.crewCount = 0;
     mapMission.crewSet = strcmp(crew, "?") != 0;
