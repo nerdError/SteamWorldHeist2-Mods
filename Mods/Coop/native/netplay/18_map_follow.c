@@ -205,6 +205,7 @@ static void HostPlaceFromLine(const char *p)
     if (sscanf(p, "%15s", w) == 1) strcpy(hostPlace, w);
 }
 
+static void MapSeqFromLine(const char *text);
 static void FollowRead(int onMap)
 {
     static char line[2 * (MAX_VEC_BYTES + 8) + 512];
@@ -241,6 +242,7 @@ static void FollowRead(int onMap)
             else if (strncmp(line, "mapdigest ", 10) == 0) DigestFromLine(line + 10);
             else if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
             else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);
+            else if (strncmp(line, "mapseq ", 7) == 0) MapSeqFromLine(line + 7);
             else if (strncmp(line, "map", 3) == 0) EnemyLine(line + 3);
             else if (strncmp(line, "hostmenu", 8) == 0) FollowHostMenu();
             else if (strncmp(line, "hplace ", 7) == 0) HostPlaceFromLine(line + 7);

@@ -69,4 +69,4 @@
 | `conversation sync faulted` on bar mission entry | fixed 2.20.19 (stale skipUi on scene change; 21:14 log = older build), verify |
 | gop buy sent 3x (applied 1x or 3x?) | checked: applied once (2.20.24 log) |
 | Floating "partner did X" text | 2.20.27 map label notice 6 s, verify |
-| Guest 'cutscene mode' on the map after a won battle (12-08 MARK 2) | needs-evidence: logs clean, Coop cutscene off, input free (menu=1); what did the user see? digest docs/history/coop_logs/2026-12-08_0157.md |
+| Guest 'cutscene mode' on the map after a won battle (12-08 MARK 2) | symptom: black bars + HUD off on the map after the mission (user, V); logs clean; guess: post-mission dialogue state left hanging; digest docs/history/coop_logs/2026-12-08_0157.md |

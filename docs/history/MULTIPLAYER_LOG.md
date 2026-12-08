@@ -1034,3 +1034,12 @@ dt > 0 -> mute stayed on; dpad up/down = depth). Kick at the end = host left the
   player's Continue = as designed. A real host-quit case is still unseen in logs.
 - Cutscene mode stuck: guest MARK 2 02:15:35 on the map after a won battle; last Coop cutscene line `cutscene off`
   02:14:03 -> game-side cutscene state, not Coop's flag. Needs RE of the map's cutscene/UI-hidden state; open.
+
+## Coop 2.20.33 (2026-12-08, no human test): stuck letterbox on the guest's map
+- User symptom (12-07, 12-08): guest back from a won battle keeps black bars + hidden HUD on the map until a reload.
+  RE: bars (0x6ed490) and HUD hide (0x612080) are recomputed each frame from the scene's first not-done sequence
+  (Letterbox 0x10) in [scene+0xd08, +0xd10) -> a sequence stays alive in the guest's map scene. Digest:
+  docs/history/coop_logs/2026-12-08_0157.md.
+- netplay/31_map_sequence.c: both games log `# map sequence: <name> flags` on change (checks the G that the map scene
+  has the same vector), host sends `mapseq <name|->`; guest ends a letterbox sequence held 15 s while the host has none
+  for 5 s (conversation: [+0x90] skip, else Done flag): `# map: letterbox sequence ... ended here`.

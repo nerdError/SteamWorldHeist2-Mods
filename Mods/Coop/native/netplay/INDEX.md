@@ -32,12 +32,12 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   18 ReadSide() · 37 WriteAtomic() · 51 WriteSide() · 61 WriteStamp() · 67 CampaignStart() · 96 CampaignWatch() · 109 CampaignStore()
 - `15_probe.c` (105) — Call probe (tests only, docs/MULTIPLAYER_MAP.md P0.5): with netTest on and swh2_probe.txt in the instance dir (lines "steamRva len hexbytes name", to…
   18 ProbeHit() · 32 ProbeThunk() · 51 ProbeInstall() · 80 ProbeHooks()
-- `16_map_probe.c` (211) — World map update hook + map state probe.
-  37 MapRead() · 46 MapClassOf() · 59 MapPos() · 74 MapDefName() · 85 MapHex() · 98 MapDump() · 154 HookMapUpdate() · 193 MapInstall()
+- `16_map_probe.c` (213) — World map update hook + map state probe.
+  38 MapRead() · 47 MapClassOf() · 60 MapPos() · 75 MapDefName() · 86 MapHex() · 99 MapDump() · 155 HookMapUpdate() · 195 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (478) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  55 MapTableOf() · 71 MapEachIn() · 88 MapFindFn() · 97 MapComponentOf() · 105 FollowScene() · 114 FollowStart() · 128 FollowForget() · 134 FollowFromLine() · 192 FollowHostMenu() · 202 HostPlaceFromLine() · 208 FollowRead() · 251 FollowDist() · 261 MapPlace() · 293 MapExtrapolate() · 308 FollowSample() · 346 PreciseTickMs() · 358 FollowWrite() · 372 FollowMotionTrace() · 405 FollowTick() · 473 NetMapFollow()
+- `18_map_follow.c` (480) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  55 MapTableOf() · 71 MapEachIn() · 88 MapFindFn() · 97 MapComponentOf() · 105 FollowScene() · 114 FollowStart() · 128 FollowForget() · 134 FollowFromLine() · 192 FollowHostMenu() · 202 HostPlaceFromLine() · 209 FollowRead() · 253 FollowDist() · 263 MapPlace() · 295 MapExtrapolate() · 310 FollowSample() · 348 PreciseTickMs() · 360 FollowWrite() · 374 FollowMotionTrace() · 407 FollowTick() · 475 NetMapFollow()
 - `19_map_enemies.c` (280) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   46 EnemySlotOf() · 63 MapFindIn() · 70 MapTableCall() · 78 EnemyStart() · 97 EnemyFlush() · 105 EnemyScanFn() · 147 EnemyScan() · 174 EnemyLine() · 198 EnemyApply() · 222 EnemySumFn() · 236 EnemyReport() · 250 MapQuiet() · 255 QuietCall() · 266 EnemyInstall()
 - `20_map_spawn.c` (446) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
@@ -62,3 +62,5 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   7 InteriorKind() · 21 InteriorSceneStart() · 39 InteriorExit() · 57 InteriorRejoinStart() · 66 InteriorTick()
 - `30_end_day.c` (34) — Network guest can't end the day: the day is the host's (its day change reaches the guest through the map digest).
   11 HookCanEndDay() · 28 EndDayInstall()
+- `31_map_sequence.c` (66) — World map sequences (cutscenes / dialogues on the map): both games log the first not-done one ("# map sequence"); the host also sends "mapseq <name|-…
+  13 MapSeqFromLine() · 20 MapSeqName() · 29 MapSeqTick()

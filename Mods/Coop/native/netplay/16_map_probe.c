@@ -28,6 +28,7 @@ static void EnemyInstall(void);
 static void DigestStart(void);
 static void DigestMapStart(char *sim);
 static void DigestTick(char *sim);
+static void MapSeqTick(char *sim);
 static void MapStatusTick(ULONGLONG now);
 static void MapStatusInstall(void);
 static void DigestFromLine(const char *p);
@@ -183,6 +184,7 @@ static ULONG_PTR HookMapUpdate(void *sim, void *dt)
     if (probeLog) WatchTick();
     DigestTick((char *)sim);
     MapStatusTick(now);
+    MapSeqTick((char *)sim);
     FollowTick((char *)sim, 0);
     ULONG_PTR r = realMapUpdate(sim, dt);
     FollowTick((char *)sim, 1);
