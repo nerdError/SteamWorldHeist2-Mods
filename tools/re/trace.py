@@ -39,12 +39,12 @@ for (const t of targets) {
       for (let i = 0; i < t.nargs; i++) a.push(args[i].toString());
       const bt = Thread.backtrace(this.context, Backtracer.FUZZY).map(rvaOf).filter(x => x !== null).slice(0, 8);
       this.rec = {rva: t.rva, name: t.name, hit: hits, tid: this.threadId, args: a, bt: bt, t: Date.now()};
+      if (t.strview) { try { const sv = args[1]; this.rec.str = sv.readPointer().readUtf8String(sv.add(8).readU64().toNumber()); } catch (e) { this.rec.str = null; } }
       if (t.deref) this.rec.mem = a.slice(0, 2).map(s => { try { return hexdump(ptr(s), {length: 32, header: false, ansi: false}); } catch (e) { return null; } });
+      send(this.rec);
     },
     onLeave(ret) {
-      if (!this.rec) return;
-      this.rec.ret = ret.toString();
-      send(this.rec);
+      if (this.hit) send({ret_of: t.rva, hit: this.hit, ret: ret.toString()});
     }
   });
 }
@@ -64,11 +64,12 @@ def load_symbols():
 
 def parse_target(text, syms):
     nargs = 4
-    deref = False
+    deref = strview = False
     if ":" in text:
         text, n = text.rsplit(":", 1)
         deref = n.endswith("d")
-        nargs = int(n.rstrip("d"))
+        strview = n.endswith("s")
+        nargs = int(n.rstrip("ds"))
     if text.lower().startswith("0x") or text.isdigit():
         rva = int(text, 0)
     else:
@@ -76,12 +77,12 @@ def parse_target(text, syms):
         if text not in by_name:
             sys.exit("unknown symbol " + text)
         rva = by_name[text]
-    return {"rva": rva, "name": syms.get(rva, ""), "nargs": nargs, "deref": deref}
+    return {"rva": rva, "name": syms.get(rva, ""), "nargs": nargs, "deref": deref, "strview": strview}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("targets", nargs="+", help="<0xrva|symbol>[:nargs[d]] (d = hexdump first two args)")
+    ap.add_argument("targets", nargs="+", help="<0xrva|symbol>[:nargs[d]] (d = hexdump first two args, s = arg1 is a string_view {ptr,len}: log text)")
     ap.add_argument("--spawn", action="store_true")
     ap.add_argument("--secs", type=float, default=60)
     ap.add_argument("--max-hits", type=int, default=50, help="per target")

@@ -893,3 +893,4 @@ rva	kind	name	note	source
 0xeb3548	global	MapDefArray	-> EntityDefinition* array, 16 bytes per entry	Mods/Coop/native/netplay/20_map_spawn.c:21
 0xeb3560	global	MapDefMap	name (FNV-1a) -> slot hash map (data): +0x18 capacity, +0x28 entries of 0x28 bytes, +0x20 int index	Mods/Coop/native/netplay/20_map_spawn.c:20
 0xf2a000	global	TurboSection	VA of Turbo .swh2 section appended to exe (not a real symbol)	Mods/Turbo/Turbo.cs:26
+0x444252	code	PickupTalkConvStart	ConvStart call for player-initiated NPC talk (id from ActorTalkData+0x1b0/+0x1d0); Lua-started convs come from 0x26e4c1 instead	docs/history/exe_traces/2026-12-09_convstart2.jsonl

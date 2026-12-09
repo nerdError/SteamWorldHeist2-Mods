@@ -176,3 +176,5 @@ WorldMapSimulator	0x3f0	obj	MusicSim	Music sub-simulator	docs/MULTIPLAYER_MAP.md
 WorldMapSimulator	0x400	obj	TutorialSim	Tutorial sub-simulator	docs/MULTIPLAYER_MAP.md:449
 WorldMapSimulator	0x408	obj	WhirlpoolSim	Whirlpool sub-simulator	docs/MULTIPLAYER_MAP.md:449
 WorldMapSimulator	0x410	obj	BarkSim	Bark sub-simulator	docs/MULTIPLAYER_MAP.md:449
+ActorTalkData	0x1b0	string	Conversation	normal conversation id (MSVC std::string, len at +0x1c0); Pickup 0x444100 passes it to ConvStart	docs/history/exe_traces/2026-12-09_convstart2.jsonl
+ActorTalkData	0x1d0	string	ConversationCannotEndDayFallback	used instead of +0x1b0 when set (len +0x1e0 != 0) and CanEndDay()==0; set => actor ENDS THE DAY after the normal conversation (bartenders = "story" talk)	Definitions/entities.npc.xml BARTENDER_BASE comment; Pickup 0x444100
