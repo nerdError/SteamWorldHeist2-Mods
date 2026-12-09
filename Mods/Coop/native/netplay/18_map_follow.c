@@ -52,6 +52,7 @@ static void SetupFromLine(const char *p);
 static void SetupTick(char *mapSim);
 static void SetupCrewFromLine(const char *p);
 static void SetupEndFromLine(const char *p);
+static void SetupPageFromLine(const char *p);
 static void SetupHostTick(void);
 static void MissionSelfTest(char *mapSim, ULONGLONG now);
 static void EnemyReport(ULONGLONG now);
@@ -254,6 +255,7 @@ static void FollowRead(int onMap)
             else if (strncmp(line, "mapsetup ", 9) == 0) SetupFromLine(line + 9);
             else if (strncmp(line, "mapsetupcrew ", 13) == 0) SetupCrewFromLine(line + 13);
             else if (strncmp(line, "mapsetupend ", 12) == 0) SetupEndFromLine(line + 12);
+            else if (strncmp(line, "mapsetuppage ", 13) == 0) SetupPageFromLine(line + 13);
             else if (strncmp(line, "mapdigest ", 10) == 0) DigestFromLine(line + 10);
             else if (strncmp(line, "op ", 3) == 0) GopFromLine(line + 3);
             else if (strncmp(line, "gopfail ", 8) == 0) GopFailFromLine(line + 8);

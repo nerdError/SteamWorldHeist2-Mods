@@ -99,11 +99,13 @@ typedef unsigned char (*MapUiOpen_t)(void *ui);
 static void MapUiWatch(char *g)
 {
     int open = 0, level = *(int *)(g + 0x110);
+    mapWorldUi = NULL;
     DWORD fn = ExeRva(RVA_MapUiOpen);
     if (fn && (level == 2 || level == 3) && *(void **)(g + 0xe8))
         __try
         {
             char *map = *(char **)(g + 0xf0), *ui = map ? *(char **)(map + 0x420) : NULL;
+            mapWorldUi = ui;
             open = ui && ((MapUiOpen_t)(base + fn))(ui);
         }
         __except (EXCEPTION_EXECUTE_HANDLER) { static int told; if (!told++) NetLog("# ERROR: map menu query faulted"); }

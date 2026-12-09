@@ -15,11 +15,14 @@ typedef void (*SetupCommit_t)(char *ui);
 typedef void (*SetupAssign_t)(char *ui, long long idx, char *rec);
 typedef void (*SetupUnassign_t)(char *ui, long long idx);
 typedef void (*SetupBack_t)(void *lambda);
+typedef void (*InfoLoadout_t)(char *missionInfo, unsigned char toLoadout);
 #define RVA_SetupConfirm 0x6a52a0
 #define RVA_SetupCommit 0x1ad6c0
 #define RVA_SetupAssign 0x1ad940
 #define RVA_SetupUnassign 0x1adae0
 #define RVA_SetupBack 0x1b0fc0
+#define RVA_InfoLoadout 0x6e80c0   /* (mission_info_ui, 1): what the info window's loadout button does; no-op unless [mi+0x20] (info shown) */
+#define SETUP_PAGE_WAIT 900        /* map ticks the guest waits for its info window before giving up */
 #define SETUP_SLOTS_MAX 8
 #define SETUP_CREW_LEN 512
 static SetupConfirm_t realSetupConfirm;
@@ -27,6 +30,8 @@ static SetupCommit_t realSetupCommit;
 static SetupAssign_t setupAssign;
 static SetupUnassign_t setupUnassign;
 static SetupBack_t setupBack;
+static InfoLoadout_t infoLoadout;
+static int setupPageWait;   /* guest: > 0 = the host went from the mission info page to the crew page, ticks left to follow */
 static struct { int queued, id, depth; float xy[2]; } setupOp;
 /* ui = last LoadoutUI the commit ran on (dropped when a new window is opened); host: started = its confirm ran,
  * wasOpen = [ui+0x40] at the last poll, crew = last line sent; guest: crew = host's line not applied yet. */
@@ -73,8 +78,10 @@ static void HookSetupCommit(char *ui)
     char crew[SETUP_CREW_LEN];
     realSetupCommit(ui);
     if (mode == NET_OFF) return;
+    int firstCommit = setupWin.ui != ui;   /* the window just opened: the host pressed the info page's loadout button */
     setupWin.ui = ui;
     if (me != 1) return;
+    if (firstCommit) NetLog("mapsetuppage %d", setupWin.id);
     __try
     {
         if (!SetupCrewOf(ui, crew, sizeof crew)) { NetLog("# ERROR: mission setup %d: crew slots unreadable, the guest won't see the picks", setupWin.id); return; }
@@ -128,12 +135,38 @@ static void SetupCrewFromLine(const char *p)
 }
 
 /* Guest, FollowRead. */
+static void SetupPageFromLine(const char *p)
+{
+    (void)p;
+    setupPageWait = SETUP_PAGE_WAIT;
+}
+
+/* Guest, map tick: press the info window's loadout button once that window is up here. mission_info_ui =
+ * [mapWorldUi+0x80] (WorldMapUI member, docs/MULTIPLAYER_MAP.md). */
+static void SetupPageTick(void)
+{
+    char *info = NULL;
+    unsigned char shown = 0;
+    if (setupPageWait <= 0) return;
+    if (!infoLoadout || !mapWorldUi || !MapRead(mapWorldUi + 0x80, &info, 8) || !info) { setupPageWait--; return; }
+    if (!MapRead(info + 0x20, &shown, 1) || !shown)
+    {
+        if (--setupPageWait == 0) NetLog("# setup: the host's crew page: the mission info window never came up here, not followed");
+        return;
+    }
+    setupPageWait = 0;
+    __try { infoLoadout(info, 1); NetLog("# setup: the host's crew page: loadout button pressed here too"); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: the host's crew page: pressing the loadout button faulted %#lx", GetExceptionCode()); }
+}
+
+/* Guest, FollowRead. */
 static void SetupEndFromLine(const char *p)
 {
     char *ui = setupWin.ui;
     unsigned char open = 0;
     void *lambda[2] = { NULL, NULL };
     setupWin.crewQueued = 0;
+    setupPageWait = 0;
     if (!ui || !setupBack || !MapRead(ui + 0x40, &open, 1) || !open) { NetLog("# setup: the host closed mission setup %s; no window open here", p); return; }
     lambda[1] = ui;   /* the Back lambda's capture: ui at +8 */
     __try { setupBack(lambda); NetLog("# setup: the host closed mission setup %s: closed here too", p); }
@@ -188,6 +221,7 @@ static void SetupTick(char *mapSim)
             __except (EXCEPTION_EXECUTE_HANDLER) { NetLog("# ERROR: showing the host's crew picks %d here faulted %#lx", setupWin.id, GetExceptionCode()); }
         }
     }
+    SetupPageTick();
     if (!setupOp.queued) return;
     setupOp.queued = 0;
     if (!realStartEncounter || !encounterAt || !MapRead(mapSim + ENC_SIM, &encSim, 8) || !encSim) { NetLog("# ERROR: the host's mission setup %d: no encounter simulator here, window not shown", setupOp.id); return; }
@@ -202,6 +236,7 @@ static void SetupTick(char *mapSim)
     lootApplying = 1;
     realStartEncounter(encSim, enc);
     lootApplying = 0;
+    setupPageWait = 0;   /* a new window: the page line of an older one is void */
 }
 
 static void HookSetupConfirm(void *lambda)
@@ -216,12 +251,13 @@ static void SetupInstall(void)
 {
     static const unsigned char confirm[] = { 0x48, 0x8b, 0xc4, 0x55, 0x57, 0x41, 0x56, 0x48, 0x8d, 0x68, 0xa1, 0x48, 0x81, 0xec, 0xe0, 0x00, 0x00, 0x00 };
     static const unsigned char commit[] = { 0x40, 0x57, 0x48, 0x83, 0xec, 0x50, 0x48, 0xc7, 0x44, 0x24, 0x20, 0xfe, 0xff, 0xff, 0xff };
-    DWORD assign = ExeRva(RVA_SetupAssign), unassign = ExeRva(RVA_SetupUnassign), back = ExeRva(RVA_SetupBack);
+    DWORD assign = ExeRva(RVA_SetupAssign), unassign = ExeRva(RVA_SetupUnassign), back = ExeRva(RVA_SetupBack), info = ExeRva(RVA_InfoLoadout);
     realSetupConfirm = (SetupConfirm_t)InlineHook(RVA_SetupConfirm, confirm, sizeof confirm, (void *)HookSetupConfirm);
     if (!realSetupConfirm) NetLog("# ERROR: mission setup confirm hook not installed: the guest's start button acts by itself");
     realSetupCommit = (SetupCommit_t)InlineHook(RVA_SetupCommit, commit, sizeof commit, (void *)HookSetupCommit);
     if (!realSetupCommit) NetLog("# ERROR: mission setup commit hook not installed: the host's crew picks aren't shown to the guest");
     setupAssign = assign ? (SetupAssign_t)((unsigned char *)base + assign) : NULL;
     setupUnassign = unassign ? (SetupUnassign_t)((unsigned char *)base + unassign) : NULL;
+    infoLoadout = info ? (InfoLoadout_t)((unsigned char *)base + info) : NULL;
     setupBack = back ? (SetupBack_t)((unsigned char *)base + back) : NULL;
 }

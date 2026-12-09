@@ -196,6 +196,7 @@ Host window closed without its confirm → `mapsetupend <id>` → guest calls Ba
 `{?, ui}` (V: std::function vtable `0xb87eb8` registered in ctor `0x1ab070` on `generic_back`/`menu_cancel`). Slot
 record `[w+0x7e8]` (V), `0x168620(w)` clears it, player pick path `0x1ade70` → popup → `0x1b1430` → `0x1ae360` (by name)
 → `0x1ad940`. GOG: same RVAs for the four loadout functions (bytes checked). Log: `# setup:` lines.
+Setup pages (2.29.5, untested; RE V by disassembly): two UIs, not one with a page field: info page = `mission_info_ui` (WorldMapUI+0x80, builder `0x6e6850`, Show `0x6e7180`, shown flag `[mi+0x20]`), crew page = LoadoutUI (`0x1abfe0` open, only caller open-lambda `0x6a53e0`). Info's loadout button lambda `0x6e8b00` = `0x6e80c0(mi, 1)` (dl=0 = cancel). Host: first commit of a window logs `mapsetuppage <id>`; guest calls `0x6e80c0(mi,1)` once `[mi+0x20]` is set (`SetupPageTick`, waits 900 map ticks). `mapWorldUi` = `[[game+0xf0]+0x420]` set by MapUiWatch. GOG RVA `0x6e80c0` mapped via ExeRva (unchecked on GOG).
 
 **UI refresh on sync — watch (Coop 2.26.0, `netplay/36_ui_watch.c`, untested).** Map UIs copy data into widgets when
 built; no observer / version counter / per-frame re-read found (V-negative, static), so data changed by a remote op stays
