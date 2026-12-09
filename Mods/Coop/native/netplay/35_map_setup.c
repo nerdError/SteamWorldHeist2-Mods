@@ -146,12 +146,15 @@ static void SetupPageFromLine(const char *p)
 static void SetupPageTick(void)
 {
     char *info = NULL;
+    void *cont = NULL;
     unsigned char shown = 0;
     if (setupPageWait <= 0) return;
     if (!infoLoadout || !mapWorldUi || !MapRead(mapWorldUi + 0x80, &info, 8) || !info) { setupPageWait--; return; }
-    if (!MapRead(info + 0x20, &shown, 1) || !shown)
+    /* InfoLoadout is a silent no-op unless shown [mi+0x20] and the continuation std::function [mi+0x60] (both set by
+     * MissionInfoShow 0x6e7180) are there. */
+    if (!MapRead(info + 0x20, &shown, 1) || !shown || !MapRead(info + 0x60, &cont, 8) || !cont)
     {
-        if (--setupPageWait == 0) NetLog("# setup: the host's crew page: the mission info window never came up here, not followed");
+        if (--setupPageWait == 0) NetLog("# setup: the host's crew page: not followed, mission info window here: shown %d continuation %p", shown, cont);
         return;
     }
     setupPageWait = 0;

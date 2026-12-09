@@ -15,12 +15,12 @@ typedef char *(*EncounterAt_t)(char *encSim, const float *xy, int depth);
 #define ENC_LOOT 2
 static void SetupNoteEncounter(char *encSim, int id);   /* 35_map_setup.c */
 static void SetupInstall(void);
-#define LOOT_QUEUE 8
+#define LOOT_QUEUE 32   /* host pickups while the guest is off the map (bar, sub) wait here */
 static StartEncounter_t realStartEncounter;
 static EncounterAt_t encounterAt;
 static int lootApplying;
-#define LOOT_RETRY_MS 4000   /* the guest's sub trails the host's: the loot may not be in reach yet */
-typedef struct { int id, depth; float xy[2]; unsigned rng[2]; ULONGLONG since; } LootOp;
+#define LOOT_RETRY_MS 4000   /* from the first try on the map: the guest's sub trails the host's, the loot may not be in reach yet */
+typedef struct { int id, depth; float xy[2]; unsigned rng[2]; ULONGLONG since; } LootOp;   /* since: first try on the map, 0 = not tried */
 static LootOp lootQueue[LOOT_QUEUE];
 static int lootQueued;
 
@@ -80,11 +80,13 @@ static void LootFromLine(const char *p)
     LootOp o;
     if (sscanf(p, "%d %f %f %d %u %u", &o.id, &o.xy[0], &o.xy[1], &o.depth, &o.rng[0], &o.rng[1]) != 6) { NetLog("# ERROR: maploot line not understood: %.120s", p); return; }
     if (lootQueued >= LOOT_QUEUE) { NetLog("# ERROR: map loot %d dropped: queue full", o.id); return; }
-    o.since = GetTickCount64();
+    o.since = 0;
     lootQueue[lootQueued++] = o;
 }
 
-/* Guest, every map frame before the update (after FollowRead). */
+/* Guest, every map frame before the update (after FollowRead). Lines that came while the guest was off the map are
+ * done on its first map frame: leaving the map saves the world blob (SaveWorldMapData 0xc7b80) and coming back loads it
+ * (LoadSavedWorldMapData 0xc7f30, synchronous, before map frames), so the loot is still in the guest's world. */
 static void LootTick(char *mapSim)
 {
     char *encSim = NULL;
@@ -104,6 +106,7 @@ static void LootTick(char *mapSim)
         unsigned *rng = Rng();
         if (!LootRead(enc, &id, &type) || type != ENC_LOOT || !rng)
         {
+            if (!o->since) o->since = GetTickCount64();
             if (GetTickCount64() - o->since < LOOT_RETRY_MS) { lootQueue[kept++] = *o; continue; }
             NetLog("# ERROR: the host's map loot %d at %.0f,%.0f depth %d: no loot here (type %d), inventories may differ", o->id, o->xy[0], o->xy[1], o->depth, type);
             continue;

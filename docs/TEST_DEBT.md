@@ -12,3 +12,4 @@ Focus now (user 2026-12-09): Coop only; non-Coop rows wait. CheatMenu 1.4: user 
 | Randomizer 1.1 modules (missions, key items, shops, hats, stats, perks, text, NPCs) | 11-21 | a seed is beatable to the first key item; shops/hats changed |
 | Randomizer presets Balanced/Chaos | 11-21 | Chaos seed stays beatable through the first region |
 | QuickStart auto-load last save | — | not built yet (user wants, default on) |
+| Coop 2.30.1: map loot taken while guest in bar/sub; setup page follow waits for continuation; turn-over gate log | 12-09 | guest in bar, host picks loot, guest returns: loot gone + item in guest inventory; guest setup window goes brief->crew with host |

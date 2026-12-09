@@ -247,6 +247,7 @@ static void FollowRead(int onMap)
                 else if (strncmp(line, "ghost ", 6) == 0) GhostFromLine(line + 6);
                 else if (strncmp(line, "iconv ", 6) == 0) IconvFromLine(line + 6);
                 else if (strncmp(line, "ipick ", 6) == 0) IpickFromLine(line + 6);
+                else if (strncmp(line, "maploot ", 8) == 0) LootFromLine(line + 8);   /* kept until this game is back on the map: its saved world still has the loot */
                 continue;
             }
             if (strncmp(line, "mapsnap ", 8) == 0) FollowFromLine(line + 8);

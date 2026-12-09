@@ -18,8 +18,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   3 TextValue() · 26 SetText() · 49 ApplyNames() · 103 Fill() · 122 MenuInfo() · 155 SetName()
 - `08_replay.c` (543) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
   2 LoadGuestPlay() · 32 GuestPlayPump() · 59 Refuse() · 66 HostPlay() · 239 HostPump() · 279 FollowVictory() · 290 HostMovedOn() · 296 ReplayActionIndex() · 313 Pump()
-- `09_watch.c` (696) — Per-frame watches: AP, evacuation, TurnWatch, WatchOther, SelectWatch, AI crew in tests, stuck/diagnostics, recast.
-  3 CutsceneNow() · 16 CurrentFactionActors() · 40 QuietReport() · 63 EndsPlayed() · 70 ApWatch() · 120 EvacReady() · 137 GuestEvacNote() · 151 GuestGatherCheck() · 164 HookPlayerTurnOver() · 184 EvacInstead() · 201 TurnWatch() · 237 WatchOther() · 331 SelectWatch() · 387 AiCrewFactions() · 436 AiOwnFilter() · 454 AiHostHold() · 465 AiGuestDone() · 486 HookTurnOver() · 501 HookBeginFaction() · 515 AiCrewReport() · 544 StuckWatch() · 564 LuaStale() · 573 Diagnostics() · 607 PathRefresh() · 642 RecastWatch() · 680 SoloTick()
+- `09_watch.c` (703) — Per-frame watches: AP, evacuation, TurnWatch, WatchOther, SelectWatch, AI crew in tests, stuck/diagnostics, recast.
+  3 CutsceneNow() · 16 CurrentFactionActors() · 40 QuietReport() · 63 EndsPlayed() · 70 ApWatch() · 120 EvacReady() · 137 GuestEvacNote() · 151 GuestGatherCheck() · 164 HookPlayerTurnOver() · 184 EvacInstead() · 201 TurnWatch() · 237 WatchOther() · 331 SelectWatch() · 387 AiCrewFactions() · 436 AiOwnFilter() · 454 AiHostHold() · 465 AiGuestDone() · 486 HookTurnOver() · 508 HookBeginFaction() · 522 AiCrewReport() · 551 StuckWatch() · 571 LuaStale() · 580 Diagnostics() · 614 PathRefresh() · 649 RecastWatch() · 687 SoloTick()
 - `10_world.c` (585) — World update hooks: fixed steps and lockstep pace, skeleton poses, camera once per frame, motion/jerk/anim diagnostics.
   2 HookSimUpdate() · 102 NetBattleTick() · 148 HookActorPose() · 154 HookSkinned() · 160 PoseStep() · 224 HookCamUpdate() · 234 HeldWatch() · 259 LagWantHeld() · 296 MotionReset() · 306 MotionTrace() · 392 StdString() · 403 HookAnimComp() · 448 StepCap() · 455 HookWorldUpdate()
 - `11_scene.c` (635) — AI step / enemy turn hooks, spawns, scene creation, record parsing (ReadMore/LoadScript), join reset, logo skip.
@@ -36,8 +36,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   38 MapRead() · 47 MapClassOf() · 60 MapPos() · 75 MapDefName() · 86 MapHex() · 99 MapDump() · 155 HookMapUpdate() · 195 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (501) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  61 MapTableOf() · 77 MapEachIn() · 94 MapFindFn() · 103 MapComponentOf() · 111 FollowScene() · 120 FollowStart() · 134 FollowForget() · 140 FollowFromLine() · 198 FollowHostMenu() · 208 HostPlaceFromLine() · 219 FollowRead() · 272 FollowDist() · 282 MapPlace() · 314 MapExtrapolate() · 329 FollowSample() · 367 PreciseTickMs() · 379 FollowWrite() · 393 FollowMotionTrace() · 426 FollowTick() · 496 NetMapFollow()
+- `18_map_follow.c` (502) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  61 MapTableOf() · 77 MapEachIn() · 94 MapFindFn() · 103 MapComponentOf() · 111 FollowScene() · 120 FollowStart() · 134 FollowForget() · 140 FollowFromLine() · 198 FollowHostMenu() · 208 HostPlaceFromLine() · 219 FollowRead() · 273 FollowDist() · 283 MapPlace() · 315 MapExtrapolate() · 330 FollowSample() · 368 PreciseTickMs() · 380 FollowWrite() · 394 FollowMotionTrace() · 427 FollowTick() · 497 NetMapFollow()
 - `19_map_enemies.c` (280) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   46 EnemySlotOf() · 63 MapFindIn() · 70 MapTableCall() · 78 EnemyStart() · 97 EnemyFlush() · 105 EnemyScanFn() · 147 EnemyScan() · 174 EnemyLine() · 198 EnemyApply() · 222 EnemySumFn() · 236 EnemyReport() · 250 MapQuiet() · 255 QuietCall() · 266 EnemyInstall()
 - `20_map_spawn.c` (446) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
@@ -52,8 +52,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   97 GopIsUi() · 111 GopInventoryEntry() · 125 GopCrewEntry() · 136 GopRun() · 249 GopSend() · 274 GopLogLocal() · 279 GopGuestInterceptsNow() · 285 GopView() · 299 HookEquipU() · 312 HookEquipHat() · 333 HookEquipW() · 354 GopCogPersona() · 363 GopCogOp() · 371 HookCogInsert() · 383 HookCogErase() · 396 HookVendorBuy() · 412 HookSellPrice() · 418 HookRemoveItem() · 430 GopFromLine() · 462 GopGuestPump() · 476 GopFailFromLine() · 483 GopHostPump() · 513 GopSceneCampaign() · 524 GopSceneTick() · 537 GopStage() · 546 GopTestTick() · 555 GopInstall()
 - `24_gop_progress.c` (127) — Guest progression ops, stage 4 (docs/MULTIPLAYER_MAP.md P5 stage 4): personal upgrades paid with fragments.
   26 GopFragments() · 35 GopPersCost() · 43 GopPersLevel() · 54 GopPersUp() · 83 GopPersSelection() · 95 HookPersUp() · 116 GopProgressInstall()
-- `25_map_loot.c` (130) — World map loot pickups mirrored to the guest, netplay on.
-  28 LootRead() · 39 EncounterPlace() · 48 LootLog() · 61 HookStartEncounter() · 78 LootFromLine() · 88 LootTick() · 122 LootInstall()
+- `25_map_loot.c` (133) — World map loot pickups mirrored to the guest, netplay on.
+  28 LootRead() · 39 EncounterPlace() · 48 LootLog() · 61 HookStartEncounter() · 78 LootFromLine() · 90 LootTick() · 125 LootInstall()
 - `26_marks.c` (106) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
   8 MarkSnapshot() · 24 HookPlayCue() · 30 CueInstall() · 38 PlayGameCue() · 47 MarkBeepThread() · 71 MarkCaptionLine() · 87 NetMarkKey() · 98 HeartbeatWatch()
 - `27_battle_entry.c` (97) — Battle-entry invariant (docs/plans/coop_stabilize.md S2): at the crew's first turn of a battle, before any crew command, the host logs "crewsig <miss…
@@ -72,7 +72,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   32 SeqVector() · 42 SeqAlive() · 50 IconvFind() · 57 IconvStart() · 89 HookConvStart() · 96 IconvHostMission() · 103 IconvFromLine() · 117 IconvApply() · 162 IconvOfSeq() · 169 IconvHostPressed() · 179 IconvGuestBlocks() · 191 IconvGuestPress() · 218 IconvTick() · 245 IconvInstall()
 - `34_interior_loot.c` (168) — Pickups (chests, master loot) in a shared roaming scene / bar taken in both games (docs/MULTIPLAYER_MAP.md P6).
   34 IpickRead() · 46 IpickComp() · 52 HookPickup() · 74 IpickFind() · 91 IpickHostPump() · 109 IpickFromLine() · 124 IpickApply() · 144 IpickTick() · 155 IpickInstall()
-- `35_map_setup.c` (264) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
-  40 SetupSlots() · 49 SetupName() · 60 SetupCrewOf() · 76 HookSetupCommit() · 95 SetupRecord() · 108 SetupApplyCrew() · 128 SetupCrewFromLine() · 138 SetupPageFromLine() · 146 SetupPageTick() · 163 SetupEndFromLine() · 177 SetupHostTick() · 190 SetupNoteEncounter() · 203 SetupFromLine() · 210 SetupTick() · 242 HookSetupConfirm() · 250 SetupInstall()
+- `35_map_setup.c` (267) — Mission setup (loadout) window mirrored to the guest, netplay on (docs/MULTIPLAYER_MAP.md "P3 setup mirror").
+  40 SetupSlots() · 49 SetupName() · 60 SetupCrewOf() · 76 HookSetupCommit() · 95 SetupRecord() · 108 SetupApplyCrew() · 128 SetupCrewFromLine() · 138 SetupPageFromLine() · 146 SetupPageTick() · 166 SetupEndFromLine() · 180 SetupHostTick() · 193 SetupNoteEncounter() · 206 SetupFromLine() · 213 SetupTick() · 245 HookSetupConfirm() · 253 SetupInstall()
 - `36_ui_watch.c` (174) — UI refresh watch (docs/MULTIPLAYER_MAP.md "UI refresh on sync"), netplay on: pass-through hooks (ProbeThunk, any argument count) on the map's crew /…
   42 UiCrewPersona() · 48 UiHit() · 100 UiCall() · 109 UiForget() · 121 UiAfterOp() · 145 UiTick() · 157 UiWatchInstall()

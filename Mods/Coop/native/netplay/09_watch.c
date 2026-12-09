@@ -488,9 +488,16 @@ static unsigned char HookTurnOver(void *mgr)
     unsigned char over = realTurnOver(mgr);
     if (!over) return 0;
     if (AiHostHold()) return 0;
-    if (me == 2 && live && !gaveUp && !(scriptPos < scriptLen && script[scriptPos].kind == 'e')
-        && !(hostEndedFa[0] && FactionIs(mainSim, hostEndedFa))) return 0;   /* any turn: the host's end first */
-    return over;
+    /* Logged on change only (called every frame): row 9 of docs/COOP_STATUS.md, a forced turn-over end then the
+     * game's own one. */
+    static int lastHeld = -1;
+    int held = me == 2 && live && !gaveUp && !(scriptPos < scriptLen && script[scriptPos].kind == 'e')
+        && !(hostEndedFa[0] && FactionIs(mainSim, hostEndedFa));   /* any turn: the host's end first */
+    if (me == 2 && live && held != lastHeld)
+        NetLog("# turn-over gate: %s (script %d/%d head '%c', host ended '%s', faction here '%s', w=%llu)", held ? "held" : "open",
+               scriptPos, scriptLen, scriptPos < scriptLen ? script[scriptPos].kind : '-', hostEndedFa, mainSim ? FactionName(mainSim) : "", worldSteps);
+    lastHeld = held;
+    return held ? 0 : over;
 }
 
 /* Begin of a faction's turn (0x4845d0(turn manager, index): sets the index, makes the faction's actor list, skips an
