@@ -113,5 +113,13 @@ function Cheats.Tick()
 	return cmds, sync or changed
 end
 
+-- World map (no OnUpdate there): the exe patch queues OnCheatTick every ~20 frames, which calls this. Returns the
+-- commands to run.
+function Cheats.Poll()
+	frame = frame + 1
+	if frame % 7 == 1 then writeStatus() end
+	return (readCommands())
+end
+
 -- NB: never use io.popen/os.execute here: they flash a console window.
 sandbox("Cheats")

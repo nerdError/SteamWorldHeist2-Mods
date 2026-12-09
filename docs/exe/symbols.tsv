@@ -1,0 +1,485 @@
+rva	kind	name	note	source
+0x7e8e0	func	LuaSandboxWhitelist	sandbox whitelist function (tostring, pairs, ...)	docs/EXE_NOTES.md
+0x97af0	func	OptionsExitHelper	called at options common exit	docs/EXE_NOTES.md
+0xbad10	func	MapFind	MapDefFind: (definition name map, string_view*)	Mods/Coop/native/netplay/03_log_sync.c:691,Mods/Coop/native/netplay/20_map_spawn.c:19
+0xc0f80	func	HasRestorePoint	bool HasRestorePoint(state+0x4b8); NoCheckpoints patches to false	Mods/Challenges/NoCheckpoints.cs:13,docs/EXE_NOTES.md
+0xc2080	func	GameUpdate	GameUpdate	Mods/Coop/native/netplay/11_scene.c:591
+0xc26c8	code	TimeScaleReadMainLoop	reads game+0x1b70 in main loop	docs/EXE_NOTES.md
+0xc3b0f	code	TimeScaleRead2	reads game+0x1b70	docs/EXE_NOTES.md
+0xc3dec	code	ActorPoseFrameRet	return addresses of the frame's calls in 0xc3ad0	Mods/Coop/native/netplay/10_world.c:141
+0xc3e02	code	SkinnedFrameRet	SkinnedFrameRet	Mods/Coop/native/netplay/10_world.c:142
+0xc64e0	func	LoadGame	load itself (mode 3 = restore point)	docs/EXE_NOTES.md
+0xc6c50	func	SaveRestorePoint	saves a restore point (every save)	docs/EXE_NOTES.md
+0xc7410	func	Checkpoint	Checkpoint	Mods/Coop/native/netplay/11_scene.c:633
+0xc8c7f	code	TimeScaleRead3	reads game+0x1b70	docs/EXE_NOTES.md
+0xc97f0	func	MissionStart	IngameSystemState (state, MissionRequest*)	Mods/Coop/native/netplay/21_map_mission.c:10
+0xcbd45	code	OnEnterMapQueue	game queues OnEnterMap here (..0xcbd66)	Mods/CheatMenu/CheatMenuMod.cs:69
+0xcc640	func	SaveRequest	save request (disableSave cheat check)	docs/EXE_NOTES.md
+0xccc00	func	SaveInMission	game state virtual: save in mission, calls SaveRestorePoint	docs/EXE_NOTES.md
+0xcd030	func	Quit	Quit	Mods/Coop/native/netplay/11_scene.c:592
+0xcdc90	func	Component	(storage, id) -> component or NULL	Mods/Coop/native/netplay/03_log_sync.c:685
+0xcfb10	func	FireSignal	CheckpointRequestHandler: handles checkpoint request	Mods/Coop/native/netplay/11_scene.c:594,docs/EXE_NOTES.md
+0xd2580	global	BodyStore	(world + 0x1c48) -> storage of the compo ALSO: MapPositionTable: PositionComponent table (Lua GetEnt	Mods/Coop/native/netplay/03_log_sync.c:683,Mods/Coop/native/netplay/16_map_probe.c:11
+0xd4090	func	SeqSystem	SeqList: (convSim[+8]) -> object, [+0x10] = vector of	Mods/Coop/native/netplay/02_select_camera_skip.c:190,Mods/Coop/native/netplay/33_interior_conv.c:8
+0xd4210	func	MapService	MapService	Mods/Coop/native/netplay/22_map_digest.c:17
+0xd4e00	func	GetScriptSystem	returns the script system	Mods/CheatMenu/CheatMenuMod.cs:71
+0xd50d0	func	ActorSim	ActorSim	Mods/Coop/native/netplay/09_watch.c:634
+0xd51f0	global	MapDepthTable	WorldMapDepthComponent table; component + 0x10 = int depth	Mods/Coop/native/netplay/20_map_spawn.c:18
+0xd53c0	func	CrewAssign	CrewAssign	Mods/Coop/native/netplay/21_map_mission.c:25
+0xdac10	func	EquipHat	(CrewState + 0x260, &persona view, &hat view): hat = std::string at roster entry + 0x30; no-op if eq	Mods/Coop/native/netplay/24_gop.c:38
+0xdb280	func	InvFind	(inventory = CrewState + 0x260, item, kind 1 weapon / 2 utility): entry or NULL	Mods/Coop/native/netplay/24_gop.c:31
+0xdcc30	func	CogInsert	(set, &out, &name view): generic string-set insert, hooked for the UI's call only	Mods/Coop/native/netplay/24_gop.c:36
+0xdf610	func	CogErase	(set, index): same, erase	Mods/Coop/native/netplay/24_gop.c:37
+0xdfa10	func	CogFind	(set, &name view): slot index, == [set + 0x18] if absent	Mods/Coop/native/netplay/24_gop.c:35
+0xefaa0	func	SettingsGetFloat	Settings::GetFloat(settings,&key)->xmm0	docs/EXE_NOTES.md
+0x116800	func	CogRec	(CrewState + 0x7e0, &persona view): the persona's cog record, created if missing	Mods/Coop/native/netplay/24_gop.c:34
+0x11ba20	func	WeaponDef	(-, std::string *weapon name: actor + 0x288, or + 0x268 when that is empty)	Mods/Coop/native/netplay/03_log_sync.c:686
+0x120990	func	CameraPan	CameraPan	Mods/Coop/native/netplay/02_select_camera_skip.c:19
+0x123a00	func	ActorStorage	(world + 0x1c48, out) -> out[0] = storage, actor list at storage + 0xd0	Mods/Coop/native/netplay.c:57
+0x124a70	func	ActorStore	(world + 0x1c48) -> actor storage	Mods/Coop/native/netplay/03_log_sync.c:682
+0x1251c0	code	HasTalk	second branch (conversation 0x12a890)	Mods/Coop/native/netplay/34_interior_loot.c:17
+0x12a890	func	ConvStart	ConvStart	Mods/Coop/native/netplay/33_interior_conv.c:7
+0x12ca50	func	ConvCurrent	ConvCurrent	Mods/Coop/native/netplay/02_select_camera_skip.c:338
+0x1332b0	func	InteractTable	(world + 0x1c48) -> table of the interactable components	Mods/Coop/native/netplay/34_interior_loot.c:14
+0x134440	func	CameraOf	PtsInputSystem: PtsInputSystem	Mods/Coop/native/netplay/02_select_camera_skip.c:133,Mods/Coop/native/netplay/04_aim.c:247
+0x134d20	func	ConvContinue	ConvContinue	Mods/Coop/native/netplay/02_select_camera_skip.c:337
+0x13a520	func	CanEndDay	CanEndDay	Mods/Coop/native/netplay/30_end_day.c:7
+0x13bc10	func	SignalEmit	(signal, arg*): calls every listener	Mods/Coop/native/netplay/21_map_mission.c:11
+0x13c0b0	func	QueueScriptCall	queues a global Lua call on the map script queue	Mods/CheatMenu/CheatMenuMod.cs:71
+0x13f410	func	AddItem	AddItem	Mods/Coop/native/netplay/24_gop.c:27
+0x13fca0	func	RemoveItem	RemoveItem	Mods/Coop/native/netplay/24_gop.c:26
+0x140920	func	SellPrice	(campaign, inventory entry): GiveMoney(sell price), returns it; the UI calls it before RemoveItem	Mods/Coop/native/netplay/24_gop.c:29
+0x141f50	func	TakeMoney	TakeMoney	Mods/Coop/native/netplay/24_gop.c:28
+0x1421d0	func	SetMoney	SetMoney	Mods/Coop/native/netplay/22_map_digest.c:169
+0x142680	func	TakeFragments	(campaign, int n): fragments -= n (S: the UI checks cost <= [CrewState + 0x18c] itself)	Mods/Coop/native/netplay/24_gop_progress.c:14
+0x142c10	func	UnequipAll	(campaign, item): item off every crewmate's weapon / utility slots	Mods/Coop/native/netplay/24_gop.c:32
+0x142f30	func	EquipU	EquipU	Mods/Coop/native/netplay/24_gop.c:24
+0x151760	func	SignalEmitBool	SignalEmitBool	Mods/Coop/native/netplay/29_interior.c:37
+0x1520a0	func	PopupShow	PopupShow	Mods/Coop/native/netplay/02_select_camera_skip.c:665
+0x15cac0	func	ConvAnswer	ConvAnswer	Mods/Coop/native/netplay/02_select_camera_skip.c:339
+0x166110	func	TextFind	TextFind	Mods/Coop/native/netplay/06_request.c:309
+0x18d8f0	func	PtrReset	PtrReset	Mods/Coop/native/netplay/03_log_sync.c:695
+0x197b70	func	EquipW	(loadout ui, &persona view, item, x): loadout UI's weapon pick; commit inline at 0x197c6b..0x197cb0	Mods/Coop/native/netplay/24_gop.c:30
+0x1a7fb2	code	CogEraseCaller	its erase (turn off)	Mods/Coop/native/netplay/24_gop.c:108
+0x1a8209	code	CogInsertCaller	the cog UI's insert (turn on)	Mods/Coop/native/netplay/24_gop.c:107
+0x1ad6c0	func	SetupCommit	SetupCommit	Mods/Coop/native/netplay/35_map_setup.c:20
+0x1ad940	func	SetupAssign	SetupAssign	Mods/Coop/native/netplay/35_map_setup.c:21
+0x1adae0	func	SetupUnassign	SetupUnassign	Mods/Coop/native/netplay/35_map_setup.c:22
+0x1b0fc0	func	SetupBack	SetupBack	Mods/Coop/native/netplay/35_map_setup.c:23
+0x1bd130	func	PauseSystem	PauseSystem	Mods/Coop/native/netplay/12_menu_session.c:24
+0x1bd2d7	code	PauseLoadRestoreButton	pause menu SetEnabled(HasRestorePoint())	docs/EXE_NOTES.md
+0x1cfc20	func	SkipMode	SkipMode	Mods/Coop/native/netplay/02_select_camera_skip.c:126
+0x1cfdb0	func	SkipUpdate	SkipUpdate	Mods/Coop/native/netplay/02_select_camera_skip.c:189
+0x26c990	lua	Lua_FindEntityWithName	Lua binding FindEntityWithName	tools/re/lua_bindings.tsv
+0x26ca80	lua	Lua_FindEntityWithDefinition	Lua binding FindEntityWithDefinition	tools/re/lua_bindings.tsv
+0x26cb40	lua	Lua_GetEntityPosition	Lua binding GetEntityPosition	tools/re/lua_bindings.tsv
+0x26cbc0	lua	Lua_GetNamedEntityPosition	Lua binding GetNamedEntityPosition	tools/re/lua_bindings.tsv
+0x26cd10	lua	Lua_SetEntityPosition	Lua binding SetEntityPosition	tools/re/lua_bindings.tsv
+0x26cde0	lua	Lua_GetEntityDirection	Lua binding GetEntityDirection	tools/re/lua_bindings.tsv
+0x26ce60	lua	Lua_SetEntityDirection	Lua binding SetEntityDirection	tools/re/lua_bindings.tsv
+0x26d230	lua	Lua_GetEntityName	Lua binding GetEntityName	tools/re/lua_bindings.tsv
+0x26d2e0	lua	Lua_EntityIsNamed	Lua binding EntityIsNamed	tools/re/lua_bindings.tsv
+0x26d380	lua	Lua_GetEntityDefinition	Lua binding GetEntityDefinition	tools/re/lua_bindings.tsv
+0x26d3f0	lua	Lua_EntityHasDefinition	Lua binding EntityHasDefinition	tools/re/lua_bindings.tsv
+0x26d460	lua	Lua_IsQuestLocked	Lua binding IsQuestLocked	tools/re/lua_bindings.tsv
+0x26d4e0	lua	Lua_IsQuestActive	Lua binding IsQuestActive	tools/re/lua_bindings.tsv
+0x26d520	lua	Lua_IsQuestCompleted	Lua binding IsQuestCompleted	tools/re/lua_bindings.tsv
+0x26d560	lua	Lua_AdvanceQuestObjective	Lua binding AdvanceQuestObjective	tools/re/lua_bindings.tsv
+0x26d5c0	lua	Lua_CompleteQuest	Lua binding CompleteQuest	tools/re/lua_bindings.tsv
+0x26d5f0	lua	Lua_ActivateQuest	Lua binding ActivateQuest	tools/re/lua_bindings.tsv
+0x26d640	lua	Lua_SetCameraTarget	Lua binding SetCameraTarget	tools/re/lua_bindings.tsv
+0x26d700	lua	Lua_HoldCamera	Lua binding HoldCamera	tools/re/lua_bindings.tsv
+0x26d7d0	lua	Lua_SetCameraTargetEntity	Lua binding SetCameraTargetEntity	tools/re/lua_bindings.tsv
+0x26d8a0	lua	Lua_ClearCameraTarget	Lua binding ClearCameraTarget	tools/re/lua_bindings.tsv
+0x26d900	lua	Lua_CameraPanTo	Lua binding CameraPanTo	tools/re/lua_bindings.tsv
+0x26dac0	lua	Lua_CameraPanToEntity	Lua binding CameraPanToEntity	tools/re/lua_bindings.tsv
+0x26df00	lua	Lua_CameraFixedTimePanTo	Lua binding CameraFixedTimePanTo	tools/re/lua_bindings.tsv
+0x26e0c0	lua	Lua_UnlockBountyRegion	Lua binding UnlockBountyRegion	tools/re/lua_bindings.tsv
+0x26e160	lua	Lua_IsPersistentSwitchToggled	Lua binding IsPersistentSwitchToggled	tools/re/lua_bindings.tsv
+0x26e2c0	lua	Lua_RemoveItem	Lua binding RemoveItem	tools/re/lua_bindings.tsv
+0x26e320	lua	Lua_PlayMovie	Lua binding PlayMovie	tools/re/lua_bindings.tsv
+0x26e490	lua	Lua_StartConversation	Lua binding StartConversation	tools/re/lua_bindings.tsv
+0x26e4f0	lua	Lua_Wait	Lua binding Wait	tools/re/lua_bindings.tsv
+0x26e5f0	lua	Lua_FadeOut	Lua binding FadeOut	tools/re/lua_bindings.tsv
+0x26e630	lua	Lua_FadeIn	Lua binding FadeIn	tools/re/lua_bindings.tsv
+0x26e670	lua	Lua_SpawnSpecialEffectOnEntity	Lua binding SpawnSpecialEffectOnEntity	tools/re/lua_bindings.tsv
+0x26ea40	lua	Lua_SpawnSpecialEffectOnNamedEntity	Lua binding SpawnSpecialEffectOnNamedEntity	tools/re/lua_bindings.tsv
+0x26ee30	lua	Lua_SpawnSpecialEffectOnWorldPosition	Lua binding SpawnSpecialEffectOnWorldPosition	tools/re/lua_bindings.tsv
+0x26efe0	lua	Lua_OverrideEntityTexture	Lua binding OverrideEntityTexture	tools/re/lua_bindings.tsv
+0x26f2f0	func	RegisterCommonLua	registers common Lua bindings (StartConversation, GiveItem...)	docs/EXE_NOTES.md
+0x274c50	func	LuaStateCreate	creates the Lua state; opens all standard libs	docs/EXE_NOTES.md
+0x279840	func	LogosSystemStateUpdate	plays logo movies (vtable slot 4)	Mods/QuickStart/QuickStart.cs:8,docs/EXE_NOTES.md
+0x279894	code	LogoCount	LogoCount	Mods/Coop/native/netplay/11_scene.c:615
+0x2799c3	code	MainMenuStateCreate	creates MainMenuState after logos	Mods/QuickStart/QuickStart.cs:9
+0x27ec60	func	TraceSystem	(world) -> the system the trace code wants first: what the modifier passes	Mods/Coop/native/netplay/03_log_sync.c:693
+0x27ee00	func	AnimStore	(world + 0x1c48) -> animation storage	Mods/Coop/native/netplay/03_log_sync.c:684
+0x2bd030	func	RecastIndex	RecastIndex	Mods/Coop/native/netplay/01_state.c:352
+0x2fa390	func	HasPickup	HasPickup	Mods/Coop/native/netplay/34_interior_loot.c:15
+0x30aaa0	func	HasDoor	first branch of 0x444100 (0x4447f0)	Mods/Coop/native/netplay/34_interior_loot.c:16
+0x316c80	lua	Lua_EndMissionInVictory	Lua binding EndMissionInVictory	tools/re/lua_bindings.tsv
+0x316d20	lua	Lua_EndMissionInDefeat	Lua binding EndMissionInDefeat	tools/re/lua_bindings.tsv
+0x316dc0	lua	Lua_EndMissionInstant	Lua binding EndMissionInstant	tools/re/lua_bindings.tsv
+0x316e70	lua	Lua_ExitMissionToHomeBase	Lua binding ExitMissionToHomeBase	tools/re/lua_bindings.tsv
+0x316e90	lua	Lua_ExitMissionToWorldMap	Lua binding ExitMissionToWorldMap	tools/re/lua_bindings.tsv
+0x316eb0	lua	Lua_EndCredits	Lua binding EndCredits	tools/re/lua_bindings.tsv
+0x316ed0	lua	Lua_GetPlayerFaction	Lua binding GetPlayerFaction	tools/re/lua_bindings.tsv
+0x316f10	lua	Lua_GetEnemyFaction	Lua binding GetEnemyFaction	tools/re/lua_bindings.tsv
+0x3170a0	lua	Lua_GetCurrentFaction	Lua binding GetCurrentFaction	tools/re/lua_bindings.tsv
+0x3171f0	lua	Lua_SetCurrentFactionDone	Lua binding SetCurrentFactionDone	tools/re/lua_bindings.tsv
+0x317270	lua	Lua_NewObjective	Lua binding NewObjective	tools/re/lua_bindings.tsv
+0x3173b0	lua	Lua_ProgressObjective	Lua binding ProgressObjective	tools/re/lua_bindings.tsv
+0x317490	lua	Lua_ProgressNamedObjective	Lua binding ProgressNamedObjective	tools/re/lua_bindings.tsv
+0x3177f0	lua	Lua_FailNamedObjective	Lua binding FailNamedObjective	tools/re/lua_bindings.tsv
+0x317b80	lua	Lua_CompleteObjective	Lua binding CompleteObjective	tools/re/lua_bindings.tsv
+0x317c10	lua	Lua_CompleteNamedObjective	Lua binding CompleteNamedObjective	tools/re/lua_bindings.tsv
+0x317f30	lua	Lua_IsObjectiveComplete	Lua binding IsObjectiveComplete	tools/re/lua_bindings.tsv
+0x318020	lua	Lua_IsNamedObjectiveComplete	Lua binding IsNamedObjectiveComplete	tools/re/lua_bindings.tsv
+0x318190	lua	Lua_IsNamedObjectiveActive	Lua binding IsNamedObjectiveActive	tools/re/lua_bindings.tsv
+0x318300	lua	Lua_IsActor	Lua binding IsActor	tools/re/lua_bindings.tsv
+0x318360	lua	Lua_IsActorHostile	Lua binding IsActorHostile	tools/re/lua_bindings.tsv
+0x3184a0	lua	Lua_GetActorFaction	Lua binding GetActorFaction	tools/re/lua_bindings.tsv
+0x3185c0	lua	Lua_SetActorFaction	Lua binding SetActorFaction	tools/re/lua_bindings.tsv
+0x318690	lua	Lua_SetActorHealth	Lua binding SetActorHealth	tools/re/lua_bindings.tsv
+0x318720	lua	Lua_SetActorMaxHealth	Lua binding SetActorMaxHealth	tools/re/lua_bindings.tsv
+0x3187a0	lua	Lua_GetActorHealth	Lua binding GetActorHealth	tools/re/lua_bindings.tsv
+0x318800	lua	Lua_GetActorMaxHealth	Lua binding GetActorMaxHealth	tools/re/lua_bindings.tsv
+0x318860	lua	Lua_SetActorAlert	Lua binding SetActorAlert	tools/re/lua_bindings.tsv
+0x318920	lua	Lua_SetActorCamper	Lua binding SetActorCamper	tools/re/lua_bindings.tsv
+0x3189c0	lua	Lua_GetAllActors	Lua binding GetAllActors	tools/re/lua_bindings.tsv
+0x318ac0	lua	Lua_GetAlertActors	Lua binding GetAlertActors	tools/re/lua_bindings.tsv
+0x318bd0	lua	Lua_GetActorsWithFaction	Lua binding GetActorsWithFaction	tools/re/lua_bindings.tsv
+0x318d10	lua	Lua_GetFriendlyActors	Lua binding GetFriendlyActors	tools/re/lua_bindings.tsv
+0x318e50	lua	Lua_GetEnemyActors	Lua binding GetEnemyActors	tools/re/lua_bindings.tsv
+0x319050	lua	Lua_GetAllCovers	Lua binding GetAllCovers	tools/re/lua_bindings.tsv
+0x319210	lua	Lua_OverrideHat	Lua binding OverrideHat	tools/re/lua_bindings.tsv
+0x319360	lua	Lua_OverrideWeapon	Lua binding OverrideWeapon	tools/re/lua_bindings.tsv
+0x319450	lua	Lua_RemoveWeaponAttachment	Lua binding RemoveWeaponAttachment	tools/re/lua_bindings.tsv
+0x319500	lua	Lua_ClearOverrideHat	Lua binding ClearOverrideHat	tools/re/lua_bindings.tsv
+0x3195c0	lua	Lua_MoveActorTo	Lua binding MoveActorTo	tools/re/lua_bindings.tsv
+0x319ae0	lua	Lua_MoveActorToNamed	Lua binding MoveActorToNamed	tools/re/lua_bindings.tsv
+0x319f20	lua	Lua_MoveActorRelative	Lua binding MoveActorRelative	tools/re/lua_bindings.tsv
+0x31a9d0	lua	Lua_SnapActorToGround	Lua binding SnapActorToGround	tools/re/lua_bindings.tsv
+0x31acf0	lua	Lua_IsActionsOngoing	Lua binding IsActionsOngoing	tools/re/lua_bindings.tsv
+0x31ad10	lua	Lua_WaitForActionsToFinish	Lua binding WaitForActionsToFinish	tools/re/lua_bindings.tsv
+0x31ae20	lua	Lua_RelocateTeam	Lua binding RelocateTeam	tools/re/lua_bindings.tsv
+0x31b6e0	lua	Lua_SpawnActorsAtEntrance	Lua binding SpawnActorsAtEntrance	tools/re/lua_bindings.tsv
+0x31bfd0	lua	Lua_SpawnCrewmatesAtEntrance	Lua binding SpawnCrewmatesAtEntrance	tools/re/lua_bindings.tsv
+0x31c5a0	lua	Lua_AddModifier	Lua binding AddModifier	tools/re/lua_bindings.tsv
+0x31c650	lua	Lua_RemoveModifier	Lua binding RemoveModifier	tools/re/lua_bindings.tsv
+0x31c960	lua	Lua_HasModifier	Lua binding HasModifier	tools/re/lua_bindings.tsv
+0x31cc00	lua	Lua_ForceActorIdle	Lua binding ForceActorIdle	tools/re/lua_bindings.tsv
+0x31cf80	lua	Lua_DisableAI	Lua binding DisableAI	tools/re/lua_bindings.tsv
+0x31d230	lua	Lua_EnableAI	Lua binding EnableAI	tools/re/lua_bindings.tsv
+0x31d4d0	lua	Lua_AddOffTurnAI	Lua binding AddOffTurnAI	tools/re/lua_bindings.tsv
+0x31d580	lua	Lua_ResetActionUses	Lua binding ResetActionUses	tools/re/lua_bindings.tsv
+0x31da80	lua	Lua_ResetActionCooldown	Lua binding ResetActionCooldown	tools/re/lua_bindings.tsv
+0x31df80	lua	Lua_GetAllEntities	Lua binding GetAllEntities	tools/re/lua_bindings.tsv
+0x31e080	lua	Lua_IsCover	Lua binding IsCover	tools/re/lua_bindings.tsv
+0x31e0f0	lua	Lua_EnableTurret	Lua binding EnableTurret	tools/re/lua_bindings.tsv
+0x31e420	lua	Lua_EnableNamedTurret	Lua binding EnableNamedTurret	tools/re/lua_bindings.tsv
+0x31e9b0	lua	Lua_DisableTurret	Lua binding DisableTurret	tools/re/lua_bindings.tsv
+0x31ec60	lua	Lua_DisableNamedTurret	Lua binding DisableNamedTurret	tools/re/lua_bindings.tsv
+0x31efe0	lua	Lua_GetEntityCountInRooms	Lua binding GetEntityCountInRooms	tools/re/lua_bindings.tsv
+0x31f540	lua	Lua_SpawnEntity	Lua binding SpawnEntity	tools/re/lua_bindings.tsv
+0x31f760	lua	Lua_DestroyEntity	Lua binding DestroyEntity	tools/re/lua_bindings.tsv
+0x31f7b0	lua	Lua_KillObject	Lua binding KillObject	tools/re/lua_bindings.tsv
+0x31fa50	lua	Lua_ClearPosition	Lua binding ClearPosition	tools/re/lua_bindings.tsv
+0x320900	lua	Lua_SpawnCrewmate	Lua binding SpawnCrewmate	tools/re/lua_bindings.tsv
+0x3209f0	lua	Lua_EntityIsCrewmate	Lua binding EntityIsCrewmate	tools/re/lua_bindings.tsv
+0x320aa0	lua	Lua_IsCrewmateInParty	Lua binding IsCrewmateInParty	tools/re/lua_bindings.tsv
+0x320ac0	lua	Lua_RegisterHealthPointTrigger	Lua binding RegisterHealthPointTrigger	tools/re/lua_bindings.tsv
+0x320be0	lua	Lua_TriggerReinforcements	Lua binding TriggerReinforcements	tools/re/lua_bindings.tsv
+0x320c20	lua	Lua_AnimationTrigger	Lua binding AnimationTrigger	tools/re/lua_bindings.tsv
+0x320cb0	lua	Lua_AnimationInput	Lua binding AnimationInput	tools/re/lua_bindings.tsv
+0x320d40	lua	Lua_AnimationWait	Lua binding AnimationWait	tools/re/lua_bindings.tsv
+0x320e60	lua	Lua_SetAlarmActive	Lua binding SetAlarmActive	tools/re/lua_bindings.tsv
+0x320ef0	lua	Lua_IsAlarmActive	Lua binding IsAlarmActive	tools/re/lua_bindings.tsv
+0x320f00	lua	Lua_SetAlarmTier	Lua binding SetAlarmTier	tools/re/lua_bindings.tsv
+0x320fb0	lua	Lua_ChangeAlarmTier	Lua binding ChangeAlarmTier	tools/re/lua_bindings.tsv
+0x3210c0	lua	Lua_GetNamedPoint	Lua binding GetNamedPoint	tools/re/lua_bindings.tsv
+0x3211c0	lua	Lua_IsNamedPointInCamera	Lua binding IsNamedPointInCamera	tools/re/lua_bindings.tsv
+0x321300	lua	Lua_UnlockDoorImmediate	Lua binding UnlockDoorImmediate	tools/re/lua_bindings.tsv
+0x321390	lua	Lua_UnlockNamedDoorImmediate	Lua binding UnlockNamedDoorImmediate	tools/re/lua_bindings.tsv
+0x321880	lua	Lua_IsDoorOpen	Lua binding IsDoorOpen	tools/re/lua_bindings.tsv
+0x3218e0	lua	Lua_ActivateSwitchImmediate	Lua binding ActivateSwitchImmediate	tools/re/lua_bindings.tsv
+0x321b80	lua	Lua_ActivateNamedSwitchImmediate	Lua binding ActivateNamedSwitchImmediate	tools/re/lua_bindings.tsv
+0x322010	lua	Lua_DisableSwitch	Lua binding DisableSwitch	tools/re/lua_bindings.tsv
+0x3222c0	lua	Lua_DisableNamedSwitch	Lua binding DisableNamedSwitch	tools/re/lua_bindings.tsv
+0x322610	lua	Lua_EnableSwitch	Lua binding EnableSwitch	tools/re/lua_bindings.tsv
+0x3228c0	lua	Lua_EnableNamedSwitch	Lua binding EnableNamedSwitch	tools/re/lua_bindings.tsv
+0x322c10	lua	Lua_DisablePersistentSwitch	Lua binding DisablePersistentSwitch	tools/re/lua_bindings.tsv
+0x323080	lua	Lua_EnablePersistentSwitch	Lua binding EnablePersistentSwitch	tools/re/lua_bindings.tsv
+0x323440	lua	Lua_LockDoorImmediate	Lua binding LockDoorImmediate	tools/re/lua_bindings.tsv
+0x3234d0	lua	Lua_LockNamedDoorImmediate	Lua binding LockNamedDoorImmediate	tools/re/lua_bindings.tsv
+0x323b30	lua	Lua_OpenDoorImmediate	Lua binding OpenDoorImmediate	tools/re/lua_bindings.tsv
+0x323c80	lua	Lua_OpenNamedDoorImmediate	Lua binding OpenNamedDoorImmediate	tools/re/lua_bindings.tsv
+0x324120	lua	Lua_CloseDoorImmediate	Lua binding CloseDoorImmediate	tools/re/lua_bindings.tsv
+0x3241b0	lua	Lua_CloseNamedDoorImmediate	Lua binding CloseNamedDoorImmediate	tools/re/lua_bindings.tsv
+0x324590	lua	Lua_FakeOpenDoor	Lua binding FakeOpenDoor	tools/re/lua_bindings.tsv
+0x3248a0	lua	Lua_FakeOpenNamedDoor	Lua binding FakeOpenNamedDoor	tools/re/lua_bindings.tsv
+0x324c90	lua	Lua_IsThereAnyFallingEntities	Lua binding IsThereAnyFallingEntities	tools/re/lua_bindings.tsv
+0x324da0	lua	Lua_EnableEntranceReinforcements	Lua binding EnableEntranceReinforcements	tools/re/lua_bindings.tsv
+0x324de0	lua	Lua_DisableEntranceReinforcements	Lua binding DisableEntranceReinforcements	tools/re/lua_bindings.tsv
+0x324e20	lua	Lua_EnableEntranceEvacuation	Lua binding EnableEntranceEvacuation	tools/re/lua_bindings.tsv
+0x324e60	lua	Lua_DisableEntranceEvacuation	Lua binding DisableEntranceEvacuation	tools/re/lua_bindings.tsv
+0x324ea0	lua	Lua_HideFOWInRoom	Lua binding HideFOWInRoom	tools/re/lua_bindings.tsv
+0x325260	lua	Lua_HideFOWByMarker	Lua binding HideFOWByMarker	tools/re/lua_bindings.tsv
+0x3254a0	lua	Lua_EnableGatherZone	Lua binding EnableGatherZone	tools/re/lua_bindings.tsv
+0x325550	lua	Lua_CallFunctionDelayed	Lua binding CallFunctionDelayed	tools/re/lua_bindings.tsv
+0x3257a0	lua	Lua_TutorialClearRestrictions	Lua binding TutorialClearRestrictions	tools/re/lua_bindings.tsv
+0x325820	lua	Lua_TutorialSetRestrictions	Lua binding TutorialSetRestrictions	tools/re/lua_bindings.tsv
+0x326c00	lua	Lua_TutorialShowInstructions	Lua binding TutorialShowInstructions	tools/re/lua_bindings.tsv
+0x326ce0	lua	Lua_TutorialClearInstructions	Lua binding TutorialClearInstructions	tools/re/lua_bindings.tsv
+0x326d80	lua	Lua_TutorialHighlight	Lua binding TutorialHighlight	tools/re/lua_bindings.tsv
+0x326e40	lua	Lua_TutorialHighlightNamed	Lua binding TutorialHighlightNamed	tools/re/lua_bindings.tsv
+0x327200	lua	Lua_TutorialClearHighlights	Lua binding TutorialClearHighlights	tools/re/lua_bindings.tsv
+0x3272f0	lua	Lua_TutorialActionOverlayVisibility	Lua binding TutorialActionOverlayVisibility	tools/re/lua_bindings.tsv
+0x327380	lua	Lua_TutorialPopup	Lua binding TutorialPopup	tools/re/lua_bindings.tsv
+0x3273f0	lua	Lua_SaveCheckpoint	Lua binding SaveCheckpoint ALSO: Lua_SaveCheckpoint_Impl: Lua SaveCheckpoint tactics i	tools/re/lua_bindings.tsv,docs/EXE_NOTES.md
+0x327410	lua	Lua_GetSelectedActor	Lua binding GetSelectedActor	tools/re/lua_bindings.tsv
+0x327450	lua	Lua_GetPlayerTargetingAction	Lua binding GetPlayerTargetingAction	tools/re/lua_bindings.tsv
+0x327510	lua	Lua_GetActorAimDirection	Lua binding GetActorAimDirection	tools/re/lua_bindings.tsv
+0x3275d0	lua	Lua_CameraPanToNamed	Lua binding CameraPanToNamed	tools/re/lua_bindings.tsv
+0x327bc0	lua	Lua_IsCameraSequenceActive	Lua binding IsCameraSequenceActive	tools/re/lua_bindings.tsv
+0x327bf0	lua	Lua_WaitForCameraSequenceToFinish	Lua binding WaitForCameraSequenceToFinish	tools/re/lua_bindings.tsv
+0x327c30	lua	Lua_IsCutsceneSkipRequested	Lua binding IsCutsceneSkipRequested	tools/re/lua_bindings.tsv
+0x327c40	lua	Lua_SetCutsceneUnskippable	Lua binding SetCutsceneUnskippable	tools/re/lua_bindings.tsv
+0x327c70	lua	Lua_PlayMusic	Lua binding PlayMusic	tools/re/lua_bindings.tsv
+0x327ce0	lua	Lua_PlayMusicOnce	Lua binding PlayMusicOnce	tools/re/lua_bindings.tsv
+0x327d30	lua	Lua_PlayLingeringHeroMusicOnce	Lua binding PlayLingeringHeroMusicOnce	tools/re/lua_bindings.tsv
+0x327d80	lua	Lua_ResetMusic	Lua binding ResetMusic	tools/re/lua_bindings.tsv
+0x327de0	lua	Lua_StopMissionMusic	Lua binding StopMissionMusic	tools/re/lua_bindings.tsv
+0x327e10	lua	Lua_ResumeMissionMusic	Lua binding ResumeMissionMusic	tools/re/lua_bindings.tsv
+0x327e40	lua	Lua_SuppressMusicVolume	Lua binding SuppressMusicVolume	tools/re/lua_bindings.tsv
+0x327ed0	lua	Lua_RestoreMusicVolume	Lua binding RestoreMusicVolume	tools/re/lua_bindings.tsv
+0x327f10	lua	Lua_ShowPictureMessage	Lua binding ShowPictureMessage	tools/re/lua_bindings.tsv
+0x3280a0	lua	Lua_HidePictureMessage	Lua binding HidePictureMessage	tools/re/lua_bindings.tsv
+0x328110	lua	Lua_ShowBanner	Lua binding ShowBanner	tools/re/lua_bindings.tsv
+0x328190	lua	Lua_SetWorldMapEncounterLocked	Lua binding SetWorldMapEncounterLocked	tools/re/lua_bindings.tsv
+0x328320	lua	Lua_GiveItem	Lua binding GiveItem	tools/re/lua_bindings.tsv
+0x3287c0	lua	Lua_SetHat	Lua binding SetHat	tools/re/lua_bindings.tsv
+0x328870	lua	Lua_AddManualCounter	Lua binding AddManualCounter	tools/re/lua_bindings.tsv
+0x328940	lua	Lua_AddTimerCounter	Lua binding AddTimerCounter	tools/re/lua_bindings.tsv
+0x328a10	lua	Lua_AddScalingTimerCounter	Lua binding AddScalingTimerCounter	tools/re/lua_bindings.tsv
+0x328cc0	lua	Lua_RemoveCounter	Lua binding RemoveCounter	tools/re/lua_bindings.tsv
+0x328d60	lua	Lua_ReplaceCounter	Lua binding ReplaceCounter	tools/re/lua_bindings.tsv
+0x328e40	lua	Lua_AddChildCounter	Lua binding AddChildCounter	tools/re/lua_bindings.tsv
+0x328f20	lua	Lua_SetCounter	Lua binding SetCounter	tools/re/lua_bindings.tsv
+0x329060	lua	Lua_SetCounterMax	Lua binding SetCounterMax	tools/re/lua_bindings.tsv
+0x329110	lua	Lua_IncrementCounter	Lua binding IncrementCounter	tools/re/lua_bindings.tsv
+0x3291c0	lua	Lua_DecrementCounter	Lua binding DecrementCounter	tools/re/lua_bindings.tsv
+0x329270	lua	Lua_IncrementCounterMax	Lua binding IncrementCounterMax	tools/re/lua_bindings.tsv
+0x329320	lua	Lua_DecrementCounterMax	Lua binding DecrementCounterMax	tools/re/lua_bindings.tsv
+0x3293d0	lua	Lua_HasCounter	Lua binding HasCounter	tools/re/lua_bindings.tsv
+0x3294e0	lua	Lua_GetDifficulty	Lua binding GetDifficulty	tools/re/lua_bindings.tsv
+0x3296b0	lua	Lua_ChangeMission	Lua binding ChangeMission	tools/re/lua_bindings.tsv
+0x3296e0	lua	Lua_GetAllRecruitedCrewmatePersonas	Lua binding GetAllRecruitedCrewmatePersonas	tools/re/lua_bindings.tsv
+0x329770	lua	Lua_ExhaustCrew	Lua binding ExhaustCrew	tools/re/lua_bindings.tsv
+0x329a50	lua	Lua_GetRoamingEntity	Lua binding GetRoamingEntity	tools/re/lua_bindings.tsv
+0x329a80	lua	Lua_ReplaceRoamingEntity	Lua binding ReplaceRoamingEntity	tools/re/lua_bindings.tsv
+0x329da0	lua	Lua_StopRoamingEntity	Lua binding StopRoamingEntity	tools/re/lua_bindings.tsv
+0x329dc0	lua	Lua_SetPatchLightsEnabled	Lua binding SetPatchLightsEnabled	tools/re/lua_bindings.tsv
+0x329de0	lua	Lua_SetScriptedEnvironmentOverride	Lua binding SetScriptedEnvironmentOverride	tools/re/lua_bindings.tsv
+0x329df0	lua	Lua_SpawnSpecialEffectOnNamedPoint	Lua binding SpawnSpecialEffectOnNamedPoint	tools/re/lua_bindings.tsv
+0x32a230	lua	Lua_SpawnWorldText	Lua binding SpawnWorldText	tools/re/lua_bindings.tsv
+0x32a6b0	lua	Lua_YesNoPopup	Lua binding YesNoPopup	tools/re/lua_bindings.tsv
+0x32a700	func	RegisterTacticsLua	registers tactics mission Lua bindings (167)	docs/EXE_NOTES.md
+0x371160	global	MapRigidTable	RigidPhysicsComponent table of an entity store	Mods/Coop/native/netplay/19_map_enemies.c:10
+0x376e30	func	TraceMake	TraceMake	Mods/Coop/native/netplay/03_log_sync.c:692
+0x377290	func	TraceAim	TraceAim	Mods/Coop/native/netplay/03_log_sync.c:694
+0x37c100	func	ActorPose	ActorPose	Mods/Coop/native/netplay/10_world.c:139
+0x3896d0	func	SimUpdate	ActionQueueUpdate: ActorSimulator queue update, calle	Mods/Coop/native/netplay.c:54,docs/EXE_NOTES.md
+0x38b9b0	func	RequestAction	RequestAction	Mods/Coop/native/netplay.c:53,docs/EXE_NOTES.md
+0x38e1e0	func	IsActionsOngoing	bool (ActorSimulator *) — Lua IsActionsOngoing	Mods/Coop/native/netplay.c:56
+0x38ee50	func	RecastSkip	RecastSkip	Mods/Coop/native/netplay/09_watch.c:635
+0x390930	func	SpendPoints	SpendPoints	Mods/Coop/native/netplay/05_wait_move.c:153
+0x390a90	func	SpendAction	SpendAction	Mods/Coop/native/netplay/05_wait_move.c:152
+0x390e20	func	EndActor	EndActor	Mods/Coop/native/netplay/05_wait_move.c:19
+0x391e30	func	ActionExecute	action execution (ActionStarted event, pre-simulating outcome)	docs/EXE_NOTES.md
+0x3a2ba0	func	EvacZones	EvacZones	Mods/Coop/native/netplay/09_watch.c:111
+0x3a2c90	func	EvacCount	EvacCount	Mods/Coop/native/netplay/09_watch.c:112
+0x3a3000	func	GatherCheck	GatherCheck	Mods/Coop/native/netplay/09_watch.c:149
+0x3ac704	code	ObjectiveFailPopup	objective fail popup checks HasRestorePoint	docs/EXE_NOTES.md
+0x402800	func	CrewSpawn	CrewSpawn	Mods/Coop/native/netplay/21_map_mission.c:217
+0x4099f0	func	SpawnReinf	SpawnReinf	Mods/Coop/native/netplay/11_scene.c:58
+0x40aae0	func	SpawnEntrance	SpawnEntrance	Mods/Coop/native/netplay/11_scene.c:59
+0x4166e0	func	EvacSystem	EvacSystem	Mods/Coop/native/netplay/09_watch.c:110
+0x425518	code	VendorBuy	"after the entry's ""test dl, dl; je"": dl is set here"	Mods/Coop/native/netplay/24_gop.c:25
+0x43ac30	func	EnemyTurn	EnemyTurn	Mods/Coop/native/netplay/02_select_camera_skip.c:658
+0x43be40	func	AiOrderExecutor	AI order executor	docs/EXE_NOTES.md
+0x444100	func	Pickup	Pickup	Mods/Coop/native/netplay/34_interior_loot.c:13
+0x4487b0	func	AiStep	AiStep	Mods/Coop/native/netplay/02_select_camera_skip.c:651
+0x455060	func	OutcomeSimulate	OutcomeSimulator: runs WorldUpdate with fixed step	docs/EXE_NOTES.md
+0x455eb0	func	PlayerTurnSimulatorBase	PlayerTurnSimulator code start (bot/action selection)	docs/EXE_NOTES.md
+0x458780	func	ConfirmByTargetType	PlayerTurnSimulator confirm by target type	docs/EXE_NOTES.md
+0x458e20	func	PtsPickAction	PtsPickAction	Mods/Coop/native/netplay/04_aim.c:239
+0x4592b0	code	PtsMoveInteract	player confirm: move/interact action request	docs/MULTIPLAYER.md:51
+0x4595c0	code	PtsShot	player confirm: shot with angle	docs/MULTIPLAYER.md:51
+0x459c40	func	PtsSelected	PtsSelected	Mods/Coop/native/netplay/05_wait_move.c:151
+0x459ec0	func	PtsUsable	PtsUsable	Mods/Coop/native/netplay/09_watch.c:633
+0x45a770	func	SelectFirst	SelectFirst	Mods/Coop/native/netplay/09_watch.c:328
+0x45ac50	func	CanSelect	CanSelect	Mods/Coop/native/netplay/01_state.c:587
+0x45ad80	func	PtsRecast	PtsRecast	Mods/Coop/native/netplay/09_watch.c:636
+0x45bb20	func	PtsWait	PtsWait	Mods/Coop/native/netplay/05_wait_move.c:150
+0x45bee0	func	PlayerTurnOver	PlayerTurnOver	Mods/Coop/native/netplay/09_watch.c:109
+0x47e720	func	CtxInitA	(ctx, scene, data, x): stores the campaign wrapper in ctx's service slot	Mods/Coop/native/netplay/24_gop.c:42
+0x480a10	func	WorldUpdate	WorldUpdate	Mods/Coop/native/netplay/10_world.c:120
+0x480b77	code	TimeScaleStore	store of time scale to game+0x1b70 (Turbo hook)	Mods/Turbo/Turbo.cs:19,docs/EXE_NOTES.md
+0x4845d0	func	BeginFaction	BeginFaction	Mods/Coop/native/netplay/09_watch.c:500
+0x484c60	func	TurnOver	TurnOver	Mods/Coop/native/netplay/09_watch.c:485
+0x484f60	func	FactionDone	FactionDone	Mods/Coop/native/netplay.c:55
+0x488bb0	func	SceneCreate	SceneCreate	Mods/Coop/native/netplay/02_select_camera_skip.c:675
+0x49f1d0	func	PersUpUi	(ui): commit on the selected upgrade	Mods/Coop/native/netplay/24_gop_progress.c:12
+0x49fbc0	func	PersUpSel	(ui, out): writes 2 pointers (V: disasm 0x49fbc0), out[1] = 0 if none	Mods/Coop/native/netplay/24_gop_progress.c:13
+0x55b790	func	RefreshCrew	(CrewState, &persona view)	Mods/Coop/native/netplay/24_gop.c:33
+0x561ae0	func	LoadSlots	SlotLoading: profile slot loading (cmp r14d,3 @0x561d	Mods/Coop/native/netplay/11_scene.c:597,docs/EXE_NOTES.md
+0x561d20	code	SlotLoopCmp	cmp r14d, count (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:31
+0x561d70	func	SetProfile	SetProfile	Mods/Coop/native/netplay/11_scene.c:595
+0x561e10	func	CurrentSlotGetter	clamps Session.CurrentProfile to 0..2	Mods/MoreSlots/MoreSlots.cs:34
+0x561f23	code	CurrentSlotClamp	mov eax,count-1 (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:36
+0x563760	func	ProfileVectorAlloc	allocates profile vector new(3*0x108)	Mods/MoreSlots/MoreSlots.cs:26
+0x5637b5	code	ProfileAllocSize	add rax,size (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:28
+0x5637c9	code	ProfileAllocCount	mov edx,count (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:29
+0x564bc0	func	AnimComp	AnimComp	Mods/Coop/native/netplay/10_world.c:387
+0x565890	func	AnimInput	AnimInput	Mods/Coop/native/netplay/03_log_sync.c:696
+0x5716b0	func	MapDestroy	BaseEntitySimulator::DestroyEntity: deferred, flushed at the start of the map update	Mods/Coop/native/netplay/20_map_spawn.c:15
+0x5731b0	func	CamUpdate	CamUpdate	Mods/Coop/native/netplay/10_world.c:222
+0x575bc0	func	CameraTarget	CameraTarget	Mods/Coop/native/netplay/02_select_camera_skip.c:36
+0x57c4d0	func	Skinned	Skinned	Mods/Coop/native/netplay/10_world.c:140
+0x58fbce	code	OptionsControlsTab	Options Controls tab build	docs/EXE_NOTES.md
+0x58fd53	code	OptionsGraphicsTab	Options Graphics tab build	docs/EXE_NOTES.md
+0x5901a9	code	OptionsAudioTab	Options Audio tab build	docs/EXE_NOTES.md
+0x5904a4	code	OptionsGameTab	Options Game tab build	docs/EXE_NOTES.md
+0x590e63	code	OptionsCommonExit	Options menu common exit	docs/EXE_NOTES.md
+0x5913f0	func	MenuAddCheckbox	AddCheckbox (no step)	docs/EXE_NOTES.md
+0x591c10	func	MenuAddChoice	choice list (cursor)	docs/EXE_NOTES.md
+0x592720	func	MenuAddSlider	AddSlider(menu, group, &key, &label, &hint, optional step)	docs/EXE_NOTES.md
+0x594390	func	MenuLanguageHeaders	language headers	docs/EXE_NOTES.md
+0x5b3808	code	ParseSaveRestorePoints	parses GameConstants.SaveRestorePoints into constants+0x84	docs/EXE_NOTES.md
+0x5e8550	func	LuaRequire	"custom require(""X""): loads Lua/X.lua from the bundle"	docs/EXE_NOTES.md
+0x5e8910	func	RegisterBaseLua	base Lua functions: print, LogInfo, RandomInt, Color	docs/EXE_NOTES.md
+0x5ee040	func	MenuUpdate	MenuUpdate	Mods/Coop/native/netplay/11_scene.c:593
+0x5eebe0	func	LoadingGame	LoadingGame	Mods/Coop/native/netplay/11_scene.c:596
+0x5f0370	func	MainMenuBuild	main menu build (slot loop cmp ebx,3)	docs/EXE_NOTES.md
+0x5f1610	func	SlotFill	SlotFill	Mods/Coop/native/netplay/13_install.c:60
+0x5f9de0	func	CursorNode	CursorNode	Mods/Coop/native/netplay/05_wait_move.c:236
+0x5fa900	func	SlotUpdate	SlotUpdate	Mods/Coop/native/netplay/01_state.c:489
+0x608da0	func	AimUpdate	TacticsTargetUiUpdate: TacticsTargetUI aim mode, ever	Mods/Coop/native/netplay/03_log_sync.c:681,docs/EXE_NOTES.md
+0x66e300	lua	Lua_TutorialPopup_2	Lua binding TutorialPopup	tools/re/lua_bindings.tsv
+0x66e360	lua	Lua_TutorialShowInstructions_2	Lua binding TutorialShowInstructions	tools/re/lua_bindings.tsv
+0x66e420	lua	Lua_TutorialClearInstructions_2	Lua binding TutorialClearInstructions	tools/re/lua_bindings.tsv
+0x66e4c0	lua	Lua_GetPlayer	Lua binding GetPlayer	tools/re/lua_bindings.tsv
+0x66e4f0	lua	Lua_GetEntityWorldMapDepth	Lua binding GetEntityWorldMapDepth	tools/re/lua_bindings.tsv
+0x66e570	lua	Lua_GetEnemyShips	Lua binding GetEnemyShips	tools/re/lua_bindings.tsv
+0x66ec20	lua	Lua_FindMissionEntity	Lua binding FindMissionEntity	tools/re/lua_bindings.tsv
+0x66ed20	lua	Lua_SpawnEntity_2	Lua binding SpawnEntity	tools/re/lua_bindings.tsv
+0x66f0f0	lua	Lua_SpawnEntityAtNamed	Lua binding SpawnEntityAtNamed	tools/re/lua_bindings.tsv
+0x66f690	lua	Lua_SpawnMission	Lua binding SpawnMission	tools/re/lua_bindings.tsv
+0x66fdd0	lua	Lua_DestroyEntity_2	Lua binding DestroyEntity	tools/re/lua_bindings.tsv
+0x66fe20	lua	Lua_RespawnSpawned	Lua binding RespawnSpawned	tools/re/lua_bindings.tsv
+0x66fe40	lua	Lua_ExploreFow	Lua binding ExploreFow	tools/re/lua_bindings.tsv
+0x66ff50	lua	Lua_ExploreFowAtNamed	Lua binding ExploreFowAtNamed	tools/re/lua_bindings.tsv
+0x670390	lua	Lua_SetHomeBar	Lua binding SetHomeBar	tools/re/lua_bindings.tsv
+0x670a40	lua	Lua_RemoveHomeBar	Lua binding RemoveHomeBar	tools/re/lua_bindings.tsv
+0x6712d0	lua	Lua_MoveWorldMapActorTo	Lua binding MoveWorldMapActorTo	tools/re/lua_bindings.tsv
+0x6715f0	lua	Lua_StopWorldMapActor	Lua binding StopWorldMapActor	tools/re/lua_bindings.tsv
+0x6718d0	lua	Lua_SetActorHealth_2	Lua binding SetActorHealth	tools/re/lua_bindings.tsv
+0x671c00	lua	Lua_RefillAirTank	Lua binding RefillAirTank	tools/re/lua_bindings.tsv
+0x671c80	lua	Lua_SetInfiniteCameraDistance	Lua binding SetInfiniteCameraDistance	tools/re/lua_bindings.tsv
+0x671f20	lua	Lua_StartIntermission	Lua binding StartIntermission	tools/re/lua_bindings.tsv
+0x671fc0	lua	Lua_DisablePersistentSwitch_2	Lua binding DisablePersistentSwitch	tools/re/lua_bindings.tsv
+0x672070	lua	Lua_EnablePersistentSwitch_2	Lua binding EnablePersistentSwitch	tools/re/lua_bindings.tsv
+0x672120	lua	Lua_SetAggro	Lua binding SetAggro	tools/re/lua_bindings.tsv
+0x6723d0	lua	Lua_GiveItem_2	Lua binding GiveItem	tools/re/lua_bindings.tsv
+0x672870	lua	Lua_SaveCheckpoint_2	Lua binding SaveCheckpoint	tools/re/lua_bindings.tsv
+0x672890	lua	Lua_DisableCheckpoint	Lua binding DisableCheckpoint	tools/re/lua_bindings.tsv
+0x6728b0	lua	Lua_SaveGame	Lua binding SaveGame	tools/re/lua_bindings.tsv
+0x6728d0	lua	Lua_PlayMusic_2	Lua binding PlayMusic	tools/re/lua_bindings.tsv
+0x672940	lua	Lua_PlayLingeringHeroMusicOnce_2	Lua binding PlayLingeringHeroMusicOnce	tools/re/lua_bindings.tsv
+0x6729e0	lua	Lua_ResetMusic_2	Lua binding ResetMusic	tools/re/lua_bindings.tsv
+0x672a30	lua	Lua_GetDifficulty_2	Lua binding GetDifficulty	tools/re/lua_bindings.tsv
+0x672bf0	lua	Lua_StopCombat	Lua binding StopCombat	tools/re/lua_bindings.tsv
+0x672c10	lua	Lua_GetSnakeBodyChild	Lua binding GetSnakeBodyChild	tools/re/lua_bindings.tsv
+0x673070	lua	Lua_AddSubEntity	Lua binding AddSubEntity	tools/re/lua_bindings.tsv
+0x673550	lua	Lua_HighlightBoost	Lua binding HighlightBoost	tools/re/lua_bindings.tsv
+0x6735e0	func	RegisterWorldMapLua	registers world map Lua bindings	docs/EXE_NOTES.md
+0x695620	func	MapBehaviorUpdate	WorldMapBehaviorSimulator (+ 0x3d8)	Mods/Coop/native/netplay/19_map_enemies.c:13
+0x69cf30	func	EncounterAt	(encSim, float xy[2], depth): best active encounter whose radius (def + 0x88) holds xy, or NULL	Mods/Coop/native/netplay/25_map_loot.c:12
+0x69e2d0	func	StartEncounter	StartEncounter	Mods/Coop/native/netplay/25_map_loot.c:11
+0x6a52a0	func	SetupConfirm	SetupConfirm	Mods/Coop/native/netplay/35_map_setup.c:19
+0x6a6ec0	func	MapEnemyUpdate	WorldMapEnemySimulator update (mapSim + 0x3b8)	Mods/Coop/native/netplay/19_map_enemies.c:11
+0x6bcec0	func	MapSpawn	WorldMapEntitySimulator: create + activate (Lua SpawnEntity uses 0x6bcdc0 + 0x5715d0)	Mods/Coop/native/netplay/20_map_spawn.c:14
+0x6bcf10	func	MapSetDepth	WorldMapEntitySimulator::SetEntityDepth	Mods/Coop/native/netplay/20_map_spawn.c:17
+0x6bdc10	func	MapMoveUpdate	WorldMapMovementSimulator (+ 0x3c0)	Mods/Coop/native/netplay/19_map_enemies.c:12
+0x6c5ab0	func	MapRegionCheck	region check, called every map frame	Mods/CheatMenu/CheatMenuMod.cs:71
+0x6cdc00	func	MapScriptUpdate	WorldMapScriptSimulator (+ 0x3a8): worldmap.lua triggers	Mods/Coop/native/netplay/19_map_enemies.c:14
+0x6d1c50	func	CtxInitB	the other scene kind, same	Mods/Coop/native/netplay/24_gop.c:43
+0x6d3350	func	MapUpdate	MapUpdate	Mods/Coop/native/netplay/16_map_probe.c:10
+0x6d33de	code	MapUpdateRegionCheckCall	call site of RegionCheck in WorldMapSimulator::Update	Mods/CheatMenu/CheatMenuMod.cs:71
+0x6e80c0	func	InfoLoadout	(mission_info_ui, 1): what the info window's loadout button does; no-op unless [mi+0x20] (info shown	Mods/Coop/native/netplay/35_map_setup.c:24
+0x6eb6a0	func	MapUiCtor	MapUiCtor	Mods/Coop/native/netplay/28_map_status.c:8
+0x6ef420	func	MapUiOpen	MapUiOpen	Mods/Coop/native/netplay/12_menu_session.c:97
+0x717fb0	func	DebugObjectCtor	debug object ctor (UI/debug.me)	docs/EXE_NOTES.md
+0x719d00	func	DlcDefsLoad	creates mods from Definitions/dlc.xml	docs/EXE_NOTES.md
+0x71a670	func	ModMount	mod mounting	docs/EXE_NOTES.md
+0x729970	func	TextLookup	localization key lookup	docs/EXE_NOTES.md
+0x729bc0	func	LanguageLoad	loads Language/<lang>.csv and <lang>_*.csv	docs/EXE_NOTES.md
+0x742d10	func	MapDefinition	Lua GetEntityDefinition	Mods/Coop/native/netplay/16_map_probe.c:12
+0x7433e0	func	MapExists	EntityStore (store, id) -> bool	Mods/Coop/native/netplay/20_map_spawn.c:16
+0x747ff0	func	LabelSetText	LabelSetText	Mods/Coop/native/netplay/01_state.c:517,Mods/Coop/native/netplay/13_install.c:61
+0x74d400	func	PanelClear	clears a UI panel	docs/EXE_NOTES.md
+0x750b70	func	PlayCue	PlayCue	Mods/Coop/native/netplay/26_marks.c:20
+0x7535b0	func	LayoutDirty	LayoutDirty	Mods/Coop/native/netplay/12_menu_session.c:25
+0x7536b0	func	FindChild	FindChild	Mods/Coop/native/netplay/01_state.c:490
+0x7e8710	func	ModActivate	mod activation	docs/EXE_NOTES.md
+0x7e9dfc	code	CreateWindowCall	call site of SDL_CreateWindow	Mods/MapCoop/MapCoopMod.cs:15
+0x7f4d18	code	GamepadPollLoop	all gamepads polled in one loop	docs/EXE_NOTES.md
+0x7f84a0	func	DesktopModHandlerCreate	creates imf::DesktopModHandler when Bundle/Core mounted	docs/EXE_NOTES.md
+0x7f8a7a	code	SdlInitCall	call site of SDL_Init (Coop dll load hook)	Mods/Coop/CoopShared.cs:22
+0x7f9520	func	SdlEventPoll	SDL events handling	docs/EXE_NOTES.md
+0x85a6a0	func	LuaPushLString	lua_pushlstring (static Lua 5.4)	docs/EXE_NOTES.md
+0x85a7f0	func	LuaPushCClosure	lua_pushcclosure	docs/EXE_NOTES.md
+0x85ae20	func	LuaSetTable	lua_settable/rawset (approx)	docs/EXE_NOTES.md
+0x85b620	func	LuaNewUserdataUv	lua_newuserdatauv	docs/EXE_NOTES.md
+0xa05748	func	OpNew	OpNew	Mods/Coop/native/netplay/06_request.c:310
+0xa08489	func	DynCast	DynCast	Mods/Coop/native/netplay/01_state.c:518,Mods/Coop/native/netplay/13_install.c:62
+0xb47180	global	IatLoadLibraryA	IAT slot LoadLibraryA	Mods/Coop/CoopShared.cs:22,Mods/MapCoop/MapCoopMod.cs:15
+0xb47800	global	IatGetMouseState	IAT slot GetMouseState	Mods/Coop/native/swh2coop.c:39
+0xb47830	global	IatControllerGetAxis	IAT slot ControllerGetAxis	Mods/Coop/native/swh2coop.c:40
+0xb47860	global	IatPollEvent	IAT slot PollEvent	Mods/Coop/native/swh2coop.c:41
+0xb47870	global	IatSdlInit	IAT slot SDL_Init	Mods/Coop/CoopShared.cs:22
+0xb478b8	global	IatControllerGetButton	IAT slot ControllerGetButton	Mods/Coop/native/swh2coop.c:42
+0xb478f8	global	IatCreateWindow	IAT slot SDL_CreateWindow	Mods/MapCoop/MapCoopMod.cs:15
+0xb47930	global	IatGetKeyboardState	IAT slot GetKeyboardState	Mods/Coop/native/swh2coop.c:43
+0xb77420	global	LogoMovieTable	1-entry logo movie table (Movies/logo_thunderful)	docs/EXE_NOTES.md
+0xb7ae40	global	LuaLibTable	table of standard libs opened (inlined luaL_openlibs)	docs/EXE_NOTES.md
+0xb80218	global	SeqCameraPan	CameraPan sequence type	docs/EXE_NOTES.md
+0xb802f8	global	SeqGeneric	Generic sequence type	docs/EXE_NOTES.md
+0xb80378	global	SeqScriptedCameraPan	ScriptedCameraPan sequence type	docs/EXE_NOTES.md
+0xb803b8	global	SeqPlayMovie	PlayMovie sequence type	docs/EXE_NOTES.md
+0xb943a8	global	SeqWait	Wait sequence type	docs/EXE_NOTES.md
+0xb948a0	vtable	LogosSystemStateVtable	LogosSystemState vtable	docs/EXE_NOTES.md
+0xb9e558	global	SeqDefeat	Defeat sequence type	docs/EXE_NOTES.md
+0xb9e640	global	SeqIntermissionCutscene	IntermissionCutscene sequence type	docs/EXE_NOTES.md
+0xb9e7e0	global	SeqProjectile	Projectile sequence type	docs/EXE_NOTES.md
+0xb9e8e0	global	SeqVictory	Victory sequence type	docs/EXE_NOTES.md
+0xbc13b8	vtable	DLCDebugMenuVtable	imf::DLCDebugMenu vtable	docs/EXE_NOTES.md
+0xbc19d8	vtable	DebugMenuVtable	imf::DebugMenu vtable	docs/EXE_NOTES.md
+0xe6cd90	global	RttiWidget	RttiWidget	Mods/Coop/native/netplay/01_state.c:519,Mods/Coop/native/netplay/13_install.c:63
+0xe6cdb8	global	RttiLabel	RttiLabel	Mods/Coop/native/netplay/01_state.c:520,Mods/Coop/native/netplay/13_install.c:64
+0xe9fbe8	global	TextTable	TextTable	Mods/Coop/native/netplay/06_request.c:308,docs/EXE_NOTES.md
+0xe9fbf0	global	SettingsGlobal	settings object (mutex + hash)	docs/EXE_NOTES.md
+0xea19c1	global	SlotsLoaded	SlotsLoaded	Mods/Coop/native/netplay/11_scene.c:598
+0xea19d0	global	CursorOffset	pointer to the tuning values; + 0xc44 / ALSO: PersCostTable: data: pointer to the upgrade table; co	Mods/Coop/native/netplay/05_wait_move.c:237,Mods/Coop/native/netplay/24_gop_progress.c:15
+0xea1b98	global	RngPtr	-> { u32 z, u32 w }	Mods/Coop/native/netplay.c:58
+0xea1ba8	global	TaskGlobal	global task object (vt[1]) used by logo skip	docs/EXE_NOTES.md
+0xea27f1	global	SavesDisabled	SavesDisabled	Mods/Coop/native/netplay/14_campaign.c:10
+0xea52a7	global	DebugFlag	flag never written in release	docs/EXE_NOTES.md
+0xea9068	global	FactionDoneTypeId	simulator slot of the FactionDone object (Lua SetCurrentFactionDone)	Mods/Coop/native/netplay.c:59
+0xeb07a8	global	ActionDefs	value index * 2 -> definition	Mods/Coop/native/netplay/03_log_sync.c:690
+0xeb07c0	global	ActionMap	action definitions by name: find 0xbad10(map, string_view *) -> index	Mods/Coop/native/netplay/03_log_sync.c:687
+0xeb07d8	global	ActionMapEnd	ActionMapEnd	Mods/Coop/native/netplay/03_log_sync.c:688
+0xeb07e8	global	ActionMapIdx	entries of 40 bytes, value index at + 0x20	Mods/Coop/native/netplay/03_log_sync.c:689
+0xeb3548	global	MapDefArray	-> EntityDefinition* array, 16 bytes per entry	Mods/Coop/native/netplay/20_map_spawn.c:21
+0xeb3560	global	MapDefMap	name (FNV-1a) -> slot hash map (data): +0x18 capacity, +0x28 entries of 0x28 bytes, +0x20 int index	Mods/Coop/native/netplay/20_map_spawn.c:20
+0xf2a000	global	TurboSection	VA of Turbo .swh2 section appended to exe (not a real symbol)	Mods/Turbo/Turbo.cs:26

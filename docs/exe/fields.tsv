@@ -1,0 +1,34 @@
+struct	offset	type	name	note	source
+SCENE	0x1078	int	PlayerDepth	player sim writes it via SetEntityDepth on Q/E	Mods/Coop/native/netplay/20_map_spawn.c:22
+MapScene	0x488	obj	MissionSignal	mission signal; scene = [[mapSim+0x340]+0x10]	Mods/Coop/native/netplay/21_map_mission.c:12
+IngameSystemState	0xa0	obj	MissionData	mission data pointer (0xca280: rdi = state+0xa0)	Mods/Coop/native/netplay/21_map_mission.c:21
+IngameSystemState	0x5a0	obj	MissionCrew	mission crew	Mods/Coop/native/netplay/21_map_mission.c:22
+WorldMapSimulator	0x340	ptr	EncSim	encSim; encSim+0x10 = map scene	Mods/Coop/native/netplay/25_map_loot.c:13
+MapUi	0xc0	obj	Hud	map UI HUD	Mods/Coop/native/netplay/28_map_status.c:9
+MapScene	0xd88	obj	ExitToMap	exit to map	Mods/Coop/native/netplay/29_interior.c:38
+TacticsWorld	0x468	ptr	ConversationSimulator	world -> ConversationSimulator	Mods/Coop/native/netplay/33_interior_conv.c:9
+Sequence	0x90	obj	Skip	sequence skip	Mods/Coop/native/netplay/33_interior_conv.c:11
+Sequence	0xc	u32	Flags	flags; bit 0x40000 = done (SEQ_DONE_FLAG)	Mods/Coop/native/netplay/33_interior_conv.c:10
+TacticsWorld	0x1c48	obj	Store	entity/component storage (actors, interactables, anims)	Mods/Coop/native/netplay/34_interior_loot.c:18
+TacticsWorld	0x398	ptr	InteractableSimulator	world -> InteractableSimulator (0x4810dd)	Mods/Coop/native/netplay/34_interior_loot.c:19
+Target	0x28	obj	SIZE	sizeof(Target) (variant of 6 simple types)	Mods/Coop/native/netplay.c:61
+PlayerInput	0x104	obj	AimInput	aim input block at +0x104	Mods/Coop/native/netplay/04_aim.c:248
+PlayerInput	0x30	obj	AimInputLen	length of aim input block (0x30)	Mods/Coop/native/netplay/04_aim.c:249
+Component	0x18	ptr	NodeComponent	node + 0x18 = component, shared header first	Mods/Coop/native/netplay/17_map_watch.c:8
+PositionComponent	0x10	float	XY	x,y floats at +0x10	Mods/Coop/native/netplay/16_map_probe.c:11
+WorldMapDepthComponent	0x10	int	Depth	depth	Mods/Coop/native/netplay/20_map_spawn.c
+TacticsWorld	0x1b70	float	TimeScale	time scale written each frame; dt multiplier	docs/EXE_NOTES.md
+Actor	0xe0	float	AimAngleX	aim angle (+0xe0/+0xe4)	docs/EXE_NOTES.md:176
+Actor	0xe4	float	AimAngleY	aim angle	docs/EXE_NOTES.md:176
+Actor	0xf8	obj	SightLine	sight line	docs/EXE_NOTES.md:176
+GameConstants	0x84	int	SaveRestorePoints	default 2	docs/EXE_NOTES.md
+GameState	0x4b8	obj	RestorePoints	HasRestorePoint(state+0x4b8)	docs/EXE_NOTES.md
+GameState	0xf08	obj	CheckpointRequest	Lua SaveCheckpoint request	docs/EXE_NOTES.md
+CrewState	0x260	obj	Inventory	inventory (InvFind, EquipHat)	Mods/Coop/native/netplay/24_gop.c
+CrewState	0x7e0	obj	CogRecords	cog records (CogRec)	Mods/Coop/native/netplay/24_gop.c:34
+CrewState	0x18c	int	Fragments	fragments	Mods/Coop/native/netplay/24_gop_progress.c:14
+WorldMapSimulator	0x3d8	obj	BehaviorSim	WorldMapBehaviorSimulator	Mods/Coop/native/netplay/19_map_enemies.c:13
+WorldMapSimulator	0x3a8	obj	ScriptSim	WorldMapScriptSimulator	Mods/Coop/native/netplay/19_map_enemies.c:14
+WorldMapSimulator	0x3b8	obj	EnemySim	WorldMapEnemySimulator	Mods/Coop/native/netplay/19_map_enemies.c:11
+WorldMapSimulator	0x3c0	obj	MovementSim	WorldMapMovementSimulator	Mods/Coop/native/netplay/19_map_enemies.c:12
+Actor	0x288	str	WeaponName	weapon name (or +0x268)	Mods/Coop/native/netplay/03_log_sync.c:686

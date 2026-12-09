@@ -22,7 +22,8 @@ The game's own debug menu was removed from the release build. This mod brings ch
 1. Unpack into the game folder (`SteamWorld Heist 2\Mods\CheatMenu\mod.json`) or use Vortex.
 2. In NE Mod Loader & Manager tick *NE Cheat Menu* and click **Apply to game**.
 3. Click **Cheats…** in the loader and keep the window open while you play (hotkeys work while the game has focus).
-   Cheats work inside missions; the window shows whether a mission is running.
+   Cheats work inside missions; the window shows whether a mission is running. On the world map only giving items
+   (incl. ship abilities) and Start mission work (the mission icon appears next to the ship).
 
 Command line: `swh2 cheat win`, `swh2 cheat god on`, `swh2 cheat give <item_id>`, `swh2 cheat mission <mission_id>`, `swh2 cheat status`.
 
@@ -60,7 +61,8 @@ Works together with other mods: the loader merges every mod's Lua hooks.
 1. Распакуйте в папку игры (`SteamWorld Heist 2\Mods\CheatMenu\mod.json`) или через Vortex.
 2. В NE Mod Loader & Manager отметьте *NE Cheat Menu* и нажмите **Apply to game**.
 3. Нажмите **Cheats…** в загрузчике и не закрывайте окно, пока играете (горячие клавиши работают, когда игра в фокусе).
-   Читы работают внутри миссий; окно показывает, идёт ли миссия.
+   Читы работают внутри миссий; окно показывает, идёт ли миссия. На карте мира работают только выдача предметов
+   (в т.ч. способности корабля) и запуск миссии (значок миссии появляется рядом с кораблём).
 
 Командная строка: `swh2 cheat win`, `swh2 cheat god on`, `swh2 cheat give <item_id>`, `swh2 cheat mission <mission_id>`, `swh2 cheat status`.
 

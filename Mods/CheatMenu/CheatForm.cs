@@ -84,7 +84,7 @@ public sealed class CheatForm : Form
             MaximumSize = new Size(520, 0),
             ForeColor = SystemColors.GrayText,
             Text = "The NE Cheat Menu mod must be enabled and applied to the game (Apply to game). "
-                 + "Cheats work inside missions and bars only (not on the world map). Hotkeys Ctrl+Alt+1…9 work while the game has focus.",
+                 + "Cheats work in missions and bars; on the world map only Give item, ship abilities and Start mission. Hotkeys Ctrl+Alt+1…9 work while the game has focus.",
         });
 
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 4) };
@@ -133,7 +133,7 @@ public sealed class CheatForm : Form
         root.Controls.Add(ship);
 
         var go = new Button { Text = "Start mission", AutoSize = true };
-        tips.SetToolTip(go, "In a mission/bar: leaves it and loads this one, as the game does between two story missions.");
+        tips.SetToolTip(go, "In a mission/bar: leaves it and loads this one, as the game does between two story missions. On the world map: puts the mission icon next to the ship (sail into it).");
         go.Click += (_, _) => { if (IdOf(_mission.Text) is { Length: > 0 } id) Send("mission", id); };
         var goRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
         goRow.Controls.AddRange([_mission, go]);

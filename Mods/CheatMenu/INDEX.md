@@ -7,6 +7,6 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 - `CheatForm.cs` (251) — Replacement for the cheat menu stripped from the release game: sends commands to the CheatMenu Lua mod (see CheatClient).
   12 class CheatForm · 14 record Cheat · 46 RegisterHotKey() · 47 UnregisterHotKey() · 148 HotkeyText() · 165 IdOf() · 221 OnHandleCreated() · 228 OnHandleDestroyed() · 235 WndProc()
 - `CheatMenu.csproj` (16)
-- `CheatMenuMod.cs` (109) — Cheat menu. The game's own debug menu was stripped from the release exe (docs/EXE_NOTES.md), and Lua can neither read the keyboard nor draw UI, so th…
-  19 class CheatMenuMod · 40 Apply() · 62 Resource() · 73 OpenTool() · 81 RunCommand()
-- `mod.json` (14)
+- `CheatMenuMod.cs` (159) — Cheat menu. The game's own debug menu was stripped from the release exe (docs/EXE_NOTES.md), and Lua can neither read the keyboard nor draw UI, so th…
+  20 class CheatMenuMod · 41 Apply() · 75 PatchMapTick() · 85 MapTickStub() · 108 Rel() · 109 CallBytes() · 112 Resource() · 123 OpenTool() · 131 RunCommand()
+- `mod.json` (15)

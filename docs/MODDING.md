@@ -78,7 +78,7 @@ Commands: `win` (`EndMissionInVictory`), `heal`, `kill` (`KillObject` on all ene
 `weaken` (enemies 1 HP), `alarm_off`, `give <item>` (`GiveItem(item, true)`). Toggles = own modifiers in `modifiers.xml`
 on built-in `StatusFlags`: `cheat_god` = `invulnerable, buddha`, `cheat_spinup` = `spin_up` (attack doesn't end turn),
 `cheat_freeze` = `ai_disabled`. Re-synced every second, on deploy and each turn start (catches reinforcements).
-World map: NOT supported. Tried (1.3): a `Wait(0.3)` polling loop inside a hooked `OnEnterMap` -> the game waits for `OnEnterMap` to return, so it hung on a black screen when leaving the first bar. The map has no `OnUpdate`; needs a non-blocking trigger (exe patch or another callback). Cheats.Poll was removed with it. Ship-ability buttons (give key items) only work in missions/bars. Limits: no direct money/xp.
+World map: exe patch (CheatMenuMod.PatchMapTick) — the region-check call at `0x6d33de` in WorldMapSimulator::Update goes through a stub that every 20 frames queues global Lua `OnCheatTick` like the game queues `OnEnterMap` (`0x13c0b0` QueueScriptCall(GetSystem `0xd4e00`([[mapSim+0x358]+8]), &{name,len})). The map's script queue (SequenceSimulator `0x57bb10`) is SERIAL: a Lua call that Waits blocks every later call (that is why a `Wait` loop in `OnEnterMap` hung the map load in 1.3.0). So OnCheatTick never Waits; ticks stall while a map cutscene runs. Map actions: give, mission (icon next to the ship). Limits: no direct money/xp.
 
 ### Pitfalls already hit
 - Mission sandbox has **no `pcall`/`error`/`setmetatable`/`io`/`os`/`_G`** (whitelist — EXE_NOTES). A `pcall` in the

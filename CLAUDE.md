@@ -23,7 +23,8 @@ QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory f
 | Gameplay mods / exe patches: state, tools, recipes, pitfalls | `docs/MODDING.md` |
 | Network multiplayer: design, exe internals, addresses, next steps | `docs/MULTIPLAYER.md` (log of play tests / Coop versions: `docs/history/MULTIPLAYER_LOG.md`, newest last) |
 | Co-op outside missions: world map, shared campaign, guest progression — plan + map internals | `docs/MULTIPLAYER_MAP.md` |
-| Exe reverse-engineering notes / engine Lua API | `docs/EXE_NOTES.md` / `docs/LUA_API.md` (tools in `tools/re/`) |
+| Exe knowledge base: Ghidra pseudo-C export, symbol registry (`symbols.tsv`), struct offsets, `tools/re/gh.py` | `docs/exe/README.md` (plan: `docs/plans/exe-re.md`) |
+| Exe subsystem notes (prose) / engine Lua API | `docs/EXE_NOTES.md` / `docs/LUA_API.md` (byte-level tools in `tools/re/`) |
 | Mod API (`mod.json`, `IModPlugin`) | `docs/MAKING_MODS.md` |
 | Build, deploy, packaging, setup exes, updater, releases | `docs/BUILD.md` |
 | Every file of the game (generated: `python tools/gen_file_index.py`) | `docs/FILE_INDEX.md` (grep only) |
@@ -73,6 +74,8 @@ Read game files without touching the install: `swh2 extract <dir>` or any zip li
   through the Randomizer's opt-in key item logic (`ItemShuffle.PlaceKeyItems`: only to places the `outsets.xml` story
   timeline reaches earlier). Never move missions the story needs (`Story.ProgressionMissions`).
 - Lua mods: build from the ORIGINAL pak (backup), run `tools/mods/sim_sandbox.py` before installing; mission sandbox has no pcall.
+- Exe RE: read Ghidra pseudo-C (`docs/exe/README.md`), not raw asm. Every finding (function/global meaning, struct
+  offset) goes into `docs/exe/symbols.tsv` / `fields.tsv` (`gh.py name`) at once — never re-derive a known fact.
 - Exe patches for players go in mods via `ctx.Exe.Patch(ctx.Exe.Map(rva), originalBytes, newBytes)` / `AddSection` (see
   Mods/Turbo); check a new patch on the GOG exe too (`swh2 install --dry-run` on a copy of the GOG folder).
   `tools/re/exe_patch.py` is only for prototyping; verify a port byte-for-byte against its output. Game must be closed for any install.

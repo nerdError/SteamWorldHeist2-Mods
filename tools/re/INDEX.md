@@ -6,6 +6,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   21 Build · 64 build() · 116 main()
 - `exe_patch.py` (264) — DEVELOPER TOOL. Players use the Turbo / Challenges mods in SWH2 Mod Loader (same bytes, ported to C#: Mods/Turbo/Turbo.cs, Mods/Challenges/NoCheckpoi…
   46 asm() · 50 rip_movss_xmm1_load() · 54 find_vtable() · 70 turbo_code() · 126 assemble_with_absolute() · 150 build() · 175 add_turbo() · 205 write_exe() · 212 main()
+- `gh.py` (319) — Ghidra (headless, via pyghidra) front end for the Steam SteamWorld Heist 2.exe: apply docs/exe/symbols.tsv names,
+  23 start() · 29 Session · 71 new_decompiler() · 81 decompile() · 90 read_symbols() · 97 write_symbols() · 105 apply_row() · 133 cmd_apply() · 157 cmd_name() · 177 cmd_decomp() · 194 cmd_xrefs() · 209 export_strings() · 221 export_vtables() · 243 cmd_export() · 297 main()
 - `lua_bindings.py` (54) — Extract Lua API bindings from SteamWorld Heist 2.exe.
   15 lea_target() · 21 scan()
 - `lua_bindings2.py` (52) — Second binding pattern: string_view{name,len} on stack + `lea r8, impl` + call <templated helper>.
