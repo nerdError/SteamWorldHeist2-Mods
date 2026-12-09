@@ -44,7 +44,28 @@ static int PlayGameCue(const char *name)
 }
 
 /* Always audible: the game cue is silent for some widgets/menus, so the beep runs on its own thread too. */
-static DWORD WINAPI MarkBeepThread(LPVOID unused) { (void)unused; Beep(1000, 150); return 0; }
+static DWORD WINAPI MarkBeepThread(LPVOID unused)
+{
+    (void)unused;
+    /* Beep() volume follows the Windows sound scheme (quiet); play a full-amplitude 16-bit WAV from memory instead.
+       winmm is loaded at run time because the dll links kernel32 only. */
+    enum { RATE = 44100, SAMPLES = RATE * 35 / 100, BYTES = SAMPLES * 2 };
+    static unsigned char wav[44 + BYTES];
+    typedef BOOL (WINAPI *PlaySoundAFn)(const void *, HMODULE, DWORD);
+    HMODULE winmm = LoadLibraryA("winmm.dll");
+    PlaySoundAFn play = winmm ? (PlaySoundAFn)GetProcAddress(winmm, "PlaySoundA") : NULL;
+    if (!play) { Beep(1000, 350); return 0; }
+    DWORD hdr[11] = { 0x46464952, 36 + BYTES, 0x45564157, 0x20746d66, 16, 0x00010001, RATE, RATE * 2, 0x00100002,
+                      0x61746164, BYTES };
+    memcpy(wav, hdr, 44);
+    short *s = (short *)(wav + 44);
+    for (int i = 0; i < SAMPLES; i++) {
+        int env = i < 500 ? i * 64 : (SAMPLES - i < 800 ? (SAMPLES - i) * 40 : 32000);
+        s[i] = (short)(env * sin(6.2831853 * 1000.0 * i / RATE));
+    }
+    play(wav, NULL, 0x0004 /* SND_MEMORY, synchronous */);
+    return 0;
+}
 
 /* swh2_marks.txt next to the net log: one line per mark with time and place, for the user to write a caption after it. */
 static void MarkCaptionLine(int n)
