@@ -23,7 +23,7 @@ QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory f
 | Gameplay mods / exe patches: state, tools, recipes, pitfalls | `docs/MODDING.md` |
 | Network multiplayer: design, exe internals, addresses, next steps | `docs/MULTIPLAYER.md` (log of play tests / Coop versions: `docs/history/MULTIPLAYER_LOG.md`, newest last) |
 | Co-op outside missions: world map, shared campaign, guest progression — plan + map internals | `docs/MULTIPLAYER_MAP.md` |
-| Exe knowledge base: Ghidra pseudo-C export, symbol registry (`symbols.tsv`), struct offsets, `tools/re/gh.py` | `docs/exe/README.md` (plan: `docs/plans/exe-re.md`) |
+| Exe knowledge base: Ghidra pseudo-C export, symbol registry (`symbols.tsv`), struct offsets, `tools/re/gh.py` | `docs/exe/README.md`, subsystem map `docs/exe/ARCHITECTURE.md` (plan: `docs/plans/exe-re.md`) |
 | Exe subsystem notes (prose) / engine Lua API | `docs/EXE_NOTES.md` / `docs/LUA_API.md` (byte-level tools in `tools/re/`) |
 | Mod API (`mod.json`, `IModPlugin`) | `docs/MAKING_MODS.md` |
 | Build, deploy, packaging, setup exes, updater, releases | `docs/BUILD.md` |

@@ -15,7 +15,8 @@ Goal (user 2026-12-09): understand the game so we rarely guess. Full manual unde
    excluded): gameplay 3653 / shared 5073 / engine 7808 / unknown 6625; gameplay named 10.4% (381) = progress bar.
    Key find: assert strings carry 351 studio source paths (`docs/exe/sources.tsv`); with address-neighbour inference
    they tag ~5k functions with their .cpp. 8786 auto-names applied (`gh.py apply-auto`). Method: `docs/exe/README.md`.
-4. [opus] Architecture map, thin: main loop, scene/state machine, Lua <-> C++ bridge (script queue, sequences),
+4. [opus] DONE 2026-12-09: `docs/exe/ARCHITECTURE.md` (7 subsystems, open questions per section), 54 symbols +
+   27 fields via 6 parallel swh2-re agents (export only); gameplay named 10.9%. Was: Architecture map, thin: main loop, scene/state machine, Lua <-> C++ bridge (script queue, sequences),
    save/load, UI widget tree, network-relevant state. Output `docs/exe/ARCHITECTURE.md` (subsystem -> key classes/functions
    by name) + names in symbols.tsv. Seed from classes.tsv `gameplay` + Lua bindings (~600 `Lua_*` entry points = the
    game's own API surface, best anchor).

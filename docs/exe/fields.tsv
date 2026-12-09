@@ -178,3 +178,30 @@ WorldMapSimulator	0x408	obj	WhirlpoolSim	Whirlpool sub-simulator	docs/MULTIPLAYE
 WorldMapSimulator	0x410	obj	BarkSim	Bark sub-simulator	docs/MULTIPLAYER_MAP.md:449
 ActorTalkData	0x1b0	string	Conversation	normal conversation id (MSVC std::string, len at +0x1c0); Pickup 0x444100 passes it to ConvStart	docs/history/exe_traces/2026-12-09_convstart2.jsonl
 ActorTalkData	0x1d0	string	ConversationCannotEndDayFallback	used instead of +0x1b0 when set (len +0x1e0 != 0) and CanEndDay()==0; set => actor ENDS THE DAY after the normal conversation (bartenders = "story" talk)	Definitions/entities.npc.xml BARTENDER_BASE comment; Pickup 0x444100
+ProfileState	0x00	int	state	1 = usable slot	stage4 0x562a20 decomp
+ProfileState	0x08	string	fileName	savegame_NNN.dat	stage4 0x562a20 decomp
+ProfileState	0xe0	vector	crew	CrewAssign copy	stage4 0x562a20 decomp
+Persistent	0x260	Inventory	inventory	serialized by 0xdc280	stage4 0x55c8c0 decomp
+Persistent	0x4b8	struct	restorePoints	serialized by 0x10e580; same +0x4b8 as HasRestorePoint (medium)	stage4 0x55c8c0 decomp
+flexui::Panel	0x290	ptr	parent	LayoutDirty walks it	stage4 decomp 0x7535b0
+flexui::Panel	0x2c0	u32	flags	bit2 hidden/disabled, 0x10 collected in screen list, 0x20000000 layout dirty	stage4 decomp 0x75d9e0/0x75e270/0x7535b0
+flexui::Panel	0x3c8	vec	children	16-byte shared_ptr entries, end +0x3d0	stage4 decomp 0x75dc50
+flexui::Screen	0x198	float	uiScale	from size and aspect limits	stage4 decomp 0x75dba0
+flexui::Screen	0x1b8	vec	collectedPanels	16-byte shared_ptr entries	stage4 decomp 0x75e270
+System	0xc8	SystemState*	currentState	set by SystemTransitionToState 0x7e4f90	stage4 decomp
+System	0xc0	ptr[]	renderLists	qword idx 0x18/0x19 = front/back render list, swapped each frame	stage4 decomp r007e.c:2880
+IngameSystemState	0xc0	ptr	subLevel	active level object (world map/tactics); +0x2160 tested as flag (medium)	stage4 decomp
+SystemState	0x8	System*	owner	state ctor stores param_1 at +8	stage4 decomp
+EntityStore	0x00	vector<ComponentStore*>	componentStores	index = component type id	stage4 decomp 0x742db0
+EntityStore	0x18	unordered_map	entities	key entity id (FNV-1a), node +0x20 component bitset, +0x40 alive	stage4 decomp 0x743480
+EntityStore	0x58	int	nextEntityId	++, skips 0, never reused	stage4 decomp 0x742db0
+EntityDefinition	0x50	vector	componentEntries	0x18-byte {int typeIdx, ..., +0x10 initData*}	stage4 decomp 0x742db0
+DefinitionTableBase	0x08	std::string	rootElement	xml root node name	stage4 decomp 0x7c9580
+DefinitionTableBase	0x28	std::string	itemElement	xml item node name	stage4 decomp 0x7c9580
+DefinitionTableBase	0x48	std::string	keyAttribute	e.g. "@Name"	stage4 decomp 0x7c9580
+DefinitionTableBase	0x68	vector	defs	loaded defs (+0x68 begin, +0x70 end)	stage4 decomp 0x7cc530
+Simulator	0x08	ptr	world	owning world/ctx	stage4 decomp 0x47e720
+LuaState	0x00	ptr	L	lua_State*; wrapper 0x78 bytes, one per scene	stage4 LuaStateCreate 0x274c50
+LuaState	0x48	ptr	sceneRef	Lua_Wait passes wrapper+0x48 to SeqSystem	stage4 0x470ec0 / Lua_Wait
+LuaState	0x68	ptr	tacticsScene	mission scene	stage4 0x470ec0
+TacticsScriptSimulator	0x20	ptr	luaState	LuaState wrapper	stage4 0x470ec0

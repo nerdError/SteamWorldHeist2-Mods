@@ -5,7 +5,7 @@ rva	kind	name	note	source
 0x97af0	func	OptionsExitHelper	called at options common exit	docs/EXE_NOTES.md
 0xbad10	func	MapFind	MapDefFind: (definition name map, string_view*)	Mods/Coop/native/netplay/03_log_sync.c:691,Mods/Coop/native/netplay/20_map_spawn.c:19
 0xc0f80	func	HasRestorePoint	bool HasRestorePoint(state+0x4b8); NoCheckpoints patches to false	Mods/Challenges/NoCheckpoints.cs:13,docs/EXE_NOTES.md
-0xc1390	func	MissionCrewInit	init of IngameSystemState+0x5a0 (guess)	docs/MULTIPLAYER_MAP.md:320
+0xc1390	func	IngameSystemStateCtor	(obj, sys+8, data, mode 0/2/3): IngameSystemState ctor, size 0x5b0 (was MissionCrewInit)	stage4 decomp
 0xc1ca0	func	GameInputPass	GameState input pass	docs/history/MULTIPLAYER_LOG.md:906
 0xc2080	func	GameUpdate	GameState::Update per frame; deferred save via SaveSafeCheck 0xcc360 -> SaveInMission	Mods/Coop/native/netplay/11_scene.c:591
 0xc2124	code	GameUpdateSaveCheck	GameState::Update site calling SaveSafeCheck (0xcc360) for deferred save	docs/history/MULTIPLAYER_LOG.md:25
@@ -574,10 +574,10 @@ rva	kind	name	note	source
 0x460000	code	ProjectileOriginRangeStart	projectile code range 0x460000..0x465000 = ORIGIN_PROJECTILE	Mods/Coop/native/netplay/03_log_sync.c:240
 0x462e30	code	ProjectileRequestCall	projectile caller of RequestAction (EndProjectileAction)	docs/MULTIPLAYER.md:53
 0x4647a0	code	HatSlowMoCall	SlowMoStart caller: hat	docs/EXE_NOTES.md:91
-0x470ec0	func	EventSubscribe	event subscription for Lua callbacks	docs/MULTIPLAYER.md:256
+0x470ec0	func	TacticsScriptSimulatorCtor	OpNew(0x78) LuaStateCreate + RegisterCommonLua + RegisterTacticsLua + mission script via LuaRunFile; subscribes event lambda 0x475340 on owner+0x548 (was EventSubscribe)	stage4 decomp
 0x473410	func	LuaOnActionStarted	Lua OnActionStarted handler (signal +0x1688)	docs/MULTIPLAYER.md:256
 0x473c00	func	YesNoPopupQueue	queues YesNoPopup window and returns 0 at once; unusable	docs/history/MULTIPLAYER_LOG.md:415
-0x47e720	func	CtxInitA	(ctx, scene, data, x): stores the campaign wrapper in ctx's service slot	Mods/Coop/native/netplay/24_gop.c:42
+0x47e720	func	TacticsWorldCtor	creates all tactics simulators: world[idx+1] + cached slots world[0x61..0x7b] (was CtxInitA)	stage4 decomp r0047
 0x4807af	code	QuestRewardsCallWorld	QuestRewards caller	docs/MULTIPLAYER_MAP.md:456
 0x4807d5	code	SelectActorCall	call site of PtsSelectActor/SelectFirst in world update	Mods/Coop/native/netplay/09_watch.c:324
 0x480a10	func	WorldUpdate	tactics world update per frame; calls EnemyTurn at 0x480f82	Mods/Coop/native/netplay/10_world.c:120
@@ -611,8 +611,8 @@ rva	kind	name	note	source
 0x561d70	func	SetProfile	SetProfile(slot): sets Session.CurrentProfile; used by Continue	Mods/Coop/native/netplay/11_scene.c:595
 0x561e10	func	CurrentSlotGetter	clamps Session.CurrentProfile to 0..2	Mods/MoreSlots/MoreSlots.cs:34
 0x561f23	code	CurrentSlotClamp	mov eax,count-1 (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:36
-0x5626f0	func	LogLevelUser5626f0	contains 'cmp [..], 3' that is a log level check, not slot count	docs/EXE_NOTES.md:161
-0x562a20	func	LogLevelUser562a20	contains 'cmp [..], 3' that is a log level check, not slot count	docs/EXE_NOTES.md:161
+0x5626f0	func	SaveWaitResult	"Last saved logic failed."; waits for async save result	stage4 strings 0xbabeb0
+0x562a20	func	SaveToSlot	(ctx, int slot, Summary*): magic+ver1, PersistentSerialize, achievements, CRC32 (tbl 0xb79750), async write via 0x563b20	stage4 decomp r0056 + calls.tsv
 0x563630	func	AnimCompSeed	new animation component gets a random seed (at 0x563700)	docs/history/MULTIPLAYER_LOG.md:59
 0x563760	func	ProfileVectorAlloc	allocates profile vector new(3*0x108)	Mods/MoreSlots/MoreSlots.cs:26
 0x5637b5	code	ProfileAllocSize	add rax,size (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:28
@@ -894,3 +894,57 @@ rva	kind	name	note	source
 0xeb3560	global	MapDefMap	name (FNV-1a) -> slot hash map (data): +0x18 capacity, +0x28 entries of 0x28 bytes, +0x20 int index	Mods/Coop/native/netplay/20_map_spawn.c:20
 0xf2a000	global	TurboSection	VA of Turbo .swh2 section appended to exe (not a real symbol)	Mods/Turbo/Turbo.cs:26
 0x444252	code	PickupTalkConvStart	ConvStart call for player-initiated NPC talk (id from ActorTalkData+0x1b0/+0x1d0); Lua-started convs come from 0x26e4c1 instead	docs/history/exe_traces/2026-12-09_convstart2.jsonl
+0x55c8c0	func	PersistentSerialize	Persistent::Serialize(persistent*, bytestream*); only caller SaveToSlot	stage4 decomp r0055
+0x563b20	func	SaveWriteTaskSubmit	runs save-write lambda inline on main thread (id 0xea6c14) else queues on TaskGlobal -> 0x563110	stage4 decomp r0056
+0x563110	func	SaveFileWriteTask	writes savegame .dat + achievement file; "Failed to write save data to "	stage4 strings 0xbabed0
+0x561710	func	SaveFileRead	reads one slot file, falls back to .dat.backup; caller LoadSlots	stage4 strings 0xbabe50
+0x561f70	func	DeleteProfile	"Deleting profile "; removes slot .dat/.backup	stage4 strings 0xbabe80
+0x5639c0	func	SaveFileName	builds "savegame_{:03d}.dat" for slot	stage4 strings 0xbabf60
+0x98d80	func	ByteStreamWrite	append raw bytes to bytestream (save primitive)	stage4 calls from 0x562a20
+0x98f60	func	ByteStreamWriteInt	append integer to bytestream	stage4 calls from 0x562a20
+0xb50c0	func	WriteDefRef	serialize definition reference (by name) into bytestream	stage4 calls from 0x55c8c0
+0xdc280	func	InventorySerialize	Inventory::Serialize(inv, bytestream); Persistent+0x260	stage4 calls from 0x55c8c0
+0xb79750	global	Crc32Table	CRC32 table for save checksum	stage4 0x562a20 decomp
+0x483730	func	TurnSimulator_dtor	vtable 0xba63a0 slot0	stage4 vtables.tsv
+0x456300	func	PlayerTurnSimulator_dtor	vtable 0xba5100 slot0	stage4 vtables.tsv
+0x43abe0	func	EnemyTurnSimulator_dtor	vtable 0xba41d0 slot0	stage4 vtables.tsv
+0x3894e0	func	ActorSimulator_dtor	vtable 0xb9f658 slot0	stage4 vtables.tsv
+0x6c4f70	func	WorldMapPlayerSimulator_dtor	vtable 0xbbd1a0 slot0	stage4 vtables.tsv
+0x69b600	func	WorldMapEncounterSimulator_dtor	vtable 0xbbc3e8 slot0	stage4 vtables.tsv
+0x279da0	func	Action_dtor	imf::Action base vtable 0xb94930 slot0; 36 subclass vtables 0xb94b08..0xb95200	stage4 vtables.tsv
+0x29caa0	func	MoveAction_Execute	Action vtable slot1 of MoveAction (0xb95058); start/execute (medium)	stage4 decomp r0029
+0x29d840	func	MoveAction_StepDone	Action vtable slot4: bool done check	stage4 decomp r0029
+0x48cbb0	func	TacticsSceneSerialize	tacticsscene.cpp mission-state save/load (restore points); "Invalid version", "Stored mission fow areas differ"	stage4 strings+decomp
+0x75dcc0	func	FxScreen_SetSizeSafeArea	(screen, size*, safe_rect*): size +0x178, safe +0x190, LayoutDirty root + recurse 0x75dc50	stage4 decomp r0075 fxscreen.cpp
+0x75dc50	func	FxScreen_DirtyRecurse	(screen, panel, mode): LayoutDirty if [panel+0x3c4]==mode, recurse children	stage4 decomp r0075
+0x75dba0	func	FxScreen_UpdateScale	UI scale screen+0x198 from size +0x180/+0x184, aspect limits +0x204/+0x208	stage4 decomp r0075
+0x75d9e0	func	FxScreen_HitTest	(screen, float xy*): topmost visible panel under point	stage4 decomp r0075
+0x75e270	func	FxScreen_CollectPanels	recursive add panel to list screen+0x1b8 (flag 0x10 at +0x2c0 once)	stage4 decomp r0075
+0x74e7d0	func	FxPanel_Deserialize	Panel vtable slot1; reads .me props Style/MinWidth/ClipContents/BlockMouseInput	stage4 strings 0xbc3720 xref
+0x74cd70	func	FxPanel_dtor	Panel vtable 0xbc38c8 slot0	stage4 vtables.tsv
+0xa065fc	func	CrtEntry	PE entry -> 0xa06488 -> AppMain	stage4 calls.tsv
+0x7f3780	func	AppMain	WinMain-like: Steam restart check, SDLSystem ctor 0x7f8000, then SystemRun	stage4 calls.tsv
+0x7e35b0	func	SystemRun	reads System.UpdatesPerSecond etc; first state Logos or MainMenu (byte 0xea52a6); fixed-timestep loop SystemTick per step then render 0x7a1a60	stage4 decomp r007e.c:1530,2744
+0x7e2f60	func	SystemTick	per fixed tick: TaskGlobal pump, audio 0x80e520, timers, current state update	stage4 decomp r007e
+0x7e4f90	func	SystemTransitionToState	(System*, SystemState* new): System+0xc8 = new, deletes old via vtbl[0]; "Requested TransitionToState while already transitioning"	stage4 strings systemcontext.cpp
+0xbc2888	vtable	imf::SystemState	base app state (slot0 dtor 0x73d6f0)	stage4 vtables.tsv
+0xbc29b0	vtable	imf::SystemStateWithLoadingScreen	loading-screen state base (ctor 0x73d7e0)	stage4 vtables.tsv
+0xb7ea50	vtable	IngameSystemState	size 0x5b0; ctor = MissionCrewInit 0xc1390; slot4 GameUpdate; world map/tactics/bar are sub-levels inside it	stage4 decomp
+0x742ea0	func	EntityStoreCreateByName	(store, uint* outId, string_view* defName): MapFind(MapDefMap) -> EntityDefinition*, ERROR if missing, else EntityStoreCreate 0x742db0	stage4 decomp r0074
+0x743630	func	EntityStoreClear	BaseEntityUpdate, then componentStore vtbl+0x30 on all stores, clears map	stage4 decomp r0074
+0x743140	func	EntityStoreFind	(store, id): hash lookup of entity record + alive check	stage4 decomp r0074
+0x7c9580	func	DefinitionTableBaseCtor	(table, rootElem, itemElem, keyAttr, path, phase); self-registers in DefinitionRegistry 0x7c9500	stage4 decomp r007c
+0x7c9500	func	DefinitionRegistry	accessor of global vector of 0x30-byte {table*, path string, +0x28 phase}	stage4 decomp r007c
+0x7c9760	func	DefinitionTableLoad	parses one Definitions xml into its table; callers LoadDefinitionsPhase, DlcDefsLoad	stage4 decomp r007c
+0x7cc530	func	LoadDefinitionsPhase	(ctx, phase): loads registry tables with phase==arg; entities.xml last; callers 0xd6480 0xd64c0 0x7e11a0	stage4 decomp r007c
+0x121410	func	SimulatorCtor	imf::Simulator base (vtable 0xb80788); object {vtbl, +8 world}	stage4 vtables.tsv + 0x47e720
+0xe9fbb0	global	SystemTypeIdCounter	hands out world system indices (function-static per system type)	stage4 decomp 0x47e720
+0x275220	func	LuaPopThreadRef	pop top of lua stack into LuaObject (after new thread/func push)	stage4 decomp, caller 0x13cad0
+0x2752c0	func	LuaResumeThread	lua_resume wrapper; "Failed to resume thread: "; 15 callers = event dispatchers 0x47xxxx, map 0x6cf0d0, queue 0x13cea0	stage4 strings 0xb946c8 + calls.tsv
+0x276a50	func	LuaLoadScript	load script text into env table; "Failed to load script: "	stage4 strings 0xb945f8
+0x276f60	func	LuaRunFile	(wrapper, path, env, flag): open via vfs, load+run in env; "Failed to open lua file"	stage4 strings 0xb945a8
+0x275170	func	LuaStateDestroy	frees wrapper's lua_State	stage4 0x470ec0 decomp
+0x13c790	func	ScriptQueueProcessEntry	resolves queued global function (0x5e9a10), starts coroutine via 0x13cad0	stage4 calls.tsv + decomp
+0x13cad0	func	ScriptStartCoroutine	allocs SeqList id, pushes thread, starts coroutine for a Lua function	stage4 decomp
+0x13cea0	func	ScriptResumeSequence	resume Lua thread of a queued/sequence script; "Cannot run non-function"	stage4 strings 0xb81328
+0x477400	func	TacticsEventStartCoroutine	creates coroutine for an OnXxx tactics event handler (callers 0x473450 0x474760 0x474bd0)	stage4 decomp
