@@ -473,9 +473,15 @@ end
 -- "<scene> <x> <y>"; the dll (netplay/32_ghost.c) sends it to the other game and writes the other captain's last line to
 -- swh2_ghost_in.txt "<owner> <scene> <x> <y>" (deleted 3 s after the last one). That captain is drawn as entity GHOST
 -- (crew_captain) gliding to each new position; gone with the file or in another scene.
--- E = { FindEntityWithName, GetEntityPosition, SetEntityPosition, SetEntityDirection, SpawnEntity, DestroyEntity, SpawnWorldText, Vector }.
+-- E = { FindEntityWithName, GetEntityPosition, SetEntityPosition, SetEntityDirection, SpawnEntity, DestroyEntity, SpawnWorldText, AnimationInput, Vector }.
+-- Walk animation: actor_default goes Idle<->Walk on animator input "moving" (animations.xml; not declared there, so
+-- the AnimationInput(ghost, "moving", bool) call is a guess to check in game). The name label (worldtext_speak_important
+-- fades after ~2.8 s) is spawned again every GHOST_NAME_FRAMES so it stays.
 local GHOST_OUT, GHOST_IN, GHOST = "swh2_ghost_out.txt", "swh2_ghost_in.txt", "coop_ghost"
 local ghostFrame, ghostSent, ghostTo, ghostFailed = 0, nil, nil, nil
+local ghostOwner
+local ghostRem, ghostMoving = 1, false   -- frames left to reach ghostTo; walk input last sent
+local GHOST_GLIDE_FRAMES, GHOST_NAME_FRAMES = 12, 90   -- glide: a bit longer than the 6-frame send period + network, so it never stops between updates
 local NOTICE = "swh2_notice.txt"   -- removed once shown, so an old one doesn't replay in the next scene
 local SAY = { equipu = true, equipw = true, hat = true, cog = true, buy = true, sell = true, pick = true, other = true }
 function C.ghost(scene, E)
@@ -485,7 +491,17 @@ function C.ghost(scene, E)
 	if not g then ghostTo = nil end
 	if g and ghostTo then
 		local p = E.GetEntityPosition(g)
-		E.SetEntityPosition(g, E.Vector(p.x + (ghostTo.x - p.x) * 0.2, p.y + (ghostTo.y - p.y) * 0.2))
+		local dx, dy = ghostTo.x - p.x, ghostTo.y - p.y
+		E.SetEntityPosition(g, E.Vector(p.x + dx / ghostRem, p.y + dy / ghostRem))
+		if ghostRem > 1 then ghostRem = ghostRem - 1 end
+		local moving = dx * dx + dy * dy > 4
+		if moving ~= ghostMoving and E.AnimationInput then
+			ghostMoving = moving
+			E.AnimationInput(g, "moving", moving)
+		end
+		if ghostFrame % GHOST_NAME_FRAMES == 0 and ghostOwner then
+			E.SpawnWorldText(g, "worldtext_speak_important", "coop_owner_" .. ghostOwner)
+		end
 	end
 	if ghostFrame % 6 ~= 0 then return end
 	local own = E.FindEntityWithName("captain")
@@ -512,11 +528,13 @@ function C.ghost(scene, E)
 		E.SpawnEntity("crew_captain", E.Vector(x, y), E.Vector.Right, GHOST)
 		g = E.FindEntityWithName(GHOST)
 		if not g then ghostFailed = scene; C.log("ghost: spawn failed in " .. scene); return end
+		ghostOwner, ghostMoving = owner, false
 		E.SpawnWorldText(g, "worldtext_speak_important", "coop_owner_" .. owner)
 		C.log("ghost: the other captain (player " .. owner .. ") in " .. scene .. " at " .. x .. "," .. y)
 	elseif ghostTo and math.abs(x - ghostTo.x) > 0.05 then
 		E.SetEntityDirection(g, x < ghostTo.x and E.Vector.Left or E.Vector.Right)
 	end
+	if not ghostTo or ghostTo.x ~= x or ghostTo.y ~= y then ghostRem = GHOST_GLIDE_FRAMES end
 	ghostTo = { x = x, y = y }
 	-- What the other player just did (dll MapNotice -> swh2_notice.txt "<seq> <word>"): floated over its captain.
 	local nf = io.open(file(NOTICE), "r")

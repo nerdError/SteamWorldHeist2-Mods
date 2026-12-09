@@ -9,7 +9,7 @@ do
 	function OnUpdate(...)
 		E = E or { FindEntityWithName = FindEntityWithName, GetEntityPosition = GetEntityPosition, SetEntityPosition = SetEntityPosition,
 			SetEntityDirection = SetEntityDirection, SpawnEntity = SpawnEntity, DestroyEntity = DestroyEntity,
-			SpawnWorldText = SpawnWorldText, Vector = Vector }
+			SpawnWorldText = SpawnWorldText, AnimationInput = AnimationInput, Vector = Vector }
 		if C and C.safe and C.ghost then C.safe(coopScript, C.ghost, coopScript, E) end
 		if origUpdate then return origUpdate(...) end
 	end
