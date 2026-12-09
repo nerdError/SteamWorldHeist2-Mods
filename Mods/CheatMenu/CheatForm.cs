@@ -84,7 +84,7 @@ public sealed class CheatForm : Form
             MaximumSize = new Size(520, 0),
             ForeColor = SystemColors.GrayText,
             Text = "The NE Cheat Menu mod must be enabled and applied to the game (Apply to game). "
-                 + "Mission cheats work in missions; give, mission and ship abilities also on the world map. Hotkeys Ctrl+Alt+1…9 work while the game has focus.",
+                 + "Cheats work inside missions and bars only (not on the world map). Hotkeys Ctrl+Alt+1…9 work while the game has focus.",
         });
 
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 4) };
@@ -133,14 +133,10 @@ public sealed class CheatForm : Form
         root.Controls.Add(ship);
 
         var go = new Button { Text = "Start mission", AutoSize = true };
-        tips.SetToolTip(go, "In a mission/bar: leaves it and loads this one, as the game does between two story missions. On the world map: puts the mission icon next to the ship (sail into it).");
+        tips.SetToolTip(go, "In a mission/bar: leaves it and loads this one, as the game does between two story missions.");
         go.Click += (_, _) => { if (IdOf(_mission.Text) is { Length: > 0 } id) Send("mission", id); };
         var goRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
         goRow.Controls.AddRange([_mission, go]);
-        var tp = new Button { Text = "Ship to mission", AutoSize = true };
-        tips.SetToolTip(tp, "World map only: teleports the ship next to the selected mission's icon (the mission must be on the map).");
-        tp.Click += (_, _) => { if (IdOf(_mission.Text) is { Length: > 0 } id) Send("teleport", id); };
-        goRow.Controls.Add(tp);
         root.Controls.Add(goRow);
 
         var logBox = new GroupBox { Text = "Results (swh2_cheats.log)", Dock = DockStyle.Fill, Padding = new Padding(8) };

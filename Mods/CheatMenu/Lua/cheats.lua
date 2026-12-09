@@ -113,12 +113,5 @@ function Cheats.Tick()
 	return cmds, sync or changed
 end
 
--- World map (no OnUpdate there): the map hook's polling loop calls this every ~0.3 s. Returns the commands to run.
-function Cheats.Poll()
-	frame = frame + 1
-	if frame % 7 == 1 then writeStatus() end
-	return (readCommands())
-end
-
 -- NB: never use io.popen/os.execute here: they flash a console window.
 sandbox("Cheats")

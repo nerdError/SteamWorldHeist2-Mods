@@ -46,10 +46,6 @@ public sealed class CheatMenuMod : IModPlugin, IModTool, IModCommand
         var hook = Resource("mission_hook.lua");
         int scripts = ctx.Lua.AppendToMissionScripts(script => hook.Replace("{SCRIPT}", script).TrimEnd());
 
-        const string mapFile = "Lua/WorldMap/worldmap.lua";
-        ctx.Content.WriteText(mapFile, ctx.Content.ReadText(mapFile).TrimEnd() + "\r\n\r\n" + Resource("map_hook.lua").TrimEnd().Replace("\n", "\r\n") + "\r\n",
-            bom: ctx.Content.ReadOriginal(mapFile) is [0xEF, 0xBB, 0xBF, ..]);
-
         // Text insert before the closing tag keeps the rest of modifiers.xml byte-identical.
         const string file = "Definitions/modifiers.xml", close = "</ModifierDefinitions>";
         var xml = ctx.Content.ReadText(file);
@@ -59,7 +55,7 @@ public sealed class CheatMenuMod : IModPlugin, IModTool, IModCommand
         ctx.Content.WriteText(file, xml.Insert(at, modifiers), bom: ctx.Content.ReadOriginal(file) is [0xEF, 0xBB, 0xBF, ..]);
 
         ctx.Lua.AddStrings(English, Translations);
-        ctx.Log($"CheatMenu: backend module, hooks in {scripts} mission scripts + the world map, 3 modifiers. Open it with the Cheats… button or `swh2 cheat`.");
+        ctx.Log($"CheatMenu: backend module, hooks in {scripts} mission scripts, 3 modifiers. Open it with the Cheats… button or `swh2 cheat`.");
     }
 
     /// <summary>Embedded Lua/XML source, stored with LF; the game's files use CRLF.</summary>
@@ -99,7 +95,7 @@ public sealed class CheatMenuMod : IModPlugin, IModTool, IModCommand
             if (CheatClient.Toggles.Contains(a[0]))
                 arg = arg is "on" or "1" ? "1" : arg is "off" or "0" ? "0" : throw new ArgumentException($"{a[0]}: expected on|off");
             else if (a[0] == "give" && arg == null) throw new ArgumentException("give: ITEM required");
-            else if (a[0] is "mission" or "teleport" && arg == null) throw new ArgumentException("mission/teleport: MISSION id required (e.g. west_caribbea_b_bar)");
+            else if (a[0] == "mission" && arg == null) throw new ArgumentException("mission: MISSION id required (e.g. west_caribbea_b_bar)");
             ctx.Log($"Queued '{string.Join(" ", a)}' (id {CheatClient.Send(a[0], arg)}).");
             return 0;
         }

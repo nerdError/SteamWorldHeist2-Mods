@@ -2,9 +2,7 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `cheats.lua` (125) — SWH2 CheatMenu backend: runs in the GLOBAL Lua environment (loaded from system.lua via require_global).
-  7 file() · 25 Cheats.log() · 31 Cheats.safe() · 37 Cheats.flag() · 39 readFlags() · 50 writeFlags() · 57 writeStatus() · 65 Cheats.report() · 70 Cheats.Enter() · 78 readCommands() · 107 Cheats.Tick() · 117 Cheats.Poll()
-- `map_hook.lua` (45) — ==== SWH2 CheatMenu world map (auto-appended) ==== The map has no OnUpdate: a loop started from OnEnterMap polls the command file (Cheats.Poll).
-  6 run() · 7 missionEntity() · 9 give() · 11 mission() · 16 teleport() · 24 OnEnterMap()
+- `cheats.lua` (118) — SWH2 CheatMenu backend: runs in the GLOBAL Lua environment (loaded from system.lua via require_global).
+  7 file() · 25 Cheats.log() · 31 Cheats.safe() · 37 Cheats.flag() · 39 readFlags() · 50 writeFlags() · 57 writeStatus() · 65 Cheats.report() · 70 Cheats.Enter() · 78 readCommands() · 107 Cheats.Tick()
 - `mission_hook.lua` (59) — ==== SWH2 CheatMenu (auto-appended) ====
   5 run() · 6 each() · 7 setMod() · 13 sync() · 19 win() · 20 heal() · 21 kill() · 22 weaken() · 23 alarm_off() · 24 give() · 26 mission() · 28 map() · 34 OnUpdate() · 48 OnCrewDeployed() · 54 OnFactionTurnBegin()
