@@ -3,6 +3,7 @@
 How the game is put together, subsystem -> key classes/functions. Names = `symbols.tsv` (grep there for notes);
 struct offsets = `fields.tsv`. Static analysis of the Ghidra export (stage 4 of `docs/plans/exe-re.md`); (M) = medium
 confidence, (G) = guess. Prose detail per subsystem: `docs/EXE_NOTES.md`, `docs/MULTIPLAYER.md`, `docs/MULTIPLAYER_MAP.md`.
+Per-subsystem detail (stage 5): `docs/exe/SUBSYSTEMS/` (conversations, interior, setup, maploot, turns, inventory).
 Engine namespace `imf::` (framework/code/...), game code `code/...` (source paths: `sources.tsv`).
 
 ## 1. Main loop + app states

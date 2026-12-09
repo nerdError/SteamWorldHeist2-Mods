@@ -205,3 +205,63 @@ LuaState	0x00	ptr	L	lua_State*; wrapper 0x78 bytes, one per scene	stage4 LuaStat
 LuaState	0x48	ptr	sceneRef	Lua_Wait passes wrapper+0x48 to SeqSystem	stage4 0x470ec0 / Lua_Wait
 LuaState	0x68	ptr	tacticsScene	mission scene	stage4 0x470ec0
 TacticsScriptSimulator	0x20	ptr	luaState	LuaState wrapper	stage4 0x470ec0
+ConversationSimulator	0x8	ptr	Services	owner/services; SeqSystem(+8) -> sequence list	decomp/r0012.c:9443
+ConversationSimulator	0x10	ptr	Persistent	GameState; conversation history at +0x8a0 (conversationhistory.cpp)	decomp/r0012.c:9990
+ConversationSimulator	0x20	ptr	ConversationUI	ConversationUI; [ui+0x1e4]==2 = dialogue box waiting for input	decomp/r0012.c:9800
+Sequence	0x78	ptr	ConvDefCur	conversation def block ptr (same value as +0x80 at start)	decomp/r0012.c:10070 (M)
+Sequence	0x80	ptr	ConvDef	conversation block; node vector begin [+0xa0], end [+0xa8] (unique_ptr<IConversationNode>); 8 B each	decomp/r0012.c:9777
+Sequence	0x94	int	ConvAnswerChoice	chosen answer; -1 = plain continue (ConvContinue also sets +0x98=1)	decomp/r0013.c:2875
+Sequence	0xb0	u8	ConvFlagB	copied from node+0xa0 (AutoFacing node)	decomp/r0012.c:10722 (G)
+DaySim	0x38	u8	EndDayPending	set by ConversationEndDay node; DayUpdate waits until UI sequences done then clears and calls TryEndDayUi	decomp/r0013.c:6850,r0012.c:10703
+DaySim	0x10	ptr	GameState	GameState; +0x1fc Day, +0xf8 counter, +0xfe confirmed flag	decomp/r0013.c:7062
+IngameSystemState	0x110	int	LevelKind	0-1 tactics level (1 = exit timer), 2 map, 3 = bar entry requested/fading (BarEntryEnter)	decomp/r000c.c:BarEntryEnter,GameUpdate
+IngameSystemState	0x160	float	BarTimerStart	fade timer start (set 0)	decomp/r000c.c:BarEntryEnter
+IngameSystemState	0x164	float	BarTimerLen	fade length = CursorOffset+0x8c4	decomp/r000c.c:BarEntryEnter
+IngameSystemState	0x168	float	BarTimerElapsed	GameUpdate adds dt; fires when >= start+len	decomp/r000c.c:1737
+IngameSystemState	0x528	byte	Exiting	set by ExitMissionToMapListener; GameUpdate runs exit timer while set	decomp/r000c.c:7431
+IngameSystemState	0x530	int	ExitArg	bool arg of ExitToMap signal, passed to MissionDataResetKeepCrew	decomp/r000c.c:7431
+IngameSystemState	0x580	float	ExitTimerStart	exit fade start	decomp/r000c.c:7431
+IngameSystemState	0x584	float	ExitTimerLen	exit fade length = CursorOffset+0x8c8	decomp/r000c.c:7431
+IngameSystemState	0x588	float	ExitTimerElapsed	GameUpdate adds dt	decomp/r000c.c:1768
+IngameSystemState	0xe8	ptr	mapLevel	WorldMap level (alias GameState+0xe8)	decomp/r000c.c:SaveSafeCheck
+IngameSystemState	0xf0	ptr	mapSimOwner	object passed to 0x6d3310 and read for map fade in BarEntryEnter (M)	decomp/r000c.c:BarEntryEnter
+TacticsWorld	0x1ca8	ptr	AnimInputBlockBegin	entity id list begin; Lua AnimationInput ignores ids in [0x1ca8,0x1cb0)	decomp/r0043.c:0x43fb20 (M)
+FreeRoamSimulator	0x18	ptr	world	TacticsWorld	decomp/r0043.c:0x43fb20
+FreeRoamSimulator	0x40	ptr	pathTarget	cleared on input (click-walk target)	decomp/r0044.c:0x440ec0 (G)
+Inventory	0x18	ptr	CrewState	back-pointer to owning CrewState (Inventory = CrewState+0x260)	decomp/r000d.c:7871 (InvAddItem uses [inv+0x18]+0x260)
+Inventory	0x20	int	ItemCounter	incremented per item added (InvAddItem)	decomp/r000d.c:7871
+Inventory	0x28	vector	Items	item records stride 0x30 (id, name string at +8, ..); begin +0x28 end +0x30	decomp/r0014.c:143fa0 + r000d.c InvAddItem
+Inventory	0xa0	set	OwnedHats	owned hat names; lookup InvHasHat 0xdcd20; EquipHat requires membership	decomp/r000d.c:8650
+Inventory	0x108	vector	Roster	crew entries stride 0x58 (begin +0x108, end +0x110); name string at entry+0, hat string at entry+0x30	decomp/r000d.c:8570,8700
+CrewEntry	0x00	string	PersonaName	std::string, matched by EquipHat/InvGetHat	decomp/r000d.c:8700
+CrewEntry	0x30	string	HatName	std::string hat def id; no-op write if equal; empty = no hat (EquipHat only; owned-set checked)	decomp/r000d.c:8650
+ActorHatComponent	0x220	string	HatName	hat on live actor; set via ActorSetHatComponent 0x387cd0 (triggers sprite refresh)	decomp/r0038.c:4848
+ActorHatComponent	0x240	string	OverrideHat	Lua OverrideHat string; flag byte at +0x260	decomp/r0031.c:6497
+MapScene	0xd60	ptr	EncSpawnListBegin	map-definition encounter placement array begin (+0xd68 end), iterated by MapLoadSpawner/EncounterSpawnA	r006b.c MapLoadSpawner
+MapScene	0xd10	ptr	SequenceListBegin	array of ptrs, scanned for "SequenceTelescope"/"SequenceUnlockEncounter" in MapEncounterUpdate (G)	r0069.c MapEncounterUpdate
+MapScene	0xdd8	obj	EncounterActiveSet	hash set (+0xde0 list,+0xe08 mask) of entity ids with active encounter; inserted by 0x6c2ac0/0x6c2060, queried by 0x695a70 (M)	r0069.c:4176
+MapScene	0x1080	vec_int	SpawnedEntityIds	ids of spawned encounter entities; destroyed via MapDestroy at start of EncounterSpawnC; saved/loaded by MapDataSave/Load (M)	r006a.c:5755
+Encounter	0x0	ptr	Entity	+0 -> int entity id	netplay/25_map_loot.c LootRead
+Encounter	0x8	ptr	Definition	+8 byte type: 0 mission, 2 loot	netplay/25_map_loot.c LootRead
+EncounterDefTable	0x178	size	EntrySize	world-map def entry (array at +0xd0..+0xd8): loot entry at idx*0x178+0xc0, idx = enc-comp +0x138	r0069.c:10636
+MissionInfoUi	0x28	obj	ContStd	std::function<void(bool)> small buffer (continuation set by MissionInfoShow)	decomp/r006e.c:5925
+MissionInfoUi	0x60	ptr	ContFnPtr	std::function impl ptr; !=0 means continuation present	decomp/r006e.c:5921
+MissionInfoUi	0x68	ptr	MissionDef	mission def shown (cleared on close)	decomp/r006e.c:5950
+MissionInfoUi	0x78	ptr	PanelB	child panels hidden by MissionInfoHide (0x70,0x78,0x80)	decomp/r006e.c:5861
+MissionInfoUi	0x80	ptr	LoadoutButtonBar	ui_mission_info_loadout entry in param_1[0x10]=mi+0x80 (IndicatorButtonBar)	decomp/r006e.c:5130
+EncounterStep	0x0	u8	Phase	0=show info, 1=wait for info closed + loadout done; SetupConfirm(false) resets to 0 (reopens info)	decomp/r0069.c:10913
+Panel	0x228	obj	ActivatedSignal	Activated/ActionStarted signal (SignalConnect 0x1b09b0 subscribes)	decomp/r0075.c:734
+TurnState	0x00	u8	Active	turn manager state (tm+0x18): nonzero = turn flow running; WorldUpdate gates TurnManagerSwitch on it	decomp/r0048.c:468
+TurnState	0x04	int	Round	round/turn counter; RoundStart ++ it, sets +0x20=-1, +0x24=0 (fires OnRoundBegin)	decomp/r0048.c:2328-2337
+TurnState	0x08	vec<string32>	Factions	faction name list (32-byte std::string entries; +0x10 = end)	decomp/r0048.c:3028
+TurnState	0x44	int	LastActorId	last acting actor, camera focus target of the faction-turn sequence	decomp/r0048.c:2650-2700
+TurnSim	0x08	ptr	World	owner world	decomp/r0048.c:3040
+TurnSim	0x10	ptr	Mission	mission data (+0x1c48 actor storage, +0x1cd0/+0x1cd8 live-sequence ptr vector, +0x1ca8/+0x1cb0 excluded-actor id vector)	decomp/r0048.c:3046,436
+TurnSim	0x18	ptr	TurnState	turn state	decomp/r0048.c:3042
+TurnSim	0x1c	int	SeqPriority	priority given to queued turn sequences	decomp/r0048.c:3322
+SequenceFactionTurn	0x0c	u32	Flags	bit 0x40000 = BeginFaction already fired / sequence retired	decomp/r0048.c:453
+SequenceFactionTurn	0x3c	float	Duration	must be >0 for BeginFaction to fire	decomp/r0048.c:452
+SequenceFactionTurn	0x68	u8	CameraStarted	(0xd*8) camera focus set once	decomp/r0048.c:437
+SequenceFactionTurn	0x6c	float	Countdown	seconds; WorldUpdate subtracts the step dt; <=0 -> BeginFaction(+0x70). Init = tuning(CursorOffset)+0x918 (0 after last faction)	decomp/r0048.c:2650-2700
+SequenceFactionTurn	0x70	int	NextFaction	faction index to begin	decomp/r0048.c:453
+PlayerTurnSim	0x34	u8	CrewTurnOver	set 1 by PlayerTurnOver (after evac check) before FactionDone	decomp/r0045.c:7850

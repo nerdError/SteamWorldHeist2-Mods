@@ -948,3 +948,64 @@ rva	kind	name	note	source
 0x13cad0	func	ScriptStartCoroutine	allocs SeqList id, pushes thread, starts coroutine for a Lua function	stage4 decomp
 0x13cea0	func	ScriptResumeSequence	resume Lua thread of a queued/sequence script; "Cannot run non-function"	stage4 strings 0xb81328
 0x477400	func	TacticsEventStartCoroutine	creates coroutine for an OnXxx tactics event handler (callers 0x473450 0x474760 0x474bd0)	stage4 decomp
+0x12af00	func	ConvPreUpdate	ConversationSimulator pre-step called first in ConversationUpdate	decomp/r0012.c:8810
+0x12bc20	func	ConvCaseCheck	evaluates a ConversationCase condition (If=...) for the state machine; returns bool	decomp/r0012.c:9784 (M)
+0x12cac0	func	ConvInitSeq	ConvStart tail: initialises new SequenceConversation (first node, speakers, UI)	decomp/r0012.c:8131
+0x12cd50	func	ConvSkipAll	ConvLineStateMachine calls it when seq flags bit 0x40000 (done) path; skip/cleanup	decomp/r0012.c:9771 (G)
+0x12e8e0	func	ConvAfterNode	helper after node exec (end of ConvLineTyping region)	decomp/r0012.c:10725 (G)
+0x12ec10	func	ConvAdvanceSpeak	advance past Speak/Ask node: reads node vector [seq+0x80]+0xa0 at index seq+0x88	decomp/r0012.c:9990 (M)
+0x12edb0	func	ConvNextNode	pick next node, calls 0x12fa80	decomp/r0012.c:10095 (G)
+0x12f810	func	ConvEnterNode	ConvStart tail / advance helper; starts a node	decomp/r0012.c:8131 (G)
+0x12fa80	func	ConvRunNode	runs node via 0x12f810/0x12edb0	decomp/r0012.c:10630 (G)
+0x1333b0	func	GetDaySim	ConversationSimulator -> DaySim (sub-sim +0x358 of map); EndDay node sets DaySim+0x38	decomp/r0012.c:10662 (M)
+0x13a860	func	DayBeginEndSequence	creates the day-end/BeginDay sequence (param 1 = player confirmed, 0 = forced after +0x39); [GameState+0xf8]++ , +0xfc/+0xfd=0, +0xfe=param	decomp/r0013.c:7042
+0x13b580	func	DayEndSequenceUpdate	update of the day-end sequence object; calls BeginDay 0x13bae0 (line 7401) after scene/transition	decomp/r0013.c:7401 (M)
+0x43fb20	func	FreeRoamInput	interior per-frame input: move_up/down/left/right (+click target) -> dir -> FreeRoamMove; player = TacticsWorld+0x1ed4 (was s_move_right_43fb20)	decomp/r0043.c FreeRoam sim
+0x440ec0	func	FreeRoamMove	(sim, entity, dirVec2) camera target + next nav node + queue path in TacticsNavigationSimulator	decomp/r0044.c:0x440ec0
+0x441300	func	FreeRoamPickNode	nearest nav-graph node in the input direction (FreeRoamMove helper)	decomp/r0044.c call in 0x440ec0 (G)
+0x43eff0	func	FreeRoamSimulatorVt0	imf::FreeRoamSimulator vtable 0xba4300 slot 0	vtables.tsv:4370
+0xba4300	global	vt_FreeRoamSimulator	imf::FreeRoamSimulator vtable (interior walking sim, member of TacticsWorld)	vtables.tsv:4370
+0x586570	func	CreateWorldText	WorldTextSimulator: create text at entity (Lua SpawnWorldText calls it); log "CreateWorldText specified at entity"	decomp/r0058.c:4297
+0x585d30	func	WorldTextDefLookup	WorldTextSimulator helper: def by name, called by CreateWorldText	decomp/r0058.c:4297 (G)
+0x571330	func	BaseEntitySpawn	BaseEntitySimulator spawn(sim,&id,pos,dir,scale); Lua SpawnEntity then MapSpawnActivate 0x5715d0	decomp/r0031.c:10394
+0x5717c0	func	BaseEntitySetName	BaseEntitySimulator set entity name (Lua SpawnEntity name arg)	decomp/r0031.c:10421 (M)
+0x407660	func	RoamingEntityLookup	TacticsSpawnSimulator: roaming entity def lookup; error "No roaming entity definition; check game_constants.xml"	strings.tsv:4378 (M)
+0xcb850	func	MissionDataFromState	IngameSystemState: builds MissionData (state+0xa0 names) used by BarEntryEnter before MissionDataResetKeepCrew	decomp/r000c.c:BarEntryEnter (G)
+0xc34c0	func	MissionDataRelease	IngameSystemState: releases a MissionData temp (called after MissionDataResetKeepCrew)	decomp/r000c.c (G)
+0xdaf00	func	InvGetHat	(inventory, &out string, &persona view): copies roster entry +0x30 hat name; empty string if persona unknown; only caller ItemInventoryUi 0x191c30	decomp/r000d.c:8738
+0xdcd20	func	InvHasHat	(inventory+0xa0, &hat view): owned-hat set lookup used by EquipHat/EquipCaptainHat; false -> log "Tried to equip missing hat"	decomp/r000d.c:8650
+0x387cd0	func	ActorSetHatComponent	(sim ctx, actor hat component, &hat view): if string differs sets comp+0x220 then ActorHatRefresh 0x37c6a0 (actor sprite rebuild); THE call to make a hat visible on a live actor	decomp/r0038.c:4848
+0x37c6a0	func	ActorHatRefresh	(actorSim, hat component): rebuilds actor hat visual from comp strings; logs "Invalid hat def {} set on actor"; also called by Lua OverrideHat/ClearOverrideHat	decomp/r0037.c:8934
+0x388080	func	ActorApplyPersonaLook	(ctx, actor comp, &roster entry): sets hat (entry+0x30) via 0x387cd0 + persona look; called by CrewSpawnOne 0x3ff740 and tactics spawn 0x40ae60	decomp/r0038.c:4880
+0x43f940	func	RefreshCaptainHatActor	(this): copies string [this+0x10]+0x348 to player(cursor) actor hat comp via 0x387cd0; callers BarEntryEnter 0xcbdf0, PauseUiUpdate 0x1bd430, roaming tick 0x4804f0; no-op unless scene is player's own	decomp/r0043.c (FUN_14043f940)
+0x168750	func	CrewSlotPanelRefresh	(slotPanel, loadoutCtx): rebuild one crew slot panel (icons: weapon/utility/hat) from slot record [panel+0x7e8]; callers EquipSlotsRefresh 0x1ae830, 0x166aa0, 0x166b70	decomp/r0016.c (in_crewslotpanel_168750)
+0x1ae970	func	LoadoutUiRefreshAll	(loadoutUi): tail of EquipSlotsRefresh; recomputes ready/limits state after slot panels refreshed; callers LoadoutUiOpen 0x1abfe0, 0x1ad940, 0x1adae0	decomp/r001a.c (FUN_1401ae970)
+0x18a340	func	InvPanelSetHatEquipped	(panel, item, bool): marks hat equipped state in item panel; logs "item is not a hat"/"hat not found in inventory"; callers 0x191c30, ShopUiRefreshCaller	strings.tsv 0xb85890
+0x193ad0	func	ItemInventoryUiHatToggle	(panel): equip/unequip hat via buttons ui_inventory_equip_hat / ui_inventory_unequip_hat (pause item tab)	strings.tsv 0xb860c8
+0x193f00	func	ItemInventoryUiSub	helper of 0x193ad0 / ShopUiRefreshCaller / 0x195ca0	calls.tsv
+0x191c30	func	ItemInventoryUiRebuild	big (3573 b) item panel rebuild; called by ItemPanelSetItems 0x1910d0 and ItemPanelRefreshIfDirty path; the only reader of InvGetHat	calls.tsv
+0x1936c0	func	ItemInventoryUiHatEquipClick	uses ui_inventory_equip_hat string	strings.tsv 0xb860c8
+0x1675d0	func	CrewSlotPanelCtor	builds item_hat slot widget (vt_imf_CrewSlotPanel_2)	strings.tsv 0xb82ab8
+0x75900	func	LoadDefinitions	loads HatDefinitions from Definitions/hats.xml (+ other tables)	strings.tsv 0xb8c668
+0xc7b80	func	SaveWorldMapData	IngameSystemState: serializes whole world map (0x6d60a0 scene + 0x570960 entities + Lua state) into blob [[state+0xa0]+0x6e0..0x6e8]; callers 0xc2b60,0xc4280,0xca280(MissionDataResetKeepCrew),0xcb780,0xcbdf0(BarEntryEnter),0xccc00(SaveInMission)	r000c.c:5700 (tail writes +0x6e0)
+0x6d60a0	func	MapDataSave	writer pair of MapDataLoad 0x6d63c0: FOW, +0x1080 spawned-id vector, def refs; only caller SaveWorldMapData	r006d.c:3700 (calls.tsv)
+0x570960	func	BaseEntitySimulatorSave	writes all map entities to the blob stream (called from SaveWorldMapData)	r000c.c SaveWorldMapData tail
+0x570b30	func	BaseEntitySimulatorLoad	reads entities from blob; called from LoadSavedWorldMapData right after MapDataLoad, then Lua state 0x6ce470	r000c.c:6350
+0x6ce470	func	WorldMapScriptStateLoad	Lua script state load from blob (after entities)	r000c.c:6352
+0x6e7ff0	func	MissionInfoHide	hides info window panels (mi+0x70/0x78/0x80 anim lists); first call of InfoLoadout	decomp/r006e.c:5861
+0x69f1e0	func	EncounterInfoStep	per-frame step of encounter state machine: state byte[0]==0 -> MissionInfoShow(mi, enc+0x10, cont=LoadoutLambdaC), set 1; state 1 returns 1 when info hidden and loadout inactive	decomp/r0069.c:10913
+0x6e8470	func	MissionInfoBuildTail	called by MissionInfoBuild; binds mission_info_ui buttons	calls.tsv 0x6e6850
+0x6e8a10	func	InfoDifficultyLambda	std::function<void(bool,DifficultySettings const&)> for ui_mission_info_change_difficulty	vtables.tsv:6851
+0x185260	func	IndicatorBarAddEntry	(bar, actionName, hotkeyInfo, std::function lambda): adds action-bound entry to IndicatorButtonBarPanel (list at panel+0x5f8); used for ui_mission_info_loadout	decomp/r006e.c:5130
+0x184980	func	IndicatorBarInput	IndicatorButtonBarPanel vfunc 8: input event -> matching entry -> calls entry std::function (+0x78 buf)	decomp/r0018.c:vt_imf_IndicatorButtonBarPanel_8
+0x1b09b0	func	SignalConnect	(signal=panel+0x228, outConn, {ctx,fn}): subscribe to Panel Activated signal; returns connection kept in owner vector (LoadoutUI +0xf0)	decomp/r001a.c LoadoutUiCtor:~284
+0x750e40	func	PanelActivate	Panel vfunc 3: if flags(+0x2c0) bit9 (0x200 enabled/focusable) and not bit17 (0x20000) -> ActionStartedEmit(panel+0x228, panel, ctx)	decomp/r0075.c:734
+0x4842b0	func	TurnFactionSeqLambda	lambda of the sequence TurnManagerSwitch queues (vt 0x485300): flag byte set -> BeginFaction(cur+1) at once; else queues SequenceFactionTurn (delay=tuning+0x918) with faction idx cur+1, camera focus on last actor, cur idx=-1	decomp/r0048.c:2578-2716
+0x4850e0	func	SequenceFactionTurnNew	allocs imf::SequenceFactionTurn (vtable ctor); +0x6c countdown s, +0x68 started flag, +0x70 faction idx	decomp/r0048.c:3257-3286
+0x4851c0	func	QueueFactionTurnLambda	wraps lambda 0x4842b0 into a sequence (flags|0x10000, prio = sim+0x1c) for TurnManagerSwitch	decomp/r0048.c:3290-3330
+0x484e70	func	TurnActorByFaction	(G) looks up the actor of the named faction in actor storage, checks a field >0	decomp/r0048.c:3179-3256
+0x4804f0	func	WorldStartTurns	tactics world mission-start: iterates actors then calls TurnManagerSwitch(tm,1) (first faction begins at once)	decomp/r0048.c:54-100,174
+0x475340	func	ScriptOnFactionTurnBegin	TacticsScriptSimulator: fires Lua OnFactionTurnBegin (string 0xba5ab8) for the faction	decomp/r0047.c:3959-3998
+0x475510	func	ScriptOnFactionTurnEnd	TacticsScriptSimulator: fires Lua OnFactionTurnEnd (string 0xba5ad0)	decomp/r0047.c:4060-4064
+0x458320	func	PtsIsPlayerFaction	true when turn state's current faction name (+0x1ee0 list, idx +0x1ef8) equals the player faction name (CursorOffset+0x88)	decomp/r0045.c:6322-6338
+0x456a90	func	PtsUpdateTail	called by PtsUpdate right before TurnOver(turn mgr)	decomp/r0045.c:4104+
