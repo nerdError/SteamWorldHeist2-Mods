@@ -18,5 +18,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   13 prologue() · 23 main()
 - `show.py` (23)
   4 tgt() · 7 show() · 18 callers()
+- `trace.py` (139) — !/usr/bin/env python
+  55 load_symbols() · 65 parse_target() · 82 main()
 - `xref.py` (71) — Cross-reference queries over the ORIGINAL exe (backup), used for the multiplayer research (docs/MULTIPLAYER.md).
   18 fn() · 22 strrefs() · 26 strings_in() · 36 callers() · 39 chain() · 48 imports()

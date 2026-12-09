@@ -32,6 +32,12 @@ Goal: never re-derive a fact. Every address we understand gets a name here; Ghid
 - `apply` — push all of `symbols.tsv` into the DB (after a fresh analysis or manual tsv edits).
 - `export [--no-decomp]` — regenerate the export.
 
+## Dynamic tracing (Frida) — `tools/re/trace.py`
+`python tools/re/trace.py [--spawn] --secs 60 --max-hits 50 --out f.jsonl <0xrva|symbol>[:nargs[d]] ...` — per hit: args,
+ret, backtrace (RVAs + symbol names). `--spawn` starts the exe from the game dir (works, no Steam needed); else attaches
+to the running game. Hard timeout; with --spawn kills the game after. Gotcha: backtrace is shallow (FUZZY, 1-3 frames).
+Close the game first for --spawn (mutex/instances); Coop dll hooks unaffected.
+
 ## Rules
 - Found what a function/global does -> `gh.py name` right away (name + one-line note + source). Unknown-but-used
   addresses get `sub_<rva>` rows with a note so they are not re-dug.
