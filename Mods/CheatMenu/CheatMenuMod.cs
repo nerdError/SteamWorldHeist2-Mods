@@ -69,7 +69,7 @@ public sealed class CheatMenuMod : IModPlugin, IModTool, IModCommand
     // function OnCheatTick on the map's script queue the same way the game queues OnEnterMap (0xcbd45..0xcbd66):
     // QueueScriptCall(GetSystem([[mapSim+0x358]+8]), &{char* name, size_t len}).
     const uint MapCallSiteRva = 0x6d33de, RegionCheckRva = 0x6c5ab0, GetScriptSystemRva = 0xd4e00, QueueScriptCallRva = 0x13c0b0;
-    const int TickFrames = 20;
+    const int TickFrames = 180;   // diagnostic: flicker period should follow this if the tick causes it
     const string TickFunction = "OnCheatTick";
 
     static void PatchMapTick(ExeImage exe)
