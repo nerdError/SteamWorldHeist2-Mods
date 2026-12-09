@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using SWH2.Core;
@@ -84,7 +84,7 @@ public sealed class CheatForm : Form
             MaximumSize = new Size(520, 0),
             ForeColor = SystemColors.GrayText,
             Text = "The NE Cheat Menu mod must be enabled and applied to the game (Apply to game). "
-                 + "Cheats work in missions and bars; on the world map only Give item, ship abilities and Start mission. Hotkeys Ctrl+Alt+1…9 work while the game has focus.",
+                 + "Cheats work in missions and bars; on the world map only Give item, ship abilities and the mission buttons. Hotkeys Ctrl+Alt+1…9 work while the game has focus.",
         });
 
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 4) };
@@ -132,11 +132,20 @@ public sealed class CheatForm : Form
         ship.Controls.Add(shipRow);
         root.Controls.Add(ship);
 
-        var go = new Button { Text = "Start mission", AutoSize = true };
-        tips.SetToolTip(go, "In a mission/bar: leaves it and loads this one, as the game does between two story missions. On the world map: puts the mission icon next to the ship (sail into it).");
-        go.Click += (_, _) => { if (IdOf(_mission.Text) is { Length: > 0 } id) Send("mission", id); };
-        var goRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
-        goRow.Controls.AddRange([_mission, go]);
+        var goRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 4) };
+        goRow.Controls.Add(_mission);
+        foreach (var (label, cmd, tip) in new[]
+        {
+            ("Start mission", "mission", "In a mission/bar: leaves it and loads this one, as the game does between two story missions. On the world map: moves the ship onto the mission icon (the mission must be on the map; use Spawn here if not)."),
+            ("Teleport to mission", "mission_tp", "World map: moves the ship next to the mission icon (the mission must be on the map)."),
+            ("Spawn here", "mission_spawn", "World map: puts the mission icon next to the ship, even if the story has not placed it yet."),
+        })
+        {
+            var b = new Button { Text = label, AutoSize = true };
+            tips.SetToolTip(b, tip);
+            b.Click += (_, _) => { if (IdOf(_mission.Text) is { Length: > 0 } id) Send(cmd, id); };
+            goRow.Controls.Add(b);
+        }
         root.Controls.Add(goRow);
 
         var logBox = new GroupBox { Text = "Results (swh2_cheats.log)", Dock = DockStyle.Fill, Padding = new Padding(8) };

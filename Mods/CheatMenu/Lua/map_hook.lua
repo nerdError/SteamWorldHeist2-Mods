@@ -8,10 +8,22 @@ do
 	local function missionEntity(id) return FindEntityWithDefinition("wm_mission_" .. id) end
 	local actions = {
 		give = function(item) GiveItem(item, true) end,
-		-- Puts the mission icon next to the ship (sail into it to start it) unless it is already on the map.
-		mission = function(id)
+		-- mission_spawn: puts the mission icon next to the ship unless it is already on the map.
+		mission_spawn = function(id)
 			local p = GetPlayer()
 			if not missionEntity(id) then SpawnMission(id, GetEntityPosition(p) + Vector(350, 0), GetEntityWorldMapDepth(p)) end
+		end,
+		-- mission_tp: moves the ship next to the mission icon (must be on the map).
+		mission_tp = function(id)
+			local m = missionEntity(id)
+			if not m then error("mission " .. id .. " is not on the map (use Spawn here)") end
+			SetEntityPosition(GetPlayer(), GetEntityPosition(m) + Vector(-250, 0))
+		end,
+		-- mission (Start): moves the ship onto the icon so the game's own touch trigger starts it; spawns it first if absent.
+		mission = function(id)
+			local m = missionEntity(id)
+			if not m then error("mission " .. id .. " is not on the map (use Spawn here first)") end
+			SetEntityPosition(GetPlayer(), GetEntityPosition(m))
 		end,
 	}
 	local entered = false

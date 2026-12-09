@@ -4,8 +4,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 
 - `CheatClient.cs` (107) — Talks to the Lua side of the mod (Lua/cheats.lua + mission hook, installed by CheatMenuMod) through files in the game's save folder: commands are app…
   11 class CheatClient · 34 CreateEventW() · 35 SetEvent() · 42 Send() · 57 SignalPending() · 64 WaitConsumed() · 73 SetToggle() · 75 record Status · 81 ReadStatus() · 95 ReadLogTail()
-- `CheatForm.cs` (251) — Replacement for the cheat menu stripped from the release game: sends commands to the CheatMenu Lua mod (see CheatClient).
-  12 class CheatForm · 14 record Cheat · 46 RegisterHotKey() · 47 UnregisterHotKey() · 148 HotkeyText() · 165 IdOf() · 221 OnHandleCreated() · 228 OnHandleDestroyed() · 235 WndProc()
+- `CheatForm.cs` (260) — Replacement for the cheat menu stripped from the release game: sends commands to the CheatMenu Lua mod (see CheatClient).
+  12 class CheatForm · 14 record Cheat · 46 RegisterHotKey() · 47 UnregisterHotKey() · 157 HotkeyText() · 174 IdOf() · 230 OnHandleCreated() · 237 OnHandleDestroyed() · 244 WndProc()
 - `CheatMenu.csproj` (16)
 - `CheatMenuMod.cs` (179) — Cheat menu. The game's own debug menu was stripped from the release exe (docs/EXE_NOTES.md), and Lua can neither read the keyboard nor draw UI, so th…
   20 class CheatMenuMod · 41 Apply() · 80 PatchMapTick() · 90 MapTickStub() · 126 Rel() · 127 CallBytes() · 130 Resource() · 141 OpenTool() · 149 RunCommand()
