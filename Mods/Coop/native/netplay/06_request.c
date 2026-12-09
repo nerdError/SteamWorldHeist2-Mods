@@ -135,6 +135,14 @@ static ULONG_PTR HookFactionDone(void *turn)
              * as the recorded one at the head. Autoplay has only the player's in its script. */
             Entry *head = scriptPos < scriptLen ? &script[scriptPos] : NULL;
             int ours = guest || origin == ORIGIN_PLAYER || origin == ORIGIN_REPLAY;
+            /* The forced turn-over end already stands for this one (guest log 2026-12-09 00:19: both came, the second
+             * ended the next turn of the record -> "no turn end in the record" -> rejoin). */
+            if (forcedOverFa[0] && origin != ORIGIN_REPLAY)
+            {
+                int same = guest && origin == ORIGIN_OTHER && mainSim && strcmp(FactionName(mainSim), forcedOverFa) == 0;
+                forcedOverFa[0] = 0;
+                if (same) { NetLog("# the game's own turn-over end after the forced one: refused"); return 0; }
+            }
             /* Automatic player commands (fl=1) the host's game gave and this one didn't (2026-11-28, laptop: the host
              * reloaded twice in one frame after the turn end, the guest's game once) stand before the turn end: they
              * count as done, else this turn end is "not in the record" and the guest falls out of step (it froze). */

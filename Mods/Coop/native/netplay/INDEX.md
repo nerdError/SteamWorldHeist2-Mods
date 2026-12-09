@@ -2,8 +2,8 @@
 
 Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with Read offset=line.
 
-- `01_state.c` (586) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
-  21 OriginLabel() · 140 MappedOwner() · 146 OwnerStage() · 191 SlotOwner() · 202 SwapSet() · 213 SwapRead() · 229 NetSoloKey() · 241 ReadCrew() · 288 Notify() · 309 ApSet() · 320 RcOf() · 353 HasRecast() · 361 HasPoints() · 370 RecastList() · 387 RecastSet() · 413 WriteStatus() · 450 OwnerOf() · 457 Mine() · 466 FocusOn() · 492 OwnerOfPersona() · 499 ShowChild() · 520 SetChildLabel() · 539 PaintSlot() · 557 HookSlotUpdate() · 576 RepaintSlots()
+- `01_state.c` (587) — Netplay state: globals, crew split and owners, AP/recast bookkeeping, net status file, portrait owner frames.
+  22 OriginLabel() · 141 MappedOwner() · 147 OwnerStage() · 192 SlotOwner() · 203 SwapSet() · 214 SwapRead() · 230 NetSoloKey() · 242 ReadCrew() · 289 Notify() · 310 ApSet() · 321 RcOf() · 354 HasRecast() · 362 HasPoints() · 371 RecastList() · 388 RecastSet() · 414 WriteStatus() · 451 OwnerOf() · 458 Mine() · 467 FocusOn() · 493 OwnerOfPersona() · 500 ShowChild() · 521 SetChildLabel() · 540 PaintSlot() · 558 HookSlotUpdate() · 577 RepaintSlots()
 - `02_select_camera_skip.c` (696) — Unit selection lock, camera target/pan hooks, cutscene skip and dialogue line sync, cutscene hold of the replay.
   4 HookCanSelect() · 23 HookCameraPan() · 60 CamLog() · 71 CamDeferRun() · 80 HookCameraTarget() · 136 CameraToActor() · 166 HookSkipMode() · 205 SkipState() · 222 SkippableNow() · 239 FirstSequence() · 248 IsConversation() · 256 SkipApply() · 296 SkipWatch() · 303 HookSkipUpdate() · 349 ConvFromLine() · 358 ConvTell() · 366 ConvReset() · 379 ConvBase() · 387 ConvWanted() · 395 ConvEnter() · 404 ConvNode() · 411 IsSpeak() · 419 HookConvContinue() · 444 ConvWatch() · 550 SkipGateOpen() · 606 CutsceneHold()
 - `03_log_sync.c` (705) — Netplay log writing, command targets as bytes, RNG / entity counter sync, actor lookup and ordinals, sending commands.
@@ -12,11 +12,11 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   2 AimResolve() · 18 ComponentOf() · 26 ActionDef() · 40 AnimAim() · 57 FacingOf() · 65 AimFromLine() · 86 AimUndraw() · 100 FaultWhere() · 115 TraceSystem() · 144 AimDraw() · 227 AimDropFor() · 253 PtsInputSystem() · 259 OwnAimHold() · 267 HookPtsPick() · 291 OwnAimRelease() · 308 OwnAimWatch() · 318 AimSend() · 324 HookAimUpdate() · 372 NetTestAim() · 378 TestAim() · 399 AimWatch()
 - `05_wait_move.c` (354) — Actor turn end / "Wait" command, FinishFaction, move destinations (same-cell refusal), move target preview.
   3 SameCommand() · 22 HookEndActor() · 52 BackTrace() · 74 FinishFaction() · 110 MoveDestination() · 115 NoteDestination() · 130 DestinationTaken() · 157 ActionUses() · 168 LogWait() · 180 RunWait() · 197 HookPtsWait() · 250 MayMove() · 260 MoveSend() · 266 HookCursorNode() · 305 MoveWatch() · 314 MoveMarkerFile() · 324 MoveFromLine() · 339 MoveDraw() · 348 MoveDropFor()
-- `06_request.c` (323) — Hooks on RequestAction and FactionDone (record / replay / guest commands), state sync requests, rejoin / resync.
-  2 HookRequestAction() · 97 HookFactionDone() · 217 SyncDone() · 237 Rejoin() · 271 Resync() · 278 SyncRequest()
+- `06_request.c` (331) — Hooks on RequestAction and FactionDone (record / replay / guest commands), state sync requests, rejoin / resync.
+  2 HookRequestAction() · 97 HookFactionDone() · 225 SyncDone() · 245 Rejoin() · 279 Resync() · 286 SyncRequest()
 - `07_names.c` (179) — Nicknames in the game's string table, main-menu net info labels.
   3 TextValue() · 26 SetText() · 49 ApplyNames() · 103 Fill() · 122 MenuInfo() · 155 SetName()
-- `08_replay.c` (538) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
+- `08_replay.c` (543) — Guest-play test pump, host side of guest commands (HostPlay/HostPump), victory follow, the replay Pump.
   2 LoadGuestPlay() · 32 GuestPlayPump() · 59 Refuse() · 66 HostPlay() · 239 HostPump() · 279 FollowVictory() · 290 HostMovedOn() · 296 ReplayActionIndex() · 313 Pump()
 - `09_watch.c` (696) — Per-frame watches: AP, evacuation, TurnWatch, WatchOther, SelectWatch, AI crew in tests, stuck/diagnostics, recast.
   3 CutsceneNow() · 16 CurrentFactionActors() · 40 QuietReport() · 63 EndsPlayed() · 70 ApWatch() · 120 EvacReady() · 137 GuestEvacNote() · 151 GuestGatherCheck() · 164 HookPlayerTurnOver() · 184 EvacInstead() · 201 TurnWatch() · 237 WatchOther() · 331 SelectWatch() · 387 AiCrewFactions() · 436 AiOwnFilter() · 454 AiHostHold() · 465 AiGuestDone() · 486 HookTurnOver() · 501 HookBeginFaction() · 515 AiCrewReport() · 544 StuckWatch() · 564 LuaStale() · 573 Diagnostics() · 607 PathRefresh() · 642 RecastWatch() · 680 SoloTick()

@@ -16,6 +16,7 @@ static int autoplay;
 static int guest;        /* replay, not autoplay: AI off, everything from the record */
 /* live (guest over the network, nettcp.c: the replay file grows while the battle runs) is declared further down. */
 static int earlyEnds;    /* live: turn ends the game gave before the host's line for them arrived */
+static char forcedOverFa[32];   /* guest: faction of a turn end forced for a turn-over that didn't come; the game's own end for it, if it still comes, is refused */
 static void ReadMore(void);
 static int replayAs = -1;   /* origin of the recorded entry being issued (logged instead of "replay"; -1 = player) */
 static const char *OriginLabel(int o)

@@ -433,6 +433,11 @@ static void Pump(void *sim)
         int turnOver = guest && e->kind == 'e' && e->origin == ORIGIN_OTHER && e->name[0] && scriptPos > 0 &&
                        script[scriptPos - 1].kind == 'e' && strcmp(script[scriptPos - 1].name, e->name) == 0;
         if (turnOver && idle == TURN_OVER_WAIT)
+        {
+            strncpy(forcedOverFa, FactionName(sim), sizeof forcedOverFa - 1);
+            forcedOverFa[sizeof forcedOverFa - 1] = 0;
+        }
+        if (turnOver && idle == TURN_OVER_WAIT)
             NetLog("# turn end %d: the game's turn-over didn't come in %d frames: ended here", scriptPos + 1, TURN_OVER_WAIT);
         int enemyEnd = guest && e->kind == 'e' && e->origin == ORIGIN_OTHER && !turnOver;
         if (enemyEnd && idle >= IDLE_FRAMES && clearedFor != scriptPos + 1)
