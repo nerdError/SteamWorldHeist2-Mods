@@ -78,7 +78,12 @@ Commands: `win` (`EndMissionInVictory`), `heal`, `kill` (`KillObject` on all ene
 `weaken` (enemies 1 HP), `alarm_off`, `give <item>` (`GiveItem(item, true)`). Toggles = own modifiers in `modifiers.xml`
 on built-in `StatusFlags`: `cheat_god` = `invulnerable, buddha`, `cheat_spinup` = `spin_up` (attack doesn't end turn),
 `cheat_freeze` = `ai_disabled`. Re-synced every second, on deploy and each turn start (catches reinforcements).
-Limits: missions only (world map has no `OnUpdate`), no direct money/xp.
+World map (1.3, NOT verified in game): `Lua/map_hook.lua` is appended to `worldmap.lua`; it has no `OnUpdate`, so the
+hooked `OnEnterMap` runs a `Wait(0.3)` polling loop (`Cheats.Poll`). There `give` works, `mission <id>` spawns the mission
+icon beside the ship (`SpawnMission`; map-side entity guessed as `wm_mission_<id>`), `teleport <id>` moves the ship next
+to that icon. Ship-ability buttons just `give` key items (`ship_upgrades.xml`: ship_booster, steel_plates_west_caribbea_c =
+dive, atomic_engine = deep dive, keyitem_ship_shield, keyitem_ship_ram). Coop's `map_hook.lua` now does its own work BEFORE
+calling the original `OnEnterMap` so this loop can't starve it. Limits: no direct money/xp.
 
 ### Pitfalls already hit
 - Mission sandbox has **no `pcall`/`error`/`setmetatable`/`io`/`os`/`_G`** (whitelist — EXE_NOTES). A `pcall` in the

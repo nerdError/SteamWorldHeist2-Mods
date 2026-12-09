@@ -74,18 +74,14 @@ function Cheats.Enter(script)
 	writeStatus()
 end
 
--- Called every frame from the mission OnUpdate. Returns the one-shot commands to run now, and whether the
--- toggle modifiers should be re-synced (periodically, to catch new spawns, and right after a toggle change).
-function Cheats.Tick()
-	frame = frame + 1
-	local cmds, sync = {}, frame % 60 == 1
-	if frame % 120 == 1 then writeStatus() end
-	if frame % 15 ~= 1 then return cmds, sync end
+-- Reads and clears the command file: toggles are applied here, fresh one-shot commands are returned.
+local function readCommands()
+	local cmds, changed = {}, false
 	os.remove(file(WORK))
-	if not os.rename(file(CMD), file(WORK)) then return cmds, sync end
+	if not os.rename(file(CMD), file(WORK)) then return cmds, changed end
 	local f = io.open(file(WORK), "r")
-	if not f then return cmds, sync end
-	local now, changed = os.time(), false
+	if not f then return cmds, changed end
+	local now = os.time()
 	for line in f:lines() do
 		local id, t, cmd, arg = line:match("^(%S+)%s+(%d+)%s+(%S+)%s*(.-)%s*$")
 		if id then
@@ -102,8 +98,26 @@ function Cheats.Tick()
 	end
 	f:close()
 	os.remove(file(WORK))
-	if changed then writeFlags(); writeStatus(); sync = true end
-	return cmds, sync
+	if changed then writeFlags(); writeStatus() end
+	return cmds, changed
+end
+
+-- Called every frame from the mission OnUpdate. Returns the one-shot commands to run now, and whether the
+-- toggle modifiers should be re-synced (periodically, to catch new spawns, and right after a toggle change).
+function Cheats.Tick()
+	frame = frame + 1
+	local sync = frame % 60 == 1
+	if frame % 120 == 1 then writeStatus() end
+	if frame % 15 ~= 1 then return {}, sync end
+	local cmds, changed = readCommands()
+	return cmds, sync or changed
+end
+
+-- World map (no OnUpdate there): the map hook's polling loop calls this every ~0.3 s. Returns the commands to run.
+function Cheats.Poll()
+	frame = frame + 1
+	if frame % 7 == 1 then writeStatus() end
+	return (readCommands())
 end
 
 -- NB: never use io.popen/os.execute here: they flash a console window.

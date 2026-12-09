@@ -11,6 +11,7 @@ The game's own debug menu was removed from the release build. This mod brings ch
 | Kill all enemies (may break scripted boss fights) | Ctrl+Alt+3 |
 | Enemies to 1 HP | Ctrl+Alt+4 |
 | Alarm off | Ctrl+Alt+5 |
+| Exit to map (force-leave a mission/scene with no exit) | Ctrl+Alt+9 |
 | Invulnerable crew (toggle) | Ctrl+Alt+6 |
 | Freeze enemies (toggle) | Ctrl+Alt+7 |
 | Attacks don't end turn (toggle) | Ctrl+Alt+8 |
@@ -48,6 +49,7 @@ Works together with other mods: the loader merges every mod's Lua hooks.
 | Убить всех врагов (может сломать скриптовые бои с боссами) | Ctrl+Alt+3 |
 | Врагам 1 HP | Ctrl+Alt+4 |
 | Выключить тревогу | Ctrl+Alt+5 |
+| Выход на карту (принудительно, из миссии/сцены без выхода) | Ctrl+Alt+9 |
 | Бессмертие команды (вкл/выкл) | Ctrl+Alt+6 |
 | Заморозить врагов (вкл/выкл) | Ctrl+Alt+7 |
 | Атаки не заканчивают ход (вкл/выкл) | Ctrl+Alt+8 |

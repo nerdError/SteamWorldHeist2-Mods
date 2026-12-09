@@ -1,13 +1,13 @@
 {
   "id": "CheatMenu",
   "name": "NE Cheat Menu",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "nerderror",
-  "description": "Mission cheats from the Cheats… window or Ctrl+Alt+1…8: win, heal, kill enemies, give items, god mode, freeze.",
+  "description": "Mission and world map cheats from the Cheats… window or Ctrl+Alt+1…8: win, heal, kill enemies, give items, god mode, freeze.",
   "plugin": "SWH2.Mod.CheatMenu.dll",
   "order": 50,
   "minLoaderVersion": "1.0.0",
   "tool": "Cheats…",
   "command": "cheat",
-  "commandHelp": "swh2 cheat win|heal|kill|weaken|alarm_off | give ITEM | god|freeze|spinup on|off | status"
+  "commandHelp": "swh2 cheat win|heal|kill|weaken|alarm_off|map | give ITEM | mission ID | teleport ID | god|freeze|spinup on|off | status"
 }

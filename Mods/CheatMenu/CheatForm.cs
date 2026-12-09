@@ -7,7 +7,7 @@ namespace SWH2.Mods.CheatMenu;
 
 /// <summary>
 /// Replacement for the cheat menu stripped from the release game: sends commands to the CheatMenu Lua mod
-/// (see CheatClient). Global hotkeys Ctrl+Alt+1…8 work while the game has focus.
+/// (see CheatClient). Global hotkeys Ctrl+Alt+1…9 work while the game has focus.
 /// </summary>
 public sealed class CheatForm : Form
 {
@@ -20,6 +20,7 @@ public sealed class CheatForm : Form
         new("Kill all enemies", "kill", Keys.D3, "May break scripted boss fights"),
         new("Enemies to 1 HP", "weaken", Keys.D4, "Every enemy on the map drops to 1 HP"),
         new("Alarm off", "alarm_off", Keys.D5, "Turns the alarm off"),
+        new("Exit to map", "map", Keys.D9, "Force-leaves the mission/scene to the world map (test missions with no exit)"),
     ];
 
     static readonly Cheat[] ToggleCheats =
@@ -31,6 +32,17 @@ public sealed class CheatForm : Form
 
     const int WM_HOTKEY = 0x0312;
     const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    /// <summary>Ship abilities the story hands out later; the game enables each when its key item is in the inventory (ship_upgrades.xml).</summary>
+    static readonly (string Label, string[] Items, string Tip)[] ShipAbilities =
+    [
+        ("Boost", ["ship_booster"], "Ship speed boost"),
+        ("Dive", ["steel_plates_west_caribbea_c"], "Diving (first depth level)"),
+        ("Deep dive", ["atomic_engine"], "Deep diving + stronger underwater engine + upgraded Geiger counter"),
+        ("Shield", ["keyitem_ship_shield"], "Ship shield"),
+        ("Ram", ["keyitem_ship_ram"], "Ship ram"),
+        ("Geiger counter", ["keyitem_geiger_counter"], "Radiation detector"),
+    ];
+
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
@@ -72,7 +84,7 @@ public sealed class CheatForm : Form
             MaximumSize = new Size(520, 0),
             ForeColor = SystemColors.GrayText,
             Text = "The NE Cheat Menu mod must be enabled and applied to the game (Apply to game). "
-                 + "Cheats work inside missions only. Hotkeys Ctrl+Alt+1…8 work while the game has focus.",
+                 + "Mission cheats work in missions; give, mission and ship abilities also on the world map. Hotkeys Ctrl+Alt+1…9 work while the game has focus.",
         });
 
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 4) };
@@ -108,11 +120,27 @@ public sealed class CheatForm : Form
         giveRow.Controls.AddRange([_item, give]);
         root.Controls.Add(giveRow);
 
+        var ship = new GroupBox { Text = "Ship abilities (story key items)", AutoSize = true };
+        var shipRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true };
+        foreach (var (label, items, tip) in ShipAbilities)
+        {
+            var b = new Button { Text = label, AutoSize = true };
+            tips.SetToolTip(b, tip);
+            b.Click += (_, _) => { foreach (var item in items) Send("give", item); };
+            shipRow.Controls.Add(b);
+        }
+        ship.Controls.Add(shipRow);
+        root.Controls.Add(ship);
+
         var go = new Button { Text = "Start mission", AutoSize = true };
-        tips.SetToolTip(go, "Leaves the current mission and loads this one (bars and other places too), as the game does between two story missions.");
+        tips.SetToolTip(go, "In a mission/bar: leaves it and loads this one, as the game does between two story missions. On the world map: puts the mission icon next to the ship (sail into it).");
         go.Click += (_, _) => { if (IdOf(_mission.Text) is { Length: > 0 } id) Send("mission", id); };
         var goRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
         goRow.Controls.AddRange([_mission, go]);
+        var tp = new Button { Text = "Ship to mission", AutoSize = true };
+        tips.SetToolTip(tp, "World map only: teleports the ship next to the selected mission's icon (the mission must be on the map).");
+        tp.Click += (_, _) => { if (IdOf(_mission.Text) is { Length: > 0 } id) Send("teleport", id); };
+        goRow.Controls.Add(tp);
         root.Controls.Add(goRow);
 
         var logBox = new GroupBox { Text = "Results (swh2_cheats.log)", Dock = DockStyle.Fill, Padding = new Padding(8) };
