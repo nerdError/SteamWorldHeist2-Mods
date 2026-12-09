@@ -62,6 +62,9 @@ Read game files without touching the install: `swh2 extract <dir>` or any zip li
   GUIDE_EN.md + GUIDE_RU.md (READMEs: English first, then Russian).
 
 ## Rules
+- Stands (`nettest ... --stand/--gop/--map-missions`, `tools/coop_regress.sh`): Claude runs them itself after relevant
+  changes (existing ones, simple new ones OK; hard timeouts, kill stray game processes after each run; delegate to
+  `swh2-verify`). Never hand stand commands to the user: their checklist has in-game play steps only.
 - Standing permission (user, repeated 2026-12-06): when a piece of work is done, `git add` + commit + `git push` to main
   WITHOUT asking. Never leave finished work staged/uncommitted. Don't commit the user's untracked launcher `клодик.cmd`.
 - Never modify the game folder in tests; use `swh2 install --dry-run <dir>` or copy the paks into a fake game folder.
