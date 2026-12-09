@@ -48,6 +48,35 @@ def area(cls):
     return "other"
 
 
+def reach(funcs, methods, bucket_of):
+    """Functions reachable via calls.tsv from gameplay-class methods + Lua_* bindings, stopping at engine-class methods."""
+    engine_fn = {m for c, ms in methods.items() if bucket_of[c] == "engine" for m in ms}
+    seeds = {m for c, ms in methods.items() if bucket_of[c] == "gameplay" for m in ms}
+    with open(Path(__file__).with_name("lua_bindings.tsv"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            for cell in parts[1:3]:
+                if cell.startswith("0x"):
+                    seeds.add(cell)
+    edges = collections.defaultdict(list)
+    with open(EXPORT / "calls.tsv", encoding="utf-8") as f:
+        next(f)
+        for line in f:
+            a, b = line.rstrip("\n").split("\t")[:2]
+            if b.startswith("0x"):
+                edges[a].append(b)
+    seen, stack = set(), [x for x in seeds if x in funcs]
+    while stack:
+        x = stack.pop()
+        if x in seen:
+            continue
+        seen.add(x)
+        stack.extend(y for y in edges.get(x, ()) if y not in seen and y not in engine_fn and y in funcs)
+    named = sum(1 for x in seen if not DEFAULT_NAME.match(funcs[x][0]))
+    kb = sum(funcs[x][1] for x in seen) // 1024
+    print(f"reachable gameplay functions: {len(seen)} of {len(funcs)}, named {named}, {kb} KB")
+
+
 def main():
     funcs = {}
     with open(EXPORT / "functions.tsv", encoding="utf-8") as f:
@@ -80,6 +109,8 @@ def main():
         for r in rows:
             if r[1] == "unknown":
                 print(r[0])
+    if "--reach" in sys.argv:
+        reach(funcs, methods, {r[0]: r[1] for r in rows})
     print(f"functions total {len(funcs)}; in vtables {len(set().union(*methods.values()))}")
 
 
