@@ -83,6 +83,11 @@ static int LastLine(char *line, int max)
     return ok;
 }
 
+static char *persRec;
+static char *FakePersRec(void *table, const void *persona) { (void)table; (void)persona; return persRec; }
+static void FakeTakeFrag(void *campaign, int n) { char *crew = *(char **)((char *)campaign + 0x10); *(int *)(crew + 0x18c) -= n; }
+static ULONG_PTR FakeRefresh(void *crew, const void *persona) { (void)crew; (void)persona; return 0; }
+
 int main(void)
 {
     /* Origins from return addresses. */
@@ -498,6 +503,31 @@ int main(void)
         CHECK(scriptLen == 0);
         me = 0; hosting = 0; crewLen = 0; ordLen = 0; mainSim = NULL;
         memset(aims, 0, sizeof aims);
+    }
+
+    /* gop persup (P5 stage 4): fragments, level, owner checks. */
+    {
+        static char campaign[0x40], crew[0x1000], rec[0x100], entry[0x58], table[0xb88 + 0x28 * 4 + 8];
+        char why[64];
+        *(char **)(campaign + 0x10) = crew;
+        *(char **)(crew + 0x368) = entry; *(char **)(crew + 0x370) = entry + 0x58;
+        strcpy(entry, "p1"); *(size_t *)(entry + 0x10) = 2; *(size_t *)(entry + 0x18) = 15;
+        *(int *)(table + 0xb88 + 0x28 * 1) = 30;   /* level 1 costs 30 */
+        gopPersTable = table; persRec = rec;
+        gopCogRec = FakePersRec; gopTakeFrag = FakeTakeFrag; gopRefreshCrew = FakeRefresh;
+        *(int *)(crew + 0x18c) = 50; *(int *)(rec + 0x88) = 1;
+        CHECK(GopPersUp(campaign, "persup p1 1", 1, why) && *(int *)(crew + 0x18c) == 20 && *(int *)(rec + 0x88) == 2);
+        CHECK(!GopPersUp(campaign, "persup p1 1", 1, why));   /* already bought */
+        *(int *)(rec + 0x88) = 1;
+        CHECK(!GopPersUp(campaign, "persup p1 1", 1, why) && strstr(why, "not enough") && *(int *)(crew + 0x18c) == 20 && *(int *)(rec + 0x88) == 1);
+        *(int *)(crew + 0x18c) = 50; *(int *)(rec + 0x88) = 0;
+        CHECK(!GopPersUp(campaign, "persup p1 1", 1, why) && *(int *)(crew + 0x18c) == 50 && *(int *)(rec + 0x88) == 0);   /* level skipped */
+        *(int *)(rec + 0x88) = 1;
+        ownerMapLen = 1; strcpy(ownerMap[0].persona, "p1"); ownerMap[0].owner = 1;
+        *(int *)(crew + 0x18c) = 50;
+        CHECK(!GopPersUp(campaign, "persup p1 1", 1, why) && strstr(why, "host's") && *(int *)(crew + 0x18c) == 50);
+        CHECK(GopPersUp(campaign, "persup p1 1", 0, why) && *(int *)(crew + 0x18c) == 20);   /* guest applying the host's line */
+        ownerMapLen = 0; gopCogRec = NULL; gopTakeFrag = NULL; gopRefreshCrew = NULL; gopPersTable = NULL;
     }
 
     free(e);

@@ -5,9 +5,9 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 - `build.cmd` (19) — Builds swh2coop.dll (x64, static CRT) with the newest Visual Studio C++ tools: build.cmd <output folder>
 - `exemap.c` (55) — Which game build this is, and translation of the Steam-build RVAs the dll is written for (same scheme as SWH2.Core GameBuild / ExeImage.Map).
   18 ExeMapInit() · 31 ExeRva() · 45 SteamRva()
-- `net_test.c` (508) — Offline test of the netplay recorder (netplay.c) on a fake exe image: native\test.cmd (not part of the mod).
-  20 Roundtrip() · 31 Ask() · 46 ReadAll() · 66 FakeTraceMake() · 68 FakeTraceAim() · 71 FakeAnimInput() · 76 LastLine() · 86 main()
-- `netplay.c` (113) — SWH2 netplay groundwork (docs/MULTIPLAYER.md, step 3): record and replay of tactics commands, to find out whether replaying the same commands from th…
+- `net_test.c` (538) — Offline test of the netplay recorder (netplay.c) on a fake exe image: native\test.cmd (not part of the mod).
+  20 Roundtrip() · 31 Ask() · 46 ReadAll() · 66 FakeTraceMake() · 68 FakeTraceAim() · 71 FakeAnimInput() · 76 LastLine() · 91 main()
+- `netplay.c` (114) — SWH2 netplay groundwork (docs/MULTIPLAYER.md, step 3): record and replay of tactics commands, to find out whether replaying the same commands from th…
 - `nettcp.c` (1041) — Netplay transport, first step (docs/MULTIPLAYER.md, "Сеть"): plain TCP, host -> one guest, the host's log as it is written.
   83 NetTcpSetCampaign() · 99 NetTcpSetStatus() · 107 Tune() · 118 SendAll() · 131 SendNewLines() · 168 NetTcpGuestGhost() · 176 NetTcpGuestConv() · 185 NetTcpGuestState() · 194 GuestLogLine() · 205 Queue() · 254 PollFiltered() · 279 NetTcpSend() · 289 SplitLines() · 306 ReceiveLines() · 317 FirstLine() · 348 FileSize() · 355 WatchSave() · 369 EndsBefore() · 394 SaveFileStamp() · 403 WaitFreshSave() · 422 SendSave() · 478 ReceiveLogs() · 529 ReceiveLogsThread() · 539 StartReceiveLogs() · 556 AcceptOne() · 605 HostThread() · 704 CompleteLines() · 745 NetTcpHostHeard() · 753 GuestThread() · 849 NetTcpRebase() · 890 NetTcpFetchInfo() · 899 RecvAll() · 914 FetchThread() · 988 NetTcpFetchStart() · 999 NetTcpFetchTake() · 1014 Start() · 1026 NetTcpHost() · 1034 NetTcpGuest()
 - `srcid.ps1` (10) — Source id of swh2coop.dll (build.cmd compiles it in, NetSession.DllId reads it): SHA-256 of the sources with line

@@ -57,6 +57,8 @@ typedef char *(*GopCogRec_t)(void *table, const void *persona);
 typedef size_t (*GopCogFind_t)(void *set, const void *name);
 typedef ULONG_PTR (*GopCogInsert_t)(void *set, void *out, const void *name);
 typedef ULONG_PTR (*GopCogErase_t)(void *set, size_t index);
+static int GopPersUp(char *campaign, const char *op, int check, char *why);   /* 24_gop_progress.c */
+static void GopProgressInstall(void);
 static void MapNotice(const char *op);   /* 28_map_status.c: "partner did X" on the map label */
 
 typedef ULONG_PTR (*GopCtxInit_t)(char *ctx, void *scene, void *data, void *x);
@@ -238,6 +240,7 @@ static int GopRun(char *campaign, const char *op, int check, char *why)
         gopApplying = 0;
         return !why[0];
     }
+    if (strncmp(op, "persup ", 7) == 0) return GopPersUp(campaign, op, check, why);
     strcpy(why, "unknown op");
     return 0;
 }
@@ -247,13 +250,13 @@ static int GopSend(const char *op)
 {
     char line[GOP_OP + 32], persona[64];
     int slot, item;
-    if ((sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 || sscanf(op, "equipw %63s %d", persona, &item) == 2 || sscanf(op, "cog %63s", persona) == 1 || sscanf(op, "hat %63s", persona) == 1) && MappedOwner(persona) == 1)
+    if ((sscanf(op, "equipu %63s %d %d", persona, &slot, &item) == 3 || sscanf(op, "equipw %63s %d", persona, &item) == 2 || sscanf(op, "cog %63s", persona) == 1 || sscanf(op, "persup %63s", persona) == 1 || sscanf(op, "hat %63s", persona) == 1) && MappedOwner(persona) == 1)
     {
         NetLog("# gop refused: %.40s is the host's crewmate", persona);
         return 0;
     }
     /* repeated click on a buy / sell; crewmate ops always go (the guest already ran them) */
-    if ((strncmp(op, "buy ", 4) == 0 || strncmp(op, "sell ", 5) == 0) && gopPending[0] && strcmp(gopPending, op) == 0 && GetTickCount64() - gopPendingAt < GOP_ANSWER_MS)
+    if ((strncmp(op, "buy ", 4) == 0 || strncmp(op, "sell ", 5) == 0 || strncmp(op, "persup ", 7) == 0) && gopPending[0] && strcmp(gopPending, op) == 0 && GetTickCount64() - gopPendingAt < GOP_ANSWER_MS)
     {
         NetLog("# gop dropped: %s (the same one is still on its way to the host)", op);
         return 0;
@@ -582,4 +585,5 @@ static void GopInstall(void)
     if (!realCtxInitA || !realCtxInitB) NetLog("# ERROR: gop scene context hooks not installed: shop ops can't run in the shop");
     if (!realEquipU || !realEquipHat || !realEquipW || !realCogInsert || !realCogErase || !realBuy || !realRemove)
         NetLog("# ERROR: gop hooks missing: equip %d hat %d weapon %d cog %d/%d buy %d sell %d (those crew / shop changes aren't shared)", !!realEquipU, !!realEquipHat, !!realEquipW, !!realCogInsert, !!realCogErase, !!realBuy, !!realRemove);
+    GopProgressInstall();
 }

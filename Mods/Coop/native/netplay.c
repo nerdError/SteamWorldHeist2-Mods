@@ -98,6 +98,7 @@ static int NetFault(const char *what, EXCEPTION_POINTERS *e); /* 03_log_sync.c *
 #include "netplay/22_map_digest.c"
 #include "netplay/23_owners.c"
 #include "netplay/24_gop.c"
+#include "netplay/24_gop_progress.c"
 #include "netplay/25_map_loot.c"
 #include "netplay/26_marks.c"
 #include "netplay/27_battle_entry.c"
