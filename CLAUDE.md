@@ -30,6 +30,8 @@ QuickStart, MapCoop (experimental). The user talks in Russian, but docs/memory f
 | Every file of the game (generated: `python tools/gen_file_index.py`) | `docs/FILE_INDEX.md` (grep only) |
 | Rebel campaign | `docs/CAMPAIGN_REBELS.md` |
 | Coop recurring problems: status board (show to user at session start, update every Coop session) | `docs/COOP_STATUS.md` |
+| Features built but never verified in game (batch into user play sessions) | `docs/TEST_DEBT.md` |
+| Tool/approach decisions; weekly retros (method: `~/.claude/WORKFLOW.md`) | `docs/DECISIONS.md`, `docs/retro/` |
 
 Game install: `C:\Program Files (x86)\Steam\steamapps\common\SteamWorld Heist 2`, data in `Bundle/Core/Game.pak` (ZIP).
 GOG copy: `C:\GOG Games\SteamWorld Heist 2` — same paks (Game.pak byte-identical), separate exe build (`GameBuild`).
@@ -63,6 +65,9 @@ Read game files without touching the install: `swh2 extract <dir>` or any zip li
   GUIDE_EN.md + GUIDE_RU.md (READMEs: English first, then Russian).
 
 ## Rules
+- Coop/exe fixes need evidence (log line, Frida trace, Ghidra pseudo-C, stand failure). Cause unknown -> ship
+  instrumentation, not a guess fix. Batch fixes into one user test with a checklist. New built-but-untested work -> a
+  row in `docs/TEST_DEBT.md`.
 - Stands (`nettest ... --stand/--gop/--map-missions`, `tools/coop_regress.sh`): Claude runs them itself after relevant
   changes (existing ones, simple new ones OK; hard timeouts, kill stray game processes after each run; delegate to
   `swh2-verify`). Never hand stand commands to the user: their checklist has in-game play steps only.
