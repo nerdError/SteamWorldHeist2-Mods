@@ -36,8 +36,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   38 MapRead() · 47 MapClassOf() · 60 MapPos() · 75 MapDefName() · 86 MapHex() · 99 MapDump() · 155 HookMapUpdate() · 195 MapInstall()
 - `17_map_watch.c` (84) — World map field watcher (tests only, docs/MULTIPLAYER_MAP.md P0.1): with the map probe on, finds every component of the player ship (any EntityCompon…
   17 WatchAdd() · 28 WatchStart() · 59 WatchTick()
-- `18_map_follow.c` (495) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
-  60 MapTableOf() · 76 MapEachIn() · 93 MapFindFn() · 102 MapComponentOf() · 110 FollowScene() · 119 FollowStart() · 133 FollowForget() · 139 FollowFromLine() · 197 FollowHostMenu() · 207 HostPlaceFromLine() · 214 FollowRead() · 266 FollowDist() · 276 MapPlace() · 308 MapExtrapolate() · 323 FollowSample() · 361 PreciseTickMs() · 373 FollowWrite() · 387 FollowMotionTrace() · 420 FollowTick() · 490 NetMapFollow()
+- `18_map_follow.c` (499) — World map follow (docs/MULTIPLAYER_MAP.md P2), netplay on: the host on its map logs its sub every FOLLOW_MS ("mapsnap t= x= y= hx= hy= vx= vy=", in t…
+  60 MapTableOf() · 76 MapEachIn() · 93 MapFindFn() · 102 MapComponentOf() · 110 FollowScene() · 119 FollowStart() · 133 FollowForget() · 139 FollowFromLine() · 197 FollowHostMenu() · 207 HostPlaceFromLine() · 218 FollowRead() · 270 FollowDist() · 280 MapPlace() · 312 MapExtrapolate() · 327 FollowSample() · 365 PreciseTickMs() · 377 FollowWrite() · 391 FollowMotionTrace() · 424 FollowTick() · 494 NetMapFollow()
 - `19_map_enemies.c` (280) — World map enemies (docs/MULTIPLAYER_MAP.md P2 step 2), netplay on.
   46 EnemySlotOf() · 63 MapFindIn() · 70 MapTableCall() · 78 EnemyStart() · 97 EnemyFlush() · 105 EnemyScanFn() · 147 EnemyScan() · 174 EnemyLine() · 198 EnemyApply() · 222 EnemySumFn() · 236 EnemyReport() · 250 MapQuiet() · 255 QuietCall() · 266 EnemyInstall()
 - `20_map_spawn.c` (446) — World map spawns / despawns / depth on the guest (docs/MULTIPLAYER_MAP.md P2 step 3), netplay on.
@@ -58,7 +58,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   15 CrewSig() · 45 CrewActionsLog() · 58 CrewSigCompare() · 74 CrewSigTick() · 90 CrewSigFromLine()
 - `28_map_status.c` (103) — World map: the other player's status in a label at the bottom left (CoopMod.AddMenuInfo: Label "coop_map_status" in UI/ui.me worldmap_ui main_hud).
   22 MapNotice() · 32 HookMapUiCtor() · 42 MapStatusLabel() · 59 MapStatusWord() · 67 MapStatusTick() · 94 MapStatusInstall()
-- `29_interior.c` (90) — Guest follows the host into its bar / shop (docs/MULTIPLAYER_MAP.md P6, first cut): the host's "mapmission" for an interior starts the same interior…
+- `29_interior.c` (92) — Guest follows the host into its bar / shop (docs/MULTIPLAYER_MAP.md P6, first cut): the host's "mapmission" for an interior starts the same interior…
   7 InteriorKind() · 21 InteriorSceneStart() · 39 InteriorExit() · 59 InteriorRejoinStart() · 68 InteriorTick()
 - `30_end_day.c` (34) — Network guest can't end the day: the day is the host's (its day change reaches the guest through the map digest).
   11 HookCanEndDay() · 28 EndDayInstall()

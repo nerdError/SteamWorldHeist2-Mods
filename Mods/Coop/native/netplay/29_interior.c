@@ -80,6 +80,8 @@ static void InteriorTick(void *sim)
         return;
     }
     int hostOnMap = strcmp(hostPlace, "map") == 0;
+    static ULONGLONG toldAt;
+    if (now - toldAt >= 15000) { toldAt = now; NetLog("# interior: waiting for the host on the map (host place '%s', hostIn=%d, rejoin=%d, in the scene %d s)", hostPlace, interiorHostIn, interiorRejoin, (int)((now - interiorSince) / 1000)); }
     if (!hostOnMap && hostPlace[0] && strcmp(hostPlace, "loading") != 0) interiorHostIn = 1;
     if (!hostOnMap || (!interiorHostIn && now - interiorSince < INTERIOR_STALE_MS)) return;
     interiorLeft = 1;

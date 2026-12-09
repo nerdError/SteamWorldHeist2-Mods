@@ -207,7 +207,11 @@ static void FollowHostMenu(void)
 static void HostPlaceFromLine(const char *p)
 {
     char w[16] = "";
-    if (sscanf(p, "%15s", w) == 1) strcpy(hostPlace, w);
+    if (sscanf(p, "%15s", w) == 1)
+    {
+        if (strcmp(hostPlace, w)) NetLog("# host place: %s -> %s (guest place %s)", hostPlace, w, Place());
+        strcpy(hostPlace, w);
+    }
 }
 
 static void MapSeqFromLine(const char *text);
