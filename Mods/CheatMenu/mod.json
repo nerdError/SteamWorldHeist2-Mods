@@ -1,7 +1,7 @@
 {
   "id": "CheatMenu",
   "name": "NE Cheat Menu",
-  "version": "1.4.1",
+  "version": "1.4.3",
   "author": "nerderror",
   "description": "Mission cheats from the Cheats… window or Ctrl+Alt+1…8: win, heal, kill enemies, give items, god mode, freeze.",
   "plugin": "SWH2.Mod.CheatMenu.dll",

@@ -1,6 +1,6 @@
 -- ==== SWH2 CheatMenu world map (auto-appended) ====
--- The map has no OnUpdate. CheatMenu's exe patch queues a call of OnCheatTick on the map's script queue every ~20
--- frames. The queue is serial: OnCheatTick must never Wait (a waiting call blocks every later script call, incl. the
+-- The map has no OnUpdate. CheatMenu's exe patch queues a call of OnCheatTick on the map's script queue, only
+-- when the tool signaled a new command (each queued call makes the map UI flicker). The queue is serial: OnCheatTick must never Wait (a waiting call blocks every later script call, incl. the
 -- map load). Cheats is read-only in this sandbox, so state lives in locals here.
 do
 	local C = Cheats

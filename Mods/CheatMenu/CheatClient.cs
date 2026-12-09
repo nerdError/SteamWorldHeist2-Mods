@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace SWH2.Mods.CheatMenu;
 
 /// <summary>
@@ -23,6 +25,15 @@ public static class CheatClient
             return int.TryParse(Environment.GetEnvironmentVariable("SWH2_INSTANCE"), out var n) && n > 1 ? Path.Combine(dir, $"instance{n}") : dir;
         }
     }
+    /// <summary>
+    /// Named auto-reset event the world-map exe stub polls (CheatMenuMod.PendingEventName): the map script call is queued only
+    /// when this was signaled, because every queued call makes the map UI flicker. The event exists only while a handle is
+    /// open, hence the static handle (and <see cref="WaitConsumed"/> for short-lived processes).
+    /// </summary>
+    static IntPtr _pending;
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateEventW(IntPtr attrs, bool manualReset, bool initial, string name);
+    [DllImport("kernel32.dll")] static extern bool SetEvent(IntPtr handle);
+
     static string CmdFile => Path.Combine(DataDir, "swh2_cheats_cmd.txt");
     static string StatusFile => Path.Combine(DataDir, "swh2_cheats_status.txt");
     public static string LogFile => Path.Combine(DataDir, "swh2_cheats.log");
@@ -38,8 +49,24 @@ public static class CheatClient
         // The mod renames the file away while reading it; retry if we hit that moment.
         for (int attempt = 0; ; attempt++)
         {
-            try { File.AppendAllText(CmdFile, line); return id; }
+            try { File.AppendAllText(CmdFile, line); SignalPending(); return id; }
             catch (IOException) when (attempt < 20) { Thread.Sleep(25); }
+        }
+    }
+
+    static void SignalPending()
+    {
+        if (_pending == IntPtr.Zero) _pending = CreateEventW(IntPtr.Zero, false, false, CheatMenuMod.PendingEventName);
+        if (_pending != IntPtr.Zero) SetEvent(_pending);
+    }
+
+    /// <summary>Keeps the process (and the event) alive until the game has taken the command file, or the timeout passes.</summary>
+    public static void WaitConsumed(int timeoutMs)
+    {
+        for (int waited = 0; waited < timeoutMs && File.Exists(CmdFile); waited += 50)
+        {
+            Thread.Sleep(50);
+            SignalPending();
         }
     }
 
