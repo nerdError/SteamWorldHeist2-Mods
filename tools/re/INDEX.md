@@ -4,6 +4,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 
 - `build_map.py` (140) — Address map from the Steam exe (the build all exe mods are written for) to another build of the game (GOG).
   21 Build · 64 build() · 116 main()
+- `classify.py` (88) — Bucket every RTTI class of the exe as engine|gameplay|unknown and print coverage (named methods per bucket).
+  36 bucket() · 44 area() · 51 main()
 - `exe_patch.py` (264) — DEVELOPER TOOL. Players use the Turbo / Challenges mods in SWH2 Mod Loader (same bytes, ported to C#: Mods/Turbo/Turbo.cs, Mods/Challenges/NoCheckpoi…
   46 asm() · 50 rip_movss_xmm1_load() · 54 find_vtable() · 70 turbo_code() · 126 assemble_with_absolute() · 150 build() · 175 add_turbo() · 205 write_exe() · 212 main()
 - `gh.py` (323) — Ghidra (headless, via pyghidra) front end for the Steam SteamWorld Heist 2.exe: apply docs/exe/symbols.tsv names,
@@ -18,7 +20,7 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   13 prologue() · 23 main()
 - `show.py` (23)
   4 tgt() · 7 show() · 18 callers()
-- `trace.py` (139) — !/usr/bin/env python
-  55 load_symbols() · 65 parse_target() · 82 main()
+- `trace.py` (140) — !/usr/bin/env python
+  55 load_symbols() · 65 parse_target() · 83 main()
 - `xref.py` (71) — Cross-reference queries over the ORIGINAL exe (backup), used for the multiplayer research (docs/MULTIPLAYER.md).
   18 fn() · 22 strrefs() · 26 strings_in() · 36 callers() · 39 chain() · 48 imports()

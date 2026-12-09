@@ -11,7 +11,11 @@ Workflow/tools: `docs/exe/README.md`. Each stage = one session.
 Goal (user 2026-12-09): understand the game so we rarely guess. Full manual understanding of 87k functions is not feasible
 (most is engine: render/physics/audio/STL); target = full coverage of the gameplay-relevant layer, measured. Order below.
 
-3. [sonnet, scout/worker, mostly scripted] Auto-naming + coverage metric — script over export: name library/CRT/STL/engine
+3. [sonnet] PART DONE 2026-12-09: `tools/re/classify.py [--area] [--unknown]` buckets all 1670 RTTI classes -> `docs/exe/classes.tsv`
+   (engine 1301 / gameplay ~369 / unknown 0) + coverage table (named vs total vtable methods; only 3753 of 87702 functions are
+   vtable methods). REMAINING: auto-name Class::vslotN + string leaf functions (`s_<text>`), per-function bucket for non-vtable
+   functions (via callers from gameplay classes / Lua_* bindings), then coverage over all functions.
+   Original text: Auto-naming + coverage metric — script over export: name library/CRT/STL/engine
    noise (RTTI class methods -> `Class::vslotN`, string-referencing leaf functions -> `s_<text>`), mark each function
    `engine|gameplay|unknown` in `docs/exe/classes.tsv`; `gh.py coverage` prints % named by class/area. Output = the
    shrinking "unknown gameplay" list is the progress bar. Done when RTTI classes (1671) are all bucketed.
