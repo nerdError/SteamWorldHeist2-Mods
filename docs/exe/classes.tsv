@@ -65,7 +65,7 @@ imf::ActorIntroSimulator	gameplay	Bar/Dialog	1	1	0	202
 imf::ActorLoadoutSimulator	gameplay	Bar/Dialog	1	1	0	192
 imf::ActorSimulator	gameplay	Bar/Dialog	1	1	1	217
 imf::AddActionPointsAction	gameplay	Tactics	1	4	0	676
-imf::AddModifierAction	gameplay	Tactics	1	5	0	1853
+imf::AddModifierAction	gameplay	Tactics	1	5	1	1853
 imf::AimModifierAction	gameplay	Tactics	1	5	0	6316
 imf::AimPointsOrderCalculator	gameplay	other	1	6	0	4033
 imf::AimedChargeAction	gameplay	Tactics	1	4	0	7330
@@ -157,7 +157,7 @@ imf::CutscenePlaceholderDefinition	gameplay	other	1	2	0	394
 imf::DLCDebugMenu	gameplay	UI	1	4	0	180
 imf::DLCDefinition	gameplay	other	1	3	0	602
 imf::DX11GraphicsDriver	engine	-	1	0	0	0
-imf::DamageAction	gameplay	Tactics	1	4	0	1444
+imf::DamageAction	gameplay	Tactics	1	4	1	1444
 imf::DamageSimulator	gameplay	other	1	1	0	52
 imf::DataFileAsset	gameplay	other	1	2	0	516
 imf::DaySimulator	gameplay	other	1	1	0	57
@@ -480,7 +480,7 @@ imf::FadeOutSimulator	engine	-	1	1	0	57
 imf::FallableComponentDefinition	gameplay	other	1	2	0	1634
 imf::FatalError	engine	-	1	2	0	102
 imf::FilesystemBundleHandler	engine	-	1	14	0	6828
-imf::FireWeaponAction	gameplay	Tactics	1	4	0	1652
+imf::FireWeaponAction	gameplay	Tactics	1	4	1	1652
 imf::FloorShadowComponentDefinition	gameplay	other	1	2	0	653
 imf::Font	engine	-	1	2	0	333
 imf::ForgeRecipeDefinition	gameplay	other	1	3	0	316
@@ -538,7 +538,7 @@ imf::IssueEdictAction	gameplay	Tactics	1	5	0	788
 imf::ItemCarouselPanel	gameplay	Inventory/Crew	1	9	1	2440
 imf::ItemDefinition	gameplay	Inventory/Crew	1	3	0	7022
 imf::ItemShopComponentDefinition	gameplay	Inventory/Crew	1	2	0	599
-imf::JetpackAction	gameplay	Tactics	1	5	0	3663
+imf::JetpackAction	gameplay	Tactics	1	5	1	3663
 imf::JobDefinition	gameplay	Inventory/Crew	1	3	0	6228
 imf::JobUpgradeDefinition	gameplay	Inventory/Crew	1	3	0	2570
 imf::KeyItemDefinition	gameplay	Inventory/Crew	1	3	0	688
@@ -569,8 +569,8 @@ imf::MasterLootComponentDefinition	gameplay	Inventory/Crew	1	2	0	721
 imf::MaterialDefinition	engine	-	1	3	0	3649
 imf::MechGrenadeAction	gameplay	Tactics	1	4	0	170
 imf::MechRelocateOrderCalculator	gameplay	other	1	6	0	4137
-imf::MechRocketAction	gameplay	Tactics	1	4	0	10869
-imf::MeleeAction	gameplay	Tactics	1	4	0	8351
+imf::MechRocketAction	gameplay	Tactics	1	4	1	10869
+imf::MeleeAction	gameplay	Tactics	1	4	1	8351
 imf::MeleeOrderCalculator	gameplay	other	1	6	0	3709
 imf::MinimapIconComponentDefinition	gameplay	other	1	2	0	884
 imf::MissionDefinition	gameplay	Mission/Story	1	3	0	13438
@@ -601,10 +601,10 @@ imf::NullSoundPlayer	gameplay	other	1	4	0	66
 imf::OALMusicDriver	engine	-	1	9	0	1005
 imf::OALSoundPlayer	engine	-	1	8	1	1919
 imf::OggFile	gameplay	other	1	9	0	4681
-imf::OpenDoorAction	gameplay	Tactics	1	6	0	3632
+imf::OpenDoorAction	gameplay	Tactics	1	6	1	3632
 imf::OrderCalculator	gameplay	other	1	4	0	416
 imf::OutcomeSimulator	gameplay	other	1	1	0	277
-imf::OutsetDefinition	gameplay	WorldMap	1	3	0	1971
+imf::OutsetDefinition	gameplay	WorldMap	1	3	1	1971
 imf::ParticleDefinitionTable	engine	-	1	2	0	5002
 imf::ParticleRendererAdapter<imf::ForwardParticleRenderer>	engine	-	1	3	0	577
 imf::ParticlesComponentDefinition	engine	-	1	2	0	284
@@ -657,7 +657,7 @@ imf::QuadRenderer<imf::VertexPositionColorTextureNormalBases,imf::SingleTextureB
 imf::QuestDefinition	gameplay	Mission/Story	1	3	1	8623
 imf::QuestSimulator	gameplay	Mission/Story	1	1	0	52
 imf::ReloadOrderCalculator	gameplay	other	1	6	0	1993
-imf::RemoveModifierAction	gameplay	Tactics	1	5	0	2068
+imf::RemoveModifierAction	gameplay	Tactics	1	5	1	2068
 imf::RenderModifierSimulator	engine	-	1	1	0	57
 imf::RescaleColorRenderer	engine	-	1	3	0	326
 imf::ResourcesOverlayUI	engine	-	1	1	0	115
@@ -728,7 +728,7 @@ imf::ShipWakeDefinition	gameplay	WorldMap	1	3	0	2809
 imf::ShipWeaponDefinition	gameplay	Tactics	1	3	0	8454
 imf::SimpleElementRenderer	engine	-	1	3	0	199
 imf::SimpleRumblePlayer	gameplay	other	1	8	0	2988
-imf::SimpleTargetAction	gameplay	Tactics	1	4	0	1720
+imf::SimpleTargetAction	gameplay	Tactics	1	4	1	1720
 imf::Simulator	gameplay	other	1	1	1	43
 imf::SkinnedCharacter	engine	-	1	1	0	52
 imf::SkinnedCharacterComponentDefinition	engine	-	1	2	0	4149

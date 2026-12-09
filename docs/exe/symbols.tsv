@@ -1009,3 +1009,82 @@ rva	kind	name	note	source
 0x475510	func	ScriptOnFactionTurnEnd	TacticsScriptSimulator: fires Lua OnFactionTurnEnd (string 0xba5ad0)	decomp/r0047.c:4060-4064
 0x458320	func	PtsIsPlayerFaction	true when turn state's current faction name (+0x1ee0 list, idx +0x1ef8) equals the player faction name (CursorOffset+0x88)	decomp/r0045.c:6322-6338
 0x456a90	func	PtsUpdateTail	called by PtsUpdate right before TurnOver(turn mgr)	decomp/r0045.c:4104+
+0x55dbc0	func	PersistentDeserialize	reads persistent chunks: tag 'imh2' first, then ByteStreamExpectTag per chunk + version check ("Invalid version"); no direct caller (indirect/vtable)	decomp/r0055.c:8774-9080
+0x55c350	func	SummaryDeserialize	reads slot-summary chunks 'Head','Difc' into Summary (ints +0..+0x54, bytes +8..+10, string +0x58)	decomp/r0055.c:7897+ (tags 0xbabc38/0xb7fa40), called by SaveFileRead 0x561710
+0x55bf10	func	SummarySerialize	writes 'Head'/'Difc' chunks; called first in PersistentSerialize	decomp/r0055.c:7799+, called r0055.c:8113
+0x99070	func	ByteStreamExpectTag	(stream, tag4): reads 4-byte chunk tag, throws "Unexpected end of stream"; 113 callers (deserializers)	decomp/r0055.c:8800
+0x99180	func	ByteStreamReadSize	reads count/version int, throws "Size invalid or out of range"; 157 callers	decomp/r0055.c:7900+
+0x9d9d0	func	ByteStreamReadI32	reads one int32 into field (SummaryDeserialize +0,+4,+0x18..)	decomp/r0055.c SummaryDeserialize
+0xb0a90	func	ByteStreamReadByte	reads one byte (Summary +8,+9,+0xa mirror SaveToSlot byte writes)	decomp/r0055.c SummaryDeserialize
+0xb0a10	func	ByteStreamReadBytes	(stream, dst, len, ...) bounds-checked raw read; used for strings/blobs	decomp/r0055.c:8827
+0x111b80	func	ReadDefRef	reader counterpart of WriteDefRef 0xb50c0 (Summary +0x10, Persistent +0xd0)	decomp/r0055.c:7897+
+0x103c90	func	ConversationHistorySerialize	tag 'CvHi'; Persistent+0x8a0 (conversationhistory.cpp 0x103730)	decomp/r0055.c:8118 + r0010 0x103c90
+0x10aba0	func	LootTableSerialize	tags 'LTma','LTde','LoDe','LoDD'; Persistent+0x3e0; sits in loottable.cpp range	decomp: strings in body, PersistentSerialize call at +0x3e0
+0x10e580	func	MissionDataSerialize	tags 'Difc','MsnD'; Persistent+0x4b8 and +0x950 (copy; second member probably world-map/restore snapshot)	decomp/r0001.c 0x10e580
+0x11d910	func	QuestStateSerialize	tags 'Qest','QstS'; Persistent+0x7f0; load counterpart QuestStateLoad 0x11cd50	decomp/r0055.c PersistentSerialize
+0x563a30	func	FormatString	fmt-style (out, "savegame_{:03d}.dat.backup", slot); 3 callers	decomp/r0056.c LoadSlots
+0x72d0f0	func	LogMessage	(level, stringstream, __FILE__ path, line, "WARNING"/"ERROR"); 1453 callers; level compared with TLS threshold before building message	decomp/r0055.c PersistentLoad (persistent.cpp:0x1f9)
+0x72cf40	func	LogFatal	same signature as LogMessage, "FATAL" (e.g. ingamesystemstate.cpp load failure)	decomp/r000a.c Catch@140a14188
+0x98b90	func	StringTidy	std::string dtor: free heap buffer if capacity>=0x10; 3504 callers; 0x98bf0 = thunk	decomp/r0009.c:0x98b90
+0x98bf0	func	StringTidyThunk	jumps to StringTidy; 10734 refs (vtable slots, dtor tables)	decomp/r0009.c:0x98bf0
+0x98aa0	func	AllocNew	operator new wrapper (size arg, e.g. 0x50 list node); 938 callers	decomp/r0009.c in_entitycomponenttable_9c9e0
+0x989d0	func	StringCopyCtor	(dst, src) std::string copy; 846 callers	decomp/r0009.c:0x989d0
+0xc0c30	func	StringCtorFromBuf	(dst, ptr, len) construct std::string; used by SaveToSlot for byte-stream blob	decomp/r0056.c SaveToSlot
+0xa0810	func	StringAssign	(string, ptr, len) assign; used copying Summary strings in SaveToSlot	decomp/r0056.c SaveToSlot
+0x97c30	func	StringbufInit	(stringbuf, mode) e.g. mode 3; first step of every log-message stringstream build	decomp/r0055.c PersistentLoad
+0x97b80	func	StringbufTidy	stringbuf buffer release; 0x97a10 = stringbuf dtor wrapper	decomp/r0055.c PersistentLoad
+0x972c0	func	StringstreamDtor	std::stringstream dtor; 2254 callers	decomp/r0009.c:0x972c0
+0x974a0	func	StringstreamInit	(ss, mode, flag) in-place stringstream construct (log builder)	decomp/r000a.c Catch@140a14188
+0x97d40	func	OstreamWriteCStr	(os, const char*) operator<< for C string	decomp/r0055.c PersistentLoad
+0x98220	func	OstreamWriteBuf	(os, ptr, len) operator<< for std::string data	decomp/r0055.c PersistentLoad
+0x97f20	func	OstreamPutChar	(os, ch) e.g. 10 = newline ends log line	decomp/r0055.c PersistentLoad
+0xc2b60	func	IntermissionUpdate	string "In intermission but no next mission found"; calls SaveToSlot (post-mission autosave)	strings.tsv 0xb7ddb0; calls.tsv
+0x2936c0	func	FireWeaponAction_Execute	imf::FireWeaponAction vtable 0xb95238 slot1; shot loop, grants recast via GrantActionRecast	vtables.tsv; decomp/r0029.c:1601+
+0x292610	func	FireWeaponAction_PerformBegin	logs 'FireWeaponAction::PerformBegin'; calls ActorAimSimulator 0x377c90	decomp/r0029.c:966+
+0x291900	func	FireWeaponAction_ComputeDamage	logs 'ShootDamage Total/Per Shot/Overflow/CanCrit' + 'CritChance/CritRoll/Crit'; crit roll inline w/ gameplay MWC RNG at +0x2130/+0x2134	strings.tsv; decomp/r0029.c:~669
+0x377c90	func	ActorAimSimulator_Aim	src_actoraimsimulator; big aim calc, called from PerformBegin and 0x379300	calls.tsv; decomp/r0029.c:966+
+0x375d70	func	SequenceProjectile_Update	SequenceProjectile; called from WorldUpdate	calls.tsv (caller 0x480a10)
+0x29a9a0	func	MeleeAction_Execute	MeleeAction vtable 0xb95190 slot1; logs 'MeleeDamage {}, CanCrit {}', melee_range/melee_punch anims	strings.tsv; vtables.tsv
+0x295e00	func	JetpackAction_Execute	JetpackAction vtable 0xb95090 slot1; 'Missing destination node', needs navigator	vtables.tsv; strings.tsv
+0x29d8c0	func	OpenDoorAction_Execute	OpenDoorAction vtable 0xb95020 slot1; FakeOpen, FakeOpenDoorExtraOpenTime	strings.tsv
+0x297210	func	MechRocketAction_Execute	MechRocketAction vtable 0xb94df0; ground target aim modifier	strings.tsv
+0x285c80	func	DamageAction_Execute	DamageAction vtable 0xb94b88 slot1	vtables.tsv
+0x2a0ae0	func	AddRemoveModifierAction_Execute	shared slot1 of AddModifierAction 0xb95100 and RemoveModifierAction 0xb95148 and SimpleTargetAction	vtables.tsv
+0x42f040	func	DamageSimulator_ApplyDamage	src_damagesimulator; main damage routine: builds hit record, calls CritRoll 0x3e89c0, 0x42df90, event 0x454610, mod hook 0x3c1380(type 6)	calls.tsv; decomp/r0042.c:10564+
+0x42df90	func	DamageSimulator_Resolve	per-hit resolve: knockback dir (sqrtf), flags 0x80/0x100/0x200 via 0x2f3ec0; called by every Action execute (Fire/Melee/Damage/Icicles/Sphere...)	decomp/r0042.c:9818+; calls.tsv
+0x42fc30	func	DamageSimulator_CanDamage	checks target damageable; returns flags via out param	decomp/r0042.c:11117
+0x42fdd0	func	DamageSimulator_HealthApply	applies HP loss, fires death/popup; callee set 0x430860/0x430980/0x430c60/0x4325c0	decomp/r0042.c:11182; calls.tsv
+0x4325c0	func	DamageSimulator_SetHealth	clamps HP to [0,max] (+0x20 vs +0x40 of HealthComp); callers Lua SetActorHealth/SetActorMaxHealth, PromoteAction, damage	decomp/r0043.c:1388+; calls.tsv
+0x3b9190	func	ModifierSimulator_Add	src_modifiersimulator; AddModifier core; Lua_AddModifier calls it via 0x3bdae0	calls.tsv; Lua_AddModifier callees
+0x3b95a0	func	ModifierSimulator_Remove	src_modifiersimulator remove; callers 0x3b8f60, 0x3bfe00	calls.tsv
+0x3b9e40	func	ModifierSimulator_Update	src_modifiersimulator; calls Lua_RemoveModifier path; large (2312)	calls.tsv
+0x3c1380	func	ModifierEventHook	src_modifiersimulator hook dispatch by int type (damage uses 6)	decomp/r0042.c:10690 call
+0x4545f0	func	OutcomeTimeAdvance	adds dt to double at +0x18 of outcome sim; part of OutcomeSimulator; called from WorldUpdate (r0048.c:610) with sim at World+0x3c0	decomp/r0045.c:2703; decomp/r0048.c:610
+0x454610	func	OutcomeRecordEvent	OutcomeSim: record event (damage/death) in vector; called by DamageSimulator_ApplyDamage	decomp/r0045.c:2710+; calls.tsv
+0x454710	func	OutcomeReplayEvents	OutcomeSim: replays recorded events 0x28 bytes each, calls s_Damage_455580 / s_Death_455680 per type	decomp/r0045.c:2760-2810
+0x455580	func	OutcomeApplyDamage	named s_Damage_455580 by Ghidra; one recorded damage event	decomp/r0045.c:2780
+0x455680	func	OutcomeApplyDeath	s_Death_455680 recorded death event	decomp/r0045.c:2800
+0x435eb0	func	FakeOpenDoorUpdate	WorldUpdate calls it with World+0x370 (door sim, string 'fake_open'); counts fake-open timers down per dt, not combat	decomp/r0048.c:545; strings.tsv 0xba3d50
+0x4628e0	func	DamageProjectileHelper	called by DamageSimulator_ApplyDamage and AI 0x44ac70	calls.tsv
+0x149e20	func	ActivateQuest	(questSim, name_sv*): looks quest def in MapFind DAT_140eaedb0, adds to active map persist+0x7f0, objectives stride 0x100; called by Lua_ActivateQuest and UnlockDependentQuests	decomp/r0014.c:7057, calls.tsv 0x26d5f0->0x149e20
+0x14b400	func	AdvanceQuestObjective	(questSim, name_sv*, objIdx, amount): Lua_AdvanceQuestObjective target; logs via questsimulator.cpp	decomp/r0014.c:7867, calls.tsv 0x26d560->0x14b400
+0x14a770	func	CompleteQuest	Lua_CompleteQuest target; calls QuestSkippableCheck, UnlockDependentQuests, QuestRewards	decomp/r0014.c:7350, calls.tsv 0x26d5c0->0x14a770
+0x14c310	func	QuestObjectiveEval	evaluates one objective by type (switch case 3,6,0xe,0xf,0x12,0x13: day count +0xf8, +0x188, inventory +0x260, ...); logs "Quest {} objective #{} of type {}={} progressed to {}/{}"	decomp/r0014.c:8468 (string 0xb81ca8)
+0x14cc20	func	UnlockDependentQuests	loops all quest defs (DAT_140eaed98..eda0): if in neither active(+0x7f0) nor completed(+0x820) map and QuestUnlockedByDone true -> ActivateQuest; called after mission exit/map load	decomp/r0014.c:8971, calls.tsv
+0x14cd40	func	QuestUnlockedByDone	(questSim, def): UnlockedBy prerequisites satisfied; log "Quest {} is unlocked by nonexistent quest {}"	decomp/r0014.c:9022 (string 0xb81ce8)
+0x146e60	func	QuestDayRefresh	iterates active quest set +0x838/+0x840; called from BeginDay and IngameSystemState::cb980 (map entry)	decomp/r0014.c:4985, calls.tsv 0x13bae0->0x146e60
+0x1471b0	func	QuestActiveFlagMask	(questSim, mask): true if any active quest def has (def+0x218 & mask); CanEndDay calls it with 0x100	decomp/r0014.c:5161, r0013 CanEndDay
+0x147260	func	QuestCompletedCheck	iterates quest state map +0x808/+0x810 (control bytes, -1 = empty slot)	decomp/r0014.c:5199
+0x147420	func	QuestOnMissionFinished	listener lambda: QuestSimulator(sim,1,mission) then QuestRewards; log "Quest progressed because finishing mission"	decomp/r0014.c:5284
+0x147490	func	QuestOnIntermissionEnd	listener: QuestSimulator(sim,2,cutscene); log "...finishing intermission cutscene"	decomp/r0014.c:5305
+0x14c000	func	QuestRewardsFromConv	called by ConvLineTyping 0x12de70; calls QuestRewards	decomp/r0014.c:8328, calls.tsv 0x12de70->0x14c000
+0x13a1c0	func	DayBeginTrigger	if persist+0xfc==0 calls DayEndSequenceUpdate(0x13b580,1); plays day-start audio when persist+0xff set	decomp/r0013.c:6739
+0x13aa50	func	DaySimStep	DaySim member; calls BeginDay 0x13bae0 and 0x13b580	decomp/r0013.c:7124, calls.tsv
+0x2285a0	func	OutsetDefinitionParse	imf::OutsetDefinition parse: PlayTime, GameDay, ShipStartPosition, Resources, Items, Hats, Crew, Ship, ShipEquipment, CompletedCutscenes/Tutorials/Quests/Missions, ExploredWorldMapPolygons, CampaignState, BountyRegion, VisitedBars/Regions	decomp/r0022.c:6041, strings 0xb8f9c8..0xb8fb40
+0x6d3120	func	MapEnterRefresh	called by LoadSavedWorldMapData; UnlockDependentQuests, QuestRewards, QuestUpdate, cordon refresh 0x696d00/0x698e80, DayBeginTrigger 0x13a1c0	decomp/r006d.c:1984, calls.tsv 0xc7f30->0x6d3120
+0x696d00	func	CordonRefresh	WorldMapCordonSimulator refresh (map sim+0x3b0), run on map enter	decomp/r006d.c:1984+ (call from 0x6d3120), calls.tsv
+0x698e80	func	CordonUnlockStep	cordon (un)lock apply; also called by cb980 (mission exit)	calls.tsv 0xcb980/0x6d3120->0x698e80
+0x6cabc0	func	MapPlayerEncounterTrack	writes persist+0x468 (current encounter/mission name from EncounterCurrent+0x10), +0x488 (region name), +0x4a8 depth	decomp/r006c.c:6807
+0xcae10	func	FindNextMissionAfterIntermission	fills mission request for the intermission's NextMission	decomp/r000c.c:7691, call from c2b60
+0xcb980	func	MissionExitCleanup	IngameSystemState: after mission, calls QuestUpdate, QuestDayRefresh, BeginDay 0x13bae0, 0x698e80 cordons, map UI refresh 0x6ef720	decomp/r000c.c:8140, calls.tsv
+0x126f60	func	BountyRegionUnlock	"Unlocked region bounty: {}" / "Tried to unlock non-existent bounty region={}"	decomp/r0012.c:5564

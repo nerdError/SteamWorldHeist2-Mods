@@ -265,3 +265,39 @@ SequenceFactionTurn	0x68	u8	CameraStarted	(0xd*8) camera focus set once	decomp/r
 SequenceFactionTurn	0x6c	float	Countdown	seconds; WorldUpdate subtracts the step dt; <=0 -> BeginFaction(+0x70). Init = tuning(CursorOffset)+0x918 (0 after last faction)	decomp/r0048.c:2650-2700
 SequenceFactionTurn	0x70	int	NextFaction	faction index to begin	decomp/r0048.c:453
 PlayerTurnSim	0x34	u8	CrewTurnOver	set 1 by PlayerTurnOver (after evac check) before FactionDone	decomp/r0045.c:7850
+
+GameState	0x3e0	struct	lootTables	LootTableSerialize 0x10aba0	decomp/r0055.c:8290
+GameState	0x5a0	vector<string>	startingCrew	PersistentLoad prunes invalid names: "Removed invalid crewmate from StartingCrew: " persistent.cpp:0x1f9	decomp/r0055.c:7560-7640
+GameState	0x7d8	map count	personaMapCount	count then per entry WriteDefRef + in_definitiontable_114110 blob (tag 'PeCo' 0xb7fe74 at +0x7e8)	decomp/r0055.c PersistentSerialize
+GameState	0x7e0	PersonaCollection	personaCollection	PersistentLoad calls src_personacollection_1169d0(+0x7e0)	decomp/r0055.c:7558
+GameState	0x8a0	ConversationHistory	conversationHistory	ConversationHistorySerialize 0x103c90, tag CvHi	decomp/r0055.c:8118
+GameState	0x950	struct	missionDataCopy	second MissionDataSerialize call (+0x950)	decomp/r0055.c PersistentSerialize
+ProfileState	0x28	int	summary0	SaveToSlot copies Summary+0 here (slot header shown in menu)	decomp/r0056.c SaveToSlot
+ProfileState	0x2c	int	summary1	copy of Summary+4	decomp/r0056.c SaveToSlot
+ProfileState	0x30	byte[3]	summaryFlags	copies of Summary+8..+0xa	decomp/r0056.c SaveToSlot
+Summary	0x00	int	field0	'Head' chunk: ReadI32 +0,+4; bytes +8,+9,+10; DefRef +0x10	decomp/r0055.c:7897+
+Summary	0x18	int[8]	difcInts	'Difc' chunk: 8 ints +0x18..+0x34 (then second Difc block +0x38..+0x54)	decomp/r0055.c:7897+
+Summary	0x58	string	text	std::string read after Difc blocks	decomp/r0055.c:7897+
+AiSim	0x210	int	State	AiStep state: 0 idle/start, 2 running, 3 post, 4 done; AiStep runs every frame while !=0	decomp/r0044.c:5480-5760
+World	0x370	ptr	DoorFakeOpenSim	arg of FakeOpenDoorUpdate	decomp/r0048.c:545
+World	0x3c0	ptr	OutcomeSim	arg of OutcomeTimeAdvance	decomp/r0048.c:610
+Mission	0x2130	u32	RngMwcLo	gameplay RNG state (MWC mult 18000); crit rolls use it; 0x2134 = other half (mult 0x9069)	decomp/r0029.c:669-670,1251
+Mission	0x2134	u32	RngMwcHi	gameplay RNG second MWC half	decomp/r0029.c:669
+GameState	0xf8	int	DayEndCounter	NOT Day (Day = +0x1fc, used by Coop MapDay); incremented in DayBeginEndSequence 0x13a860; quest objective type 3 compares it	decomp/r0013.c:7042+, r0014.c:8468+
+GameState	0xfc	u8	DayBeginHandled	DayBeginTrigger 0x13a1c0 runs day sequence while 0	decomp/r0013.c:6739
+GameState	0x260	obj	QuestInventory	inventory object tested by quest objective type 0xe (in_inventory_da7b0)	decomp/r0014.c:8468+
+GameState	0x368	vec	CrewVec	vector of 0x58-byte crew entries; +0x50 int tested in CanEndDay	decomp/r0013.c CanEndDay, r0014.c case 0x12
+GameState	0x468	str	CurrentEncounterName	set by 0x6cabc0 from EncounterCurrent+0x10	decomp/r006c.c:6807+
+GameState	0x488	str	CurrentRegionName	set by 0x6cabc0 from region depth table (medium)	decomp/r006c.c:6807+
+GameState	0x4a8	int	CurrentRegionDepth	copied from depth component +0x10	decomp/r006c.c:6807+
+GameState	0x7f0	map	ActiveQuests	hash map name->state; ctrl bytes +0x810, slot count +0x808, entries stride 0x58 vec at +0x818	decomp/r0014.c:7057+, 5161
+GameState	0x820	map	CompletedQuests	hash set of completed quest names (count slots +0x838, ctrl +0x840)	decomp/r0014.c:8971+
+GameState	0x850	vec	QuestActivationList	appended in ActivateQuest	decomp/r0014.c:7057+
+GameState	0xc18	map	VisitedSet	hash (FNV-1a) set of names inserted by DayBeginEndSequence	decomp/r0013.c:7042+
+QuestSimulator	0x10	ptr	State	GameState (same object as DaySim+0x10)	decomp/r0014.c:7057+
+QuestDefinition	0x218	u32	Flags	mask tested by QuestActiveFlagMask; bit 0x100 blocks end-of-day (CanEndDay)	decomp/r0014.c:5161
+QuestDefinition	0x100	arr	Objectives	objective entries stride 0x100, +0xfc target count (0x100*idx+0xfc)	decomp/r0014.c:7867+
+OutsetDefinition	0x80	obj	Resources	PlayTime/GameDay/Resources...	decomp/r0022.c:6041+
+OutsetDefinition	0x88	list	Items	list of Item names (Hats +0xa0, Ship +0xb8, ShipEquipment +0xd0, Crew +0xe8)	decomp/r0022.c:6041+
+OutsetDefinition	0x100	list	CompletedCutscenes	Tutorials +0x118, Quests +0x130, Missions +0x148, ExploredPolys +0x160	decomp/r0022.c:6041+
+OutsetDefinition	0x1f8	list	VisitedBars	VisitedRegions +0x210	decomp/r0022.c:6041+

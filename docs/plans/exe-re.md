@@ -22,7 +22,7 @@ Goal (user 2026-12-09): understand the game so we rarely guess. Full manual unde
    game's own API surface, best anchor).
 5. [opus + parallel swh2-re] PART DONE 2026-12-09: demand-driven 6 subsystems (conversations, interior, setup, maploot,
    turns, inventory) in `docs/exe/SUBSYSTEMS/`, +65 symbols +60 fields, gameplay named 11.5%; Coop leads in
-   `docs/COOP_STATUS.md` 'RE leads'. Remaining: rest of `gameplay` by Lua-binding groups. Was: Subsystems, demand-driven first (open `docs/COOP_STATUS.md` rows: world map/bar presence, UI
+   `docs/COOP_STATUS.md` 'RE leads'. Rest part 1 (3 agents): tactics, worldmap, save -> +79 symbols +35 fields, gameplay named 12.3%. Remaining: on demand only (Coop fix needs it); gameplay/other 248 KB, Bar/Dialog, UI. Was: Subsystems, demand-driven first (open `docs/COOP_STATUS.md` rows: world map/bar presence, UI
    refresh, dialogues, setup pages), then the rest of `gameplay` by Lua-binding groups (Tactics, World map, Bar/Roaming,
    Inventory/Crew, Dialog, Save). One subagent per subsystem; prose into `docs/exe/SUBSYSTEMS/<name>.md` (not one big
    file); every finding -> symbols/fields.
