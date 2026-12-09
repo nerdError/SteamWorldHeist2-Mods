@@ -19,13 +19,15 @@ do
 			SetEntityPosition(GetPlayer(), GetEntityPosition(m) + Vector(500, 700))
 		end,
 	}
+	local loopId = 0 -- Cheats is a read-only table in this sandbox, so the loop counter lives here
 	local origEnterMap = OnEnterMap
 	function OnEnterMap(...)
 		local r = nil
 		if origEnterMap then r = origEnterMap(...) end
-		local token = 0
-		run(function() C.Enter("worldmap"); C.mapLoop = (C.mapLoop or 0) + 1; token = C.mapLoop end)
-		while token ~= 0 and C.mapLoop == token do
+		loopId = loopId + 1
+		local token = loopId
+		run(C.Enter, "worldmap")
+		while loopId == token do
 			Wait(0.3)
 			local cmds = nil
 			run(function() cmds = C.Poll() end)
