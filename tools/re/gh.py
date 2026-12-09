@@ -157,6 +157,31 @@ def cmd_apply(args):
         print("  !", p)
 
 
+def cmd_apply_auto(args):
+    """Apply export/autonames.tsv (tools/re/classify.py) with SourceType.ANALYSIS; never touches user-defined names."""
+    with open(EXPORT_DIR / "autonames.tsv", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    s = Session()
+    from ghidra.program.model.symbol import SourceType  # needs the JVM started by Session
+    done = 0
+    try:
+        tx = s.program.startTransaction("apply autonames")
+        try:
+            for row in rows:
+                f = s.fm.getFunctionAt(s.addr(int(row["rva"], 16)))
+                if f is None or f.getSymbol().getSource() == SourceType.USER_DEFINED:
+                    continue
+                if f.getName() != row["name"]:
+                    f.setName(row["name"], SourceType.ANALYSIS)
+                    done += 1
+        finally:
+            s.program.endTransaction(tx, True)
+        s.save("apply autonames")
+    finally:
+        s.close()
+    print(f"auto-named {done}/{len(rows)}")
+
+
 def cmd_name(args):
     rows = [r for r in read_symbols() if int(r["rva"], 16) != int(args.rva, 16)]
     row = {"rva": f"0x{int(args.rva, 16):x}", "kind": args.kind, "name": args.name, "note": args.note or "", "source": args.source or ""}
@@ -302,6 +327,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("apply", help="apply docs/exe/symbols.tsv to the Ghidra DB").set_defaults(fn=cmd_apply)
+    sub.add_parser("apply-auto", help="apply export/autonames.tsv from classify.py").set_defaults(fn=cmd_apply_auto)
     p = sub.add_parser("name", help="add/replace one symbols.tsv row and apply it")
     p.add_argument("rva"); p.add_argument("name"); p.add_argument("--kind", default="func")
     p.add_argument("--note"); p.add_argument("--source")

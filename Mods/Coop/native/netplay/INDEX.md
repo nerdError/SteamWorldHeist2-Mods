@@ -54,8 +54,8 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
   26 GopFragments() · 35 GopPersCost() · 43 GopPersLevel() · 54 GopPersUp() · 83 GopPersSelection() · 95 HookPersUp() · 116 GopProgressInstall()
 - `25_map_loot.c` (130) — World map loot pickups mirrored to the guest, netplay on.
   28 LootRead() · 39 EncounterPlace() · 48 LootLog() · 61 HookStartEncounter() · 78 LootFromLine() · 88 LootTick() · 122 LootInstall()
-- `26_marks.c` (85) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
-  8 MarkSnapshot() · 24 HookPlayCue() · 30 CueInstall() · 38 PlayGameCue() · 50 MarkCaptionLine() · 66 NetMarkKey() · 77 HeartbeatWatch()
+- `26_marks.c` (106) — Evidence for human tests: F9 writes "# MARK n" + a state snapshot into this game's net log, and a 5 s heartbeat line writes the same snapshot (silent…
+  8 MarkSnapshot() · 24 HookPlayCue() · 30 CueInstall() · 38 PlayGameCue() · 47 MarkBeepThread() · 71 MarkCaptionLine() · 87 NetMarkKey() · 98 HeartbeatWatch()
 - `27_battle_entry.c` (97) — Battle-entry invariant (docs/plans/coop_stabilize.md S2): at the crew's first turn of a battle, before any crew command, the host logs "crewsig <miss…
   15 CrewSig() · 45 CrewActionsLog() · 58 CrewSigCompare() · 74 CrewSigTick() · 90 CrewSigFromLine()
 - `28_map_status.c` (103) — World map: the other player's status in a label at the bottom left (CoopMod.AddMenuInfo: Label "coop_map_status" in UI/ui.me worldmap_ui main_hud).

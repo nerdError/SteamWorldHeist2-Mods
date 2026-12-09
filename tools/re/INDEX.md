@@ -4,12 +4,12 @@ Format: `file` (lines) — summary; then `line symbol` pairs. Read a symbol with
 
 - `build_map.py` (140) — Address map from the Steam exe (the build all exe mods are written for) to another build of the game (GOG).
   21 Build · 64 build() · 116 main()
-- `classify.py` (88) — Bucket every RTTI class of the exe as engine|gameplay|unknown and print coverage (named methods per bucket).
-  36 bucket() · 44 area() · 51 main()
+- `classify.py` (233) — Bucket every RTTI class and every function of the exe as engine|gameplay|shared|unknown, print coverage, make auto-names.
+  47 bucket() · 55 area() · 62 sanitize() · 66 reach() · 78 neighbour_sources() · 94 load() · 130 autonames() · 152 main()
 - `exe_patch.py` (264) — DEVELOPER TOOL. Players use the Turbo / Challenges mods in SWH2 Mod Loader (same bytes, ported to C#: Mods/Turbo/Turbo.cs, Mods/Challenges/NoCheckpoi…
   46 asm() · 50 rip_movss_xmm1_load() · 54 find_vtable() · 70 turbo_code() · 126 assemble_with_absolute() · 150 build() · 175 add_turbo() · 205 write_exe() · 212 main()
-- `gh.py` (323) — Ghidra (headless, via pyghidra) front end for the Steam SteamWorld Heist 2.exe: apply docs/exe/symbols.tsv names,
-  23 start() · 32 Session · 74 new_decompiler() · 84 decompile() · 93 read_symbols() · 100 write_symbols() · 108 apply_row() · 136 cmd_apply() · 160 cmd_name() · 180 cmd_decomp() · 197 cmd_xrefs() · 212 export_strings() · 224 export_vtables() · 246 cmd_export() · 301 main()
+- `gh.py` (349) — Ghidra (headless, via pyghidra) front end for the Steam SteamWorld Heist 2.exe: apply docs/exe/symbols.tsv names,
+  23 start() · 32 Session · 74 new_decompiler() · 84 decompile() · 93 read_symbols() · 100 write_symbols() · 108 apply_row() · 136 cmd_apply() · 160 cmd_apply_auto() · 185 cmd_name() · 205 cmd_decomp() · 222 cmd_xrefs() · 237 export_strings() · 249 export_vtables() · 271 cmd_export() · 326 main()
 - `lua_bindings.py` (54) — Extract Lua API bindings from SteamWorld Heist 2.exe.
   15 lea_target() · 21 scan()
 - `lua_bindings2.py` (52) — Second binding pattern: string_view{name,len} on stack + `lea r8, impl` + call <templated helper>.

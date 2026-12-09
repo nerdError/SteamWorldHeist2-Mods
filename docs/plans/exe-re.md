@@ -11,15 +11,10 @@ Workflow/tools: `docs/exe/README.md`. Each stage = one session.
 Goal (user 2026-12-09): understand the game so we rarely guess. Full manual understanding of 87k functions is not feasible
 (most is engine: render/physics/audio/STL); target = full coverage of the gameplay-relevant layer, measured. Order below.
 
-3. [sonnet] PART DONE 2026-12-09: `tools/re/classify.py [--area] [--unknown]` buckets all 1670 RTTI classes -> `docs/exe/classes.tsv`
-   (engine 1301 / gameplay ~369 / unknown 0) + coverage table (named vs total vtable methods; only 3753 of 87702 functions are
-   vtable methods). `--reach` = functions reachable from gameplay classes + Lua_* bindings (not through engine classes): 8611 of 87702, only ~600 named = progress bar.
-   REMAINING: auto-name Class::vslotN + string leaf functions (`s_<text>`), per-function bucket for non-vtable
-   functions (via callers from gameplay classes / Lua_* bindings), then coverage over all functions.
-   Original text: Auto-naming + coverage metric — script over export: name library/CRT/STL/engine
-   noise (RTTI class methods -> `Class::vslotN`, string-referencing leaf functions -> `s_<text>`), mark each function
-   `engine|gameplay|unknown` in `docs/exe/classes.tsv`; `gh.py coverage` prints % named by class/area. Output = the
-   shrinking "unknown gameplay" list is the progress bar. Done when RTTI classes (1671) are all bucketed.
+3. [sonnet] DONE 2026-12-09: `tools/re/classify.py` buckets 1670 classes + all 23159 real functions (65k SEH funclets
+   excluded): gameplay 3653 / shared 5073 / engine 7808 / unknown 6625; gameplay named 10.4% (381) = progress bar.
+   Key find: assert strings carry 351 studio source paths (`docs/exe/sources.tsv`); with address-neighbour inference
+   they tag ~5k functions with their .cpp. 8786 auto-names applied (`gh.py apply-auto`). Method: `docs/exe/README.md`.
 4. [opus] Architecture map, thin: main loop, scene/state machine, Lua <-> C++ bridge (script queue, sequences),
    save/load, UI widget tree, network-relevant state. Output `docs/exe/ARCHITECTURE.md` (subsystem -> key classes/functions
    by name) + names in symbols.tsv. Seed from classes.tsv `gameplay` + Lua bindings (~600 `Lua_*` entry points = the
