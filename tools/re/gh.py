@@ -21,7 +21,10 @@ DECOMPILE_TIMEOUT_S = 60
 
 
 def start():
+    import logging
     import pyghidra
+    # pyghidra 3.2 + JPype 1.8 log a harmless traceback for java.lang.Object/Class property customization
+    logging.getLogger("pyghidra.properties").setLevel(logging.CRITICAL)
     pyghidra.start(install_dir=GHIDRA_DIR)
     return pyghidra
 
@@ -82,7 +85,7 @@ def decompile(ifc, f, monitor):
     res = ifc.decompileFunction(f, DECOMPILE_TIMEOUT_S, monitor)
     if res is None or not res.decompileCompleted():
         return f"/* decompile failed: {res.getErrorMessage() if res else 'no result'} */\n"
-    return str(res.getDecompiledFunction().getC())
+    return str(res.getDecompiledFunction().getC()).replace("\r\n", "\n")
 
 
 # ---- symbols.tsv ----
@@ -113,7 +116,7 @@ def apply_row(s, row):
         if f is None:
             from ghidra.app.cmd.function import CreateFunctionCmd
             if not CreateFunctionCmd(addr).applyTo(s.program, s.monitor):
-                return f"cannot create function at 0x{row['rva']}"
+                return f"cannot create function at {row["rva"]}"
             f = s.fm.getFunctionAt(addr)
         if not name.startswith("sub_"):
             f.setName(name, SourceType.USER_DEFINED)
@@ -250,7 +253,7 @@ def cmd_export(args):
         with open(out / "functions.tsv", "w", encoding="utf-8", newline="") as ft, \
                 open(out / "calls.tsv", "w", encoding="utf-8", newline="") as fc:
             ft.write("rva\tname\tsize\tcallers\tcallees\tthunk\tsignature\n")
-            fc.write("caller_rva\tcallee_rva\n")
+            fc.write("caller_rva\tcallee (rva, or ext:<import name>)\n")
             for f in funcs:
                 callers = f.getCallingFunctions(s.monitor)
                 callees = f.getCalledFunctions(s.monitor)
@@ -258,7 +261,8 @@ def cmd_export(args):
                 ft.write(f"0x{rva:x}\t{f.getName(True)}\t{f.getBody().getNumAddresses()}\t{callers.size()}\t"
                          f"{callees.size()}\t{int(f.isThunk())}\t{f.getPrototypeString(False, False)}\n")
                 for c in callees:
-                    fc.write(f"0x{rva:x}\t0x{s.rva(c.getEntryPoint()):x}\n")
+                    callee = f"ext:{c.getName(True)}" if c.isExternal() else f"0x{s.rva(c.getEntryPoint()):x}"
+                    fc.write(f"0x{rva:x}\t{callee}\n")
         export_strings(s, out)
         export_vtables(s, out)
         print("tables written", flush=True)
@@ -286,7 +290,7 @@ def cmd_export(args):
                 if done % 5000 == 0:
                     print(f"decompiled {done}/{len(targets)}", flush=True)
         for key, parts in chunks.items():
-            (out / "decomp" / f"r{key:04x}.c").write_text("".join(parts), encoding="utf-8")
+            (out / "decomp" / f"r{key:04x}.c").write_text("".join(parts), encoding="utf-8", newline="\n")
         for ifc in decompilers:
             ifc.dispose()
         print(f"decompiled {done} functions into {len(chunks)} files", flush=True)

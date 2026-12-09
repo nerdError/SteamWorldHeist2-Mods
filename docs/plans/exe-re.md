@@ -2,7 +2,7 @@
 
 Workflow/tools: `docs/exe/README.md`. Each stage = one session.
 
-1. [opus] Infra — DONE when: Ghidra project analyzed, `tools/re/gh.py` works (decomp/xrefs/name/apply/export),
+1. [opus] Infra — DONE 2026-12-09 (87055 functions decompiled, 1671 RTTI classes, 894 symbols, 177 fields; analysis 6.5 min, export ~15 min). Was: Ghidra project analyzed, `tools/re/gh.py` works (decomp/xrefs/name/apply/export),
    `docs/exe/symbols.tsv` + `fields.tsv` seeded from all known addresses (Coop dll, mods, docs, Lua bindings),
    applied, export generated, `swh2-re` agent switched to gh.py + export.
 2. [opus] Architecture map — from RTTI classes (`vtables.tsv`), strings and the Lua binding layer: engine main loop,

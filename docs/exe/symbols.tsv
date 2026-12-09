@@ -1,75 +1,259 @@
 rva	kind	name	note	source
 0x7e8e0	func	LuaSandboxWhitelist	sandbox whitelist function (tostring, pairs, ...)	docs/EXE_NOTES.md
+0x90640	func	CheatStringStaticInit	static initializers of cheat_* global strings (0x90640..0x907c0); handling code stripped	docs/EXE_NOTES.md:69
+0x907c0	code	CheatStringStaticInitEnd	end of cheat_* string initializer range	docs/EXE_NOTES.md:69
 0x97af0	func	OptionsExitHelper	called at options common exit	docs/EXE_NOTES.md
 0xbad10	func	MapFind	MapDefFind: (definition name map, string_view*)	Mods/Coop/native/netplay/03_log_sync.c:691,Mods/Coop/native/netplay/20_map_spawn.c:19
 0xc0f80	func	HasRestorePoint	bool HasRestorePoint(state+0x4b8); NoCheckpoints patches to false	Mods/Challenges/NoCheckpoints.cs:13,docs/EXE_NOTES.md
-0xc2080	func	GameUpdate	GameUpdate	Mods/Coop/native/netplay/11_scene.c:591
+0xc1390	func	MissionCrewInit	init of IngameSystemState+0x5a0 (guess)	docs/MULTIPLAYER_MAP.md:320
+0xc1ca0	func	GameInputPass	GameState input pass	docs/history/MULTIPLAYER_LOG.md:906
+0xc2080	func	GameUpdate	GameState::Update per frame; deferred save via SaveSafeCheck 0xcc360 -> SaveInMission	Mods/Coop/native/netplay/11_scene.c:591
+0xc2124	code	GameUpdateSaveCheck	GameState::Update site calling SaveSafeCheck (0xcc360) for deferred save	docs/history/MULTIPLAYER_LOG.md:25
+0xc26a0	func	GameUpdateWorld	called from GameUpdate (0xc2080); steps the world	docs/history/MULTIPLAYER_LOG.md:51
 0xc26c8	code	TimeScaleReadMainLoop	reads game+0x1b70 in main loop	docs/EXE_NOTES.md
+0xc3ad0	func	SkeletonPosePerFrame	per-frame skeleton poses outside the world; calls ActorPose, Skinned	docs/MULTIPLAYER.md:240
 0xc3b0f	code	TimeScaleRead2	reads game+0x1b70	docs/EXE_NOTES.md
 0xc3dec	code	ActorPoseFrameRet	return addresses of the frame's calls in 0xc3ad0	Mods/Coop/native/netplay/10_world.c:141
-0xc3e02	code	SkinnedFrameRet	SkinnedFrameRet	Mods/Coop/native/netplay/10_world.c:142
+0xc3e02	code	SkinnedFrameRet	return site after Skinned call in per-frame pose method 0xc3ad0	Mods/Coop/native/netplay/10_world.c:142
+0xc4560	func	MissionCrewWriterA	writer of IngameSystemState+0x5a0 (guess)	docs/MULTIPLAYER_MAP.md:320
 0xc64e0	func	LoadGame	load itself (mode 3 = restore point)	docs/EXE_NOTES.md
 0xc6c50	func	SaveRestorePoint	saves a restore point (every save)	docs/EXE_NOTES.md
-0xc7410	func	Checkpoint	Checkpoint	Mods/Coop/native/netplay/11_scene.c:633
+0xc7410	func	Checkpoint	Checkpoint: new GameState in mode 3, battle reloads from in-memory save	Mods/Coop/native/netplay/11_scene.c:633
+0xc7470	func	MissionCrewCopy	copy/serialize of IngameSystemState+0x5a0 (guess)	docs/MULTIPLAYER_MAP.md:320
+0xc75b0	func	MapCheckpointSave	map checkpoint save	docs/MULTIPLAYER_MAP.md:442
+0xc7800	func	MapCheckpointLoad	map checkpoint load	docs/MULTIPLAYER_MAP.md:442
+0xc7f30	func	LoadSavedWorldMapData	IngameSystemState::LoadSavedWorldMapData	docs/MULTIPLAYER_MAP.md:441
 0xc8c7f	code	TimeScaleRead3	reads game+0x1b70	docs/EXE_NOTES.md
 0xc97f0	func	MissionStart	IngameSystemState (state, MissionRequest*)	Mods/Coop/native/netplay/21_map_mission.c:10
+0xca280	func	MissionDataResetKeepCrew	called by MissionStart; keeps crew selection across the mission data reset	docs/MULTIPLAYER_MAP.md:164
+0xca680	func	ExitMissionToMapListener	listener lambda of ExitToMap signal	docs/history/MULTIPLAYER_LOG.md:995
 0xcbd45	code	OnEnterMapQueue	game queues OnEnterMap here (..0xcbd66)	Mods/CheatMenu/CheatMenuMod.cs:69
+0xcbdf0	func	BarEntryEnter	bar entry (IngameSystemState, 0)	docs/history/MULTIPLAYER_LOG.md:994
+0xcc360	func	SaveSafeCheck	says whether saving is safe; game saves when [GameState+0xb4] set	docs/MULTIPLAYER_MAP.md:289
 0xcc640	func	SaveRequest	save request (disableSave cheat check)	docs/EXE_NOTES.md
 0xccc00	func	SaveInMission	game state virtual: save in mission, calls SaveRestorePoint	docs/EXE_NOTES.md
-0xcd030	func	Quit	Quit	Mods/Coop/native/netplay/11_scene.c:592
+0xccf64	code	SaveRestorePointPush	every save (SaveInMission) pushes a restore point here, calling SaveRestorePoint	docs/MODDING.md:131
+0xcd030	func	Quit	GameState handler of pause quit yes: fade, new MainMenuState	Mods/Coop/native/netplay/11_scene.c:592
 0xcdc90	func	Component	(storage, id) -> component or NULL	Mods/Coop/native/netplay/03_log_sync.c:685
 0xcfb10	func	FireSignal	CheckpointRequestHandler: handles checkpoint request	Mods/Coop/native/netplay/11_scene.c:594,docs/EXE_NOTES.md
+0xcfc31	code	QuestRewardsCallSignal	QuestRewards caller	docs/MULTIPLAYER_MAP.md:456
 0xd2580	global	BodyStore	(world + 0x1c48) -> storage of the compo ALSO: MapPositionTable: PositionComponent table (Lua GetEnt	Mods/Coop/native/netplay/03_log_sync.c:683,Mods/Coop/native/netplay/16_map_probe.c:11
 0xd4090	func	SeqSystem	SeqList: (convSim[+8]) -> object, [+0x10] = vector of	Mods/Coop/native/netplay/02_select_camera_skip.c:190,Mods/Coop/native/netplay/33_interior_conv.c:8
-0xd4210	func	MapService	MapService	Mods/Coop/native/netplay/22_map_digest.c:17
+0xd4210	func	MapService	service locator: rbx = rcx+8; [rbx + [0xe9fb98]*8]; returns game services object	Mods/Coop/native/netplay/22_map_digest.c:17
 0xd4e00	func	GetScriptSystem	returns the script system	Mods/CheatMenu/CheatMenuMod.cs:71
 0xd50d0	func	ActorSim	ActorSim	Mods/Coop/native/netplay/09_watch.c:634
 0xd51f0	global	MapDepthTable	WorldMapDepthComponent table; component + 0x10 = int depth	Mods/Coop/native/netplay/20_map_spawn.c:18
-0xd53c0	func	CrewAssign	CrewAssign	Mods/Coop/native/netplay/21_map_mission.c:25
+0xd53c0	func	CrewAssign	assign mission crew (vector, first, last) to IngameSystemState+0x5a0	Mods/Coop/native/netplay/21_map_mission.c:25
+0xd7d20	func	MissionRequestListener	only listener of the mission-request signal; calls MissionStart	docs/MULTIPLAYER_MAP.md:445
+0xd7d30	func	BarEntryListenerThunk	listener thunk for bar/roaming entry signal; calls 0xcbdf0	docs/history/MULTIPLAYER_LOG.md:994
+0xd9e80	func	InvAddItem	inventory AddItem candidate mutator	docs/MULTIPLAYER_MAP.md:78
+0xda390	func	InvAddItemB	inventory AddItem candidate mutator (second)	docs/MULTIPLAYER_MAP.md:78
+0xdab70	func	CrewFindByName	find loadout crew entry by persona name	docs/MULTIPLAYER_MAP.md:446
 0xdac10	func	EquipHat	(CrewState + 0x260, &persona view, &hat view): hat = std::string at roster entry + 0x30; no-op if eq	Mods/Coop/native/netplay/24_gop.c:38
+0xdaff0	func	EquipCaptainHat	EquipCaptainHat; callers Lua and 0x1c13e4 (captain hat UI)	docs/MULTIPLAYER_MAP.md:217
 0xdb280	func	InvFind	(inventory = CrewState + 0x260, item, kind 1 weapon / 2 utility): entry or NULL	Mods/Coop/native/netplay/24_gop.c:31
 0xdcc30	func	CogInsert	(set, &out, &name view): generic string-set insert, hooked for the UI's call only	Mods/Coop/native/netplay/24_gop.c:36
 0xdf610	func	CogErase	(set, index): same, erase	Mods/Coop/native/netplay/24_gop.c:37
 0xdfa10	func	CogFind	(set, &name view): slot index, == [set + 0x18] if absent	Mods/Coop/native/netplay/24_gop.c:35
+0xe0310	func	VectorClear	vector clear	docs/MULTIPLAYER_MAP.md:354
+0xef460	func	LoadoutStatePush	push 'loadout' state (called by StartEncounter at 0x69ef32)	docs/MULTIPLAYER_MAP.md:443
 0xefaa0	func	SettingsGetFloat	Settings::GetFloat(settings,&key)->xmm0	docs/EXE_NOTES.md
 0x116800	func	CogRec	(CrewState + 0x7e0, &persona view): the persona's cog record, created if missing	Mods/Coop/native/netplay/24_gop.c:34
+0x1185b0	func	CrewRecordLookup	(campaign, &persona) crew record lookup; record+0x1f0 string = job (guess)	docs/MULTIPLAYER_MAP.md:334
 0x11ba20	func	WeaponDef	(-, std::string *weapon name: actor + 0x288, or + 0x268 when that is empty)	Mods/Coop/native/netplay/03_log_sync.c:686
+0x11ca50	func	QuestSkippableCheck	skippable check; record+0x110 = IsSkippable	docs/MODDING.md:186
+0x11cd50	func	QuestStateLoad	queststate.cpp persistent load	docs/MULTIPLAYER_MAP.md:460
+0x11f920	func	ShipLoad	ship.cpp persistent load	docs/MULTIPLAYER_MAP.md:460
 0x120990	func	CameraPan	CameraPan	Mods/Coop/native/netplay/02_select_camera_skip.c:19
+0x122490	func	BarkUpdate	map sub-simulator +0x410 Bark update	docs/MULTIPLAYER_MAP.md:449
+0x122800	func	EffectEntityRngUser	effect entities consume RNG (cosmetic)	docs/history/MULTIPLAYER_LOG.md:43
+0x122ade	code	CosmeticRngSite01	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
 0x123a00	func	ActorStorage	(world + 0x1c48, out) -> out[0] = storage, actor list at storage + 0xd0	Mods/Coop/native/netplay.c:57
 0x124a70	func	ActorStore	(world + 0x1c48) -> actor storage	Mods/Coop/native/netplay/03_log_sync.c:682
+0x124add	code	SightLineFault	crash site of sight line trace with wrong world	docs/history/MULTIPLAYER_LOG.md:423
 0x1251c0	code	HasTalk	second branch (conversation 0x12a890)	Mods/Coop/native/netplay/34_interior_loot.c:17
+0x127450	func	BountyPurchase	bounty purchase; gives loot via 0x13fbd0	docs/MULTIPLAYER_MAP.md:459
+0x127c70	func	BountyExcessMoney	bounty excess converted to money	docs/MULTIPLAYER_MAP.md:459
+0x127e74	code	BountyMoneyCall	bounty buy money writer call (0x127c70)	docs/MULTIPLAYER_MAP.md:462
 0x12a890	func	ConvStart	ConvStart	Mods/Coop/native/netplay/33_interior_conv.c:7
-0x12ca50	func	ConvCurrent	ConvCurrent	Mods/Coop/native/netplay/02_select_camera_skip.c:338
+0x12bab0	func	ConversationUpdate	map sub-simulator +0x398 Conversation update	docs/MULTIPLAYER_MAP.md:449
+0x12c262	code	EndDayCondCall	end-day condition call	docs/history/MULTIPLAYER_LOG.md:1019
+0x12ca50	func	ConvCurrent	current conversation sequence (first non-Done sequence)	Mods/Coop/native/netplay/02_select_camera_skip.c:338
+0x12d000	func	ConvLineStateMachine	conversation line state machine	docs/history/MULTIPLAYER_LOG.md:486
+0x12da30	func	ConvSayEnd	ends a Say once +0x98 set and UI idle	docs/history/MULTIPLAYER_LOG.md:606
+0x12de70	func	ConvLineTyping	state 2 shown -> 3 once typed	docs/history/MULTIPLAYER_LOG.md:606
 0x1332b0	func	InteractTable	(world + 0x1c48) -> table of the interactable components	Mods/Coop/native/netplay/34_interior_loot.c:14
 0x134440	func	CameraOf	PtsInputSystem: PtsInputSystem	Mods/Coop/native/netplay/02_select_camera_skip.c:133,Mods/Coop/native/netplay/04_aim.c:247
-0x134d20	func	ConvContinue	ConvContinue	Mods/Coop/native/netplay/02_select_camera_skip.c:337
+0x134d20	func	ConvContinue	(cb, &choice) dialogue press: -1 -> +0x94=-1,+0x98=1; -2 -> +0x90 (skip all)	Mods/Coop/native/netplay/02_select_camera_skip.c:337
+0x13a3d0	func	DayUpdate	map sub-simulator +0x358 Day; increments day when DaySim+0x39 set	docs/MULTIPLAYER_MAP.md:449
 0x13a520	func	CanEndDay	CanEndDay	Mods/Coop/native/netplay/30_end_day.c:7
+0x13a6c0	func	TryEndDayUi	UI try-end-day	docs/history/MULTIPLAYER_LOG.md:1019
+0x13bae0	func	BeginDay	BeginDay: respawn 0x6a8240, Lua OnDayBegan	docs/MULTIPLAYER_MAP.md:453
 0x13bc10	func	SignalEmit	(signal, arg*): calls every listener	Mods/Coop/native/netplay/21_map_mission.c:11
 0x13c0b0	func	QueueScriptCall	queues a global Lua call on the map script queue	Mods/CheatMenu/CheatMenuMod.cs:71
-0x13f410	func	AddItem	AddItem	Mods/Coop/native/netplay/24_gop.c:27
-0x13fca0	func	RemoveItem	RemoveItem	Mods/Coop/native/netplay/24_gop.c:26
+0x13f360	func	ServicesCtor	ctor of game services (CtxInitB 0x6d1c50 -> here): +0x10 persistent data, +0x18 wallet, +0x20 scene+0x128	docs/history/MULTIPLAYER_LOG.md:808
+0x13f410	func	AddItem	GiveLoot(campaign, &item params, &out): calls InvAddItem 0xd9e80; money items -> GiveMoney	Mods/Coop/native/netplay/24_gop.c:27
+0x13f68f	code	AddItemGiveMoneyCall	AddItem money write (case 2)	docs/MULTIPLAYER_MAP.md:462
+0x13fbd0	func	BountyLoot	loot give used by bounty purchase	docs/MULTIPLAYER_MAP.md:459
+0x13fca0	func	RemoveItem	RemoveItem(campaign, item id, count/flag): inventory remove; calls GiveMoney at 0x13fea3	Mods/Coop/native/netplay/24_gop.c:26
+0x13fea3	code	RemoveItemGiveMoneyCall	RemoveItem calls GiveMoney here (money items)	docs/MULTIPLAYER_MAP.md:326
+0x13ffa0	func	LuaRemoveItemImpl	Lua RemoveItem implementation; calls RemoveItem 0x13fca0	docs/MULTIPLAYER_MAP.md:326
+0x140120	func	GiveCrew	GiveCrew candidate persistent mutator	docs/MULTIPLAYER_MAP.md:77
+0x1405b5	code	EquipHatCallerA	EquipHat caller	docs/MULTIPLAYER_MAP.md:215
 0x140920	func	SellPrice	(campaign, inventory entry): GiveMoney(sell price), returns it; the UI calls it before RemoveItem	Mods/Coop/native/netplay/24_gop.c:29
-0x141f50	func	TakeMoney	TakeMoney	Mods/Coop/native/netplay/24_gop.c:28
-0x1421d0	func	SetMoney	SetMoney	Mods/Coop/native/netplay/22_map_digest.c:169
+0x140988	code	SellPriceMoneyCall	loot roll money call (SellPrice 0x140920)	docs/MULTIPLAYER_MAP.md:462
+0x140bf0	func	RareBuybackList	rare buyback list (vendor stock); rolls on map/bar entry	docs/MULTIPLAYER_MAP.md:458
+0x1419f0	func	RareBuybackItem	per-item step of RareBuybackList	docs/MULTIPLAYER_MAP.md:458
+0x141d00	func	GiveMoney	GiveMoney(owner, int): adds; value = *(int*)*[owner+0x18], then signal [owner+0x20]	docs/MULTIPLAYER_MAP.md:462
+0x141f50	func	TakeMoney	TakeMoney(owner, int): subtracts from wallet	Mods/Coop/native/netplay/24_gop.c:28
+0x1421d0	func	SetMoney	SetMoney(owner, int): assigns wallet	Mods/Coop/native/netplay/22_map_digest.c:169
+0x142430	func	WalletReset	sibling wallet op, no amount argument (reset?)	docs/MULTIPLAYER_MAP.md:462
 0x142680	func	TakeFragments	(campaign, int n): fragments -= n (S: the UI checks cost <= [CrewState + 0x18c] itself)	Mods/Coop/native/netplay/24_gop_progress.c:14
+0x1428d0	func	WalletOpSibling	sibling of Give/Take/SetMoney (same body, other wallet op)	docs/MULTIPLAYER_MAP.md:462
 0x142c10	func	UnequipAll	(campaign, item): item off every crewmate's weapon / utility slots	Mods/Coop/native/netplay/24_gop.c:32
-0x142f30	func	EquipU	EquipU	Mods/Coop/native/netplay/24_gop.c:24
-0x151760	func	SignalEmitBool	SignalEmitBool	Mods/Coop/native/netplay/29_interior.c:37
+0x142eab	code	MoneyWriterCallA	money writer call	docs/MULTIPLAYER_MAP.md:462
+0x142f30	func	EquipU	EquipUtility(campaign, &persona, slot, item id): crew slot +0x24	Mods/Coop/native/netplay/24_gop.c:24
+0x1432f0	func	EquipShipSlot	equipw: ship equipment (slots 7/8), NOT crew weapons; fires with ShipEquipmentUi 0x1c8130	docs/MULTIPLAYER_MAP.md:331
+0x1433d9	code	EquipShipSlotInner	inner site of EquipShipSlot	docs/MULTIPLAYER_MAP.md:331
+0x143444	code	MoneyWriterCallB	money writer call	docs/MULTIPLAYER_MAP.md:462
+0x143790	func	ComponentGetter	component getter, not a setter (hits from 0x181159 = equipment stats UI)	docs/MULTIPLAYER_MAP.md:354
+0x1465d0	func	QuestSimulator	quest simulator mutator candidate	docs/MULTIPLAYER_MAP.md:80
+0x146e25	code	QuestRewardsCallQuestSim	QuestRewards caller in quest simulator	docs/MULTIPLAYER_MAP.md:456
+0x1475b0	func	QuestUpdate	map sub-simulator +0x378 Quest update; ALSO quest entity spawner	docs/MULTIPLAYER_MAP.md:449
+0x149320	func	QuestRewards	QuestRewards(questSim, ...); calls 0x14afe0 then GiveQuestRewards	docs/MULTIPLAYER_MAP.md:456
+0x14afe0	func	QuestRewardsInner	between QuestRewards and GiveQuestRewards	docs/MULTIPLAYER_MAP.md:456
+0x14b220	func	GiveQuestRewards	gives quest rewards	docs/MULTIPLAYER_MAP.md:456
+0x14f8b0	func	CelestialRebuildLoop	third TakeFragments caller (loop, 'celestial'); load/rebuild	docs/MULTIPLAYER_MAP.md:383
+0x150d90	func	ShipUpgradeBuild	build ship upgrade mutator candidate	docs/MULTIPLAYER_MAP.md:79
+0x150f3c	code	TakeFragmentsCallShip	TakeFragments call in ShipUpgradeBuild	docs/MULTIPLAYER_MAP.md:382
+0x150f8d	code	MarkBuiltCallShip	ShipUpgradeMarkBuilt call in ShipUpgradeBuild	docs/MULTIPLAYER_MAP.md:383
+0x151330	func	ShipUpgradeMarkBuilt	marks ship upgrade built; also used by personal upgrade	docs/MULTIPLAYER_MAP.md:333
+0x151760	func	SignalEmitBool	SignalEmitBool(signal, bool); ALSO ExitMissionToWorldMap emit on [[ctx]+0x68]+0xd88	Mods/Coop/native/netplay/29_interior.c:37
+0x151ed0	func	SlowMoStart	(sim, mult, duration) start TimeSimulator slow-mo	docs/EXE_NOTES.md:91
 0x1520a0	func	PopupShow	PopupShow	Mods/Coop/native/netplay/02_select_camera_skip.c:665
+0x152bd0	func	TutorialPopUpUpdate	map sub-simulator +0x3a0 TutorialPopUp update	docs/MULTIPLAYER_MAP.md:449
+0x15a100	func	ConvUiIdle	conversation UI idle check	docs/history/MULTIPLAYER_LOG.md:607
+0x15a424	code	ConvUiAcceptCall	ConversationUI calls ConvContinue on press in dialogue box	docs/history/MULTIPLAYER_LOG.md:608
 0x15cac0	func	ConvAnswer	ConvAnswer	Mods/Coop/native/netplay/02_select_camera_skip.c:339
+0x162bb0	func	CrewMemberPersona	CrewMember persona string getter used by crew-list toggle loop	docs/MULTIPLAYER_MAP.md:315
+0x162cb0	func	CrewSelectUiCtor	crewselect UI ctor (child of LoadoutUI +0x18)	docs/MULTIPLAYER_MAP.md:208
+0x162f70	func	CrewInventorySubUi	PauseUI crew inventory sub-UI	docs/MULTIPLAYER_MAP.md:210
+0x163200	func	CrewSelectUiCtorB	crew-select UI (JobUI child at +0x38)	docs/MULTIPLAYER_MAP.md:227
 0x166110	func	TextFind	TextFind	Mods/Coop/native/netplay/06_request.c:309
+0x166aa0	func	EquipUtilityCallerB	caller of EquipU	docs/MULTIPLAYER_MAP.md:330
+0x166c06	code	EquipHatCallerB	EquipHat caller	docs/MULTIPLAYER_MAP.md:215
+0x166e1d	code	JobUiSelectCallerC	JobUiSelectPersona caller	Mods/Coop/native/netplay/36_ui_watch.c:17
+0x167fa0	func	LoadoutCrewAssign	loadout crew assign; calls 0x168270	docs/MULTIPLAYER_MAP.md:446
+0x168067	code	CrewAssignCallRebuild	crew_assign call in rebuild (2 per swap)	docs/MULTIPLAYER_MAP.md:347
+0x168270	func	LoadoutCrewAssignInner	loadout crew assign inner	docs/MULTIPLAYER_MAP.md:446
+0x168620	func	CrewUnassign	crew_unassign(crew); 'Tried to unassign incorrect slot index'; ALSO clears slot record [w+0x7e8]	docs/MULTIPLAYER_MAP.md:196
+0x17d1d0	func	EquipmentUiCtor	equipment_ui ctor (child of LoadoutUI +0x28)	docs/MULTIPLAYER_MAP.md:208
+0x17ecd0	func	EquipmentUiA	equipment UI mutator candidate	docs/MULTIPLAYER_MAP.md:80
+0x17f990	func	LoadoutHatA	loadout hat function called by 0x181b20	docs/MULTIPLAYER_MAP.md:216
+0x180150	func	LoadoutHatB	loadout hat function called by 0x181b20	docs/MULTIPLAYER_MAP.md:216
+0x1803d0	func	EquipmentUiB	equipment UI mutator candidate	docs/MULTIPLAYER_MAP.md:80
+0x181040	func	EquipUtilityHandlerStep	step of utility equip handler 0x183e60 on [rdi+8]	docs/MULTIPLAYER_MAP.md:376
+0x181b20	func	LoadoutHatPick	calls EquipHat then loadout 0x17f990/0x180150	docs/MULTIPLAYER_MAP.md:215
+0x181c9b	code	EquipHatCallEquipmentUi	EquipHat call in the EquipmentUI handler	Mods/Coop/native/netplay/36_ui_watch.c:33
+0x181ca0	code	EquipHatCallerLoadout	EquipHat caller in 0x181b20 (guess: hat pick in loadout)	docs/MULTIPLAYER_MAP.md:215
+0x181dbc	code	JobUiSelectCallerD	JobUiSelectPersona caller	Mods/Coop/native/netplay/36_ui_watch.c:17
+0x183e60	func	EquipUtilityCallerA	LoadoutUI caller of EquipU	docs/MULTIPLAYER_MAP.md:330
+0x183ebf	code	EquipUCallSlots12	EquipU call (loadout utility slots 1,2)	docs/MULTIPLAYER_MAP.md:351
+0x183f10	func	EquipUtilityCallerSibling	crew screen EquipUtility caller (sibling of hat caller 0x183f87)	Mods/Coop/native/netplay/24_gop.c:104
+0x183f87	code	EquipHatCallerC	EquipHat caller	docs/MULTIPLAYER_MAP.md:216
+0x184aed	code	SetupUnassignCallToggle	user toggle on slot idx calls loadout_assign (rdx idx, r8 0/1)	docs/MULTIPLAYER_MAP.md:344
 0x18d8f0	func	PtrReset	PtrReset	Mods/Coop/native/netplay/03_log_sync.c:695
+0x190190	func	ItemInventorySubUi	PauseUI item inventory sub-UI	docs/MULTIPLAYER_MAP.md:209
+0x1910d0	func	ItemPanelSetItems	SetItems; sets dirty [panel+0x78] = 1 (0x191185)	docs/MULTIPLAYER_MAP.md:212
+0x191185	code	ItemPanelDirtySet	dirty flag store inside SetItems	docs/MULTIPLAYER_MAP.md:212
+0x1915f0	func	ItemPanelSetItemsB	second dirty-setting variant of SetItems	docs/MULTIPLAYER_MAP.md:212
+0x191990	func	ItemPanelRefreshIfDirty	(panel) refresh if [panel+0x78]; checked in prologue, not hookable	docs/MULTIPLAYER_MAP.md:213
+0x194570	func	ShopUiRefreshCaller	shop UI; calls ItemPanelRefreshIfDirty	docs/MULTIPLAYER_MAP.md:214
+0x194f20	func	ShopSell	shop sell UI: SellPrice then RemoveItem	docs/MULTIPLAYER_MAP.md:328
+0x1951a4	code	SellPriceCallA	SellPrice call in ShopSell	docs/history/MULTIPLAYER_LOG.md:823
+0x1951b0	code	SellPriceCallB	call in ShopSell	docs/history/MULTIPLAYER_LOG.md:823
+0x1951b5	code	ShopSellRemoveItemCall	RemoveItem call in sell	docs/MULTIPLAYER_MAP.md:350
+0x1953a0	func	SellUiRefreshCaller	sell UI; calls ItemPanelRefreshIfDirty	docs/MULTIPLAYER_MAP.md:214
+0x197549	code	EquipWCallerA	EquipW caller (UI)	docs/MULTIPLAYER_MAP.md:360
 0x197b70	func	EquipW	(loadout ui, &persona view, item, x): loadout UI's weapon pick; commit inline at 0x197c6b..0x197cb0	Mods/Coop/native/netplay/24_gop.c:30
+0x197c6b	code	EquipWCommitStart	EquipW inline commit range 0x197c6b..0x197cb0	Mods/Coop/native/netplay/24_gop.c:30
+0x19896a	code	ShipEquipCallC	ship equipment UI call (EquipShipSlot + ShipEquipmentUi fire together)	docs/MULTIPLAYER_MAP.md:352
+0x19e342	code	EquipWCallerB	EquipW caller (UI)	docs/MULTIPLAYER_MAP.md:360
+0x19fd50	func	ItemShopUi	item shop mutator candidate	docs/MULTIPLAYER_MAP.md:80
+0x1a1ca0	func	JobUiCtor	JobUI ctor (operator new 0x228; child of LoadoutUI +0x30); init 0x1a2ce0	docs/MULTIPLAYER_MAP.md:225
+0x1a2c80	code	JobUiSelectCallerA	caller of JobUiSelectPersona	docs/MULTIPLAYER_MAP.md:204
+0x1a2ce0	func	JobUiInit	JobUI init	docs/MULTIPLAYER_MAP.md:225
+0x1a2e10	code	JobUiSelectCallerB	caller of JobUiSelectPersona	docs/MULTIPLAYER_MAP.md:204
+0x1a3410	func	JobUiSelectPersona	JobUI func (JobUI, ?, r8=&persona view, r9b); callers 0x1a2c80/0x1a2e10 rebuild crew screen	docs/MULTIPLAYER_MAP.md:226
+0x1a3840	func	JobUi	job UI mutator candidate	docs/MULTIPLAYER_MAP.md:79
+0x1a46b0	func	CrewUiPopulate	crew UI populate	docs/MULTIPLAYER_MAP.md:205
+0x1a5980	func	CogListRebuild	(ui) cog list rebuild	docs/MULTIPLAYER_MAP.md:373
+0x1a62af	code	CrewUiRepopulateCallJob	CrewUiRepopulate caller: job change	docs/MULTIPLAYER_MAP.md:205
+0x1a62d0	func	CrewUiRepopulate	(ui) re-populate crew UI for its current persona; calls 0x1a46b0	docs/MULTIPLAYER_MAP.md:205
+0x1a65a0	func	JobPanelRefresh	(ui, &flag) job/ability panel rebuild after cog toggle; 2nd arg = >=0x28-byte view, don't call	docs/MULTIPLAYER_MAP.md:228
+0x1a7e00	func	CogToggleLambda	cog toggle handler lambda built in 0x1a46b0; calls RefreshCrew then 0x1a5980, 0x1a65a0	docs/MULTIPLAYER_MAP.md:373
+0x1a7e03	code	CogToggleUi	cog toggle UI fn; this=rdi, CrewState=[rdi+0x68], persona=rdi+0xd0	docs/MULTIPLAYER_MAP.md:364
+0x1a7eae	func	JobToggleHandler	JobUI toggle handler; pending set = hash map [ui+0x90]	docs/MULTIPLAYER_MAP.md:334
+0x1a7f25	code	CrewUiRepopulateCallCog	CrewUiRepopulate caller: cog toggle	docs/MULTIPLAYER_MAP.md:205
 0x1a7fb2	code	CogEraseCaller	its erase (turn off)	Mods/Coop/native/netplay/24_gop.c:108
+0x1a7fe1	code	JobApplyCallerA	caller of RefreshCrew (job apply)	docs/MULTIPLAYER_MAP.md:334
 0x1a8209	code	CogInsertCaller	the cog UI's insert (turn on)	Mods/Coop/native/netplay/24_gop.c:107
-0x1ad6c0	func	SetupCommit	SetupCommit	Mods/Coop/native/netplay/35_map_setup.c:20
-0x1ad940	func	SetupAssign	SetupAssign	Mods/Coop/native/netplay/35_map_setup.c:21
-0x1adae0	func	SetupUnassign	SetupUnassign	Mods/Coop/native/netplay/35_map_setup.c:22
-0x1b0fc0	func	SetupBack	SetupBack	Mods/Coop/native/netplay/35_map_setup.c:23
+0x1a8235	code	JobApplyCallerB	caller of RefreshCrew (job apply)	docs/MULTIPLAYER_MAP.md:334
+0x1ab070	func	LoadoutUiCtor	builds loadout_ui; registers back std::function (vtable 0xb87eb8)	docs/MULTIPLAYER_MAP.md:190
+0x1abab0	func	LoadoutUiDtor	LoadoutUI dtor	docs/MULTIPLAYER_MAP.md:228
+0x1abcf0	func	LoadoutInputHandler	loadout input handler (guess)	docs/MULTIPLAYER_MAP.md:188
+0x1abe78	code	LoadoutValidateCall	call of LoadoutValidate inside input handler 0x1abcf0	docs/MULTIPLAYER_MAP.md:188
+0x1abfe0	func	LoadoutUiOpen	LoadoutUI open	docs/MULTIPLAYER_MAP.md:71
+0x1ac221	code	LoadoutShownSet	inside LoadoutUiOpen: [ui+0x40] = 1	docs/MULTIPLAYER_MAP.md:211
+0x1ac310	func	LoadoutSlotBuilder	slot builder; calls SetupUnassign	docs/MULTIPLAYER_MAP.md:317
+0x1ac783	code	SetupUnassignCallInit	SetupUnassign (loadout_assign) per slot at loadout open	docs/MULTIPLAYER_MAP.md:343
+0x1ac7c0	func	LoadoutReassignCaller	caller of SetupAssign (loadout_reassign)	docs/MULTIPLAYER_MAP.md:318
+0x1ac9ca	code	SetupAssignCallInit	SetupAssign (loadout_reassign) at loadout init	docs/MULTIPLAYER_MAP.md:344
+0x1aca90	func	LoadoutValidate	loadout validation	docs/MULTIPLAYER_MAP.md:71
+0x1ad5d0	func	LoadoutCommitHelper	called from ValidateLoadout 0x1aca90	docs/MULTIPLAYER_MAP.md:319
+0x1ad671	code	SetupCommitCallFinal	final SetupCommit (leaving loadout / start mission)	docs/MULTIPLAYER_MAP.md:347
+0x1ad6c0	func	SetupCommit	loadout_commit(ui): runs after every assign/unassign/open/start	Mods/Coop/native/netplay/35_map_setup.c:20
+0x1ad7b0	func	LoadoutHide	hide loadout UI; part of SetupBack	docs/MULTIPLAYER_MAP.md:189
+0x1ad940	func	SetupAssign	loadout_reassign(ui, idx): persona pick; calls CrewAssign 0x168270	Mods/Coop/native/netplay/35_map_setup.c:21
+0x1ad985	code	CrewAssignCallPick	crew_assign call from the pick path	docs/MULTIPLAYER_MAP.md:346
+0x1adaae	code	SetupCommitCallPick	SetupCommit call after pick path	docs/MULTIPLAYER_MAP.md:346
+0x1adae0	func	SetupUnassign	loadout_assign(ui, idx, 0/1): slot toggle; calls CrewUnassign 0x168620	Mods/Coop/native/netplay/35_map_setup.c:22
+0x1add12	code	CrewUnassignCall	crew_unassign call from the toggle path	docs/MULTIPLAYER_MAP.md:345
+0x1ade2b	code	SetupCommitCallToggle	SetupCommit call after toggle path	docs/MULTIPLAYER_MAP.md:345
+0x1ade70	func	SetupPlayerPick	player pick path: popup then 0x1b1430 then 0x1ae360 then SetupAssign	docs/MULTIPLAYER_MAP.md:196
+0x1ae360	func	SetupAssignByName	pick path step: assign by name	docs/MULTIPLAYER_MAP.md:197
+0x1ae43d	code	SetupAssignCallPick	user persona pick calls loadout_reassign (rdx idx, r8 persona entry)	docs/MULTIPLAYER_MAP.md:345
+0x1ae830	func	EquipSlotsRefresh	ends the 0x1b15f9 equip path; arg [rsi+8]	docs/MULTIPLAYER_MAP.md:377
+0x1af100	func	LoadoutBackTail	last call of SetupBack (guess: Back/cancel path)	docs/MULTIPLAYER_MAP.md:189
+0x1b0fc0	func	SetupBack	loadout back/cancel; invokes back callback with false	Mods/Coop/native/netplay/35_map_setup.c:23
+0x1b1430	func	SetupPickPopupResult	pick path step after popup	docs/MULTIPLAYER_MAP.md:196
+0x1b1520	func	EquipUtilityCallerC	caller of EquipU	docs/MULTIPLAYER_MAP.md:330
+0x1b15f9	code	EquipUCallSlot0	EquipU call from LoadoutUI equip utility (slot 0)	docs/MULTIPLAYER_MAP.md:349
+0x1b1630	func	EquipUtilityCallerSiblingB	crew screen EquipUtility caller (sibling of hat caller 0x1b16e3)	Mods/Coop/native/netplay/24_gop.c:104
+0x1b16e3	code	EquipHatCallerD	EquipHat caller	docs/MULTIPLAYER_MAP.md:216
+0x1b16e7	code	HatPickRefreshReturn	G refresh after hat pick, right after EquipHat in 0x1b1xxx UI	Mods/Coop/native/netplay/36_ui_watch.c:31
+0x1b1980	code	JobUiSelectCallerE	JobUiSelectPersona caller	Mods/Coop/native/netplay/36_ui_watch.c:17
+0x1b3940	func	ShopSellAlt	alternate shop sell UI path	docs/MULTIPLAYER_MAP.md:328
+0x1b3a39	code	SellPriceCallC	call in ShopSellAlt	docs/history/MULTIPLAYER_LOG.md:823
+0x1b3a51	code	SellPriceCallD	call in ShopSellAlt	docs/history/MULTIPLAYER_LOG.md:823
 0x1bd130	func	PauseSystem	PauseSystem	Mods/Coop/native/netplay/12_menu_session.c:24
 0x1bd2d7	code	PauseLoadRestoreButton	pause menu SetEnabled(HasRestorePoint())	docs/EXE_NOTES.md
+0x1bd430	func	PauseUiUpdate	PauseUI update	docs/MULTIPLAYER_MAP.md:210
+0x1bd600	func	PauseUiCtor	PauseUI ctor (tabs)	docs/MULTIPLAYER_MAP.md:209
+0x1c1320	func	CaptainHatUi	captain hat UI containing 0x1c13e4 call	Mods/Coop/native/netplay/36_ui_watch.c:29
+0x1c13e4	code	EquipCaptainHatCaller	captain hat UI caller of EquipCaptainHat (guess)	docs/MULTIPLAYER_MAP.md:217
+0x1c1660	func	PauseQuitYes	pause 'quit' yes; fires signal level+0x428	docs/MULTIPLAYER.md:262
+0x1c4960	func	RecruitUi	recruit mutator candidate	docs/MULTIPLAYER_MAP.md:79
+0x1c8130	func	ShipEquipmentUi	ship equipment mutator candidate	docs/MULTIPLAYER_MAP.md:80
+0x1c82c2	code	ShipEquipCallB	ship equipment UI call (EquipShipSlot + ShipEquipmentUi fire together)	docs/MULTIPLAYER_MAP.md:352
+0x1caf3b	code	ShipEquipCallA	ship equipment UI call (EquipShipSlot + ShipEquipmentUi fire together)	docs/MULTIPLAYER_MAP.md:352
+0x1ccf90	func	ShipUpgradeUi	ship upgrade UI; only caller of ShipUpgradeBuild (at 0x1cd0cd)	docs/MULTIPLAYER_MAP.md:382
+0x1cd0cd	code	ShipUpgradeBuildCall	call of ShipUpgradeBuild in ship upgrade UI	docs/MULTIPLAYER_MAP.md:382
+0x1cf520	func	SkipInput	skip input handler; mode 1 hold, mode 2 RequestSkip	docs/history/MULTIPLAYER_LOG.md:483
+0x1cf780	func	SkipCaller	calls SkipInput 0x1cf520 while [ui+0x28] = 1; sets skip requested byte +0x18 of sequence state	Mods/Coop/native/netplay/02_select_camera_skip.c:180
 0x1cfc20	func	SkipMode	SkipMode	Mods/Coop/native/netplay/02_select_camera_skip.c:126
 0x1cfdb0	func	SkipUpdate	SkipUpdate	Mods/Coop/native/netplay/02_select_camera_skip.c:189
+0x233190	func	QuestParser	quest parser; forward reference only logs a WARNING and keeps the name	docs/MODDING.md:184
 0x26c990	lua	Lua_FindEntityWithName	Lua binding FindEntityWithName	tools/re/lua_bindings.tsv
 0x26ca80	lua	Lua_FindEntityWithDefinition	Lua binding FindEntityWithDefinition	tools/re/lua_bindings.tsv
 0x26cb40	lua	Lua_GetEntityPosition	Lua binding GetEntityPosition	tools/re/lua_bindings.tsv
@@ -113,7 +297,12 @@ rva	kind	name	note	source
 0x2799c3	code	MainMenuStateCreate	creates MainMenuState after logos	Mods/QuickStart/QuickStart.cs:9
 0x27ec60	func	TraceSystem	(world) -> the system the trace code wants first: what the modifier passes	Mods/Coop/native/netplay/03_log_sync.c:693
 0x27ee00	func	AnimStore	(world + 0x1c48) -> animation storage	Mods/Coop/native/netplay/03_log_sync.c:684
-0x2bd030	func	RecastIndex	RecastIndex	Mods/Coop/native/netplay/01_state.c:352
+0x28f8cd	code	SightLineFaultB	second crash site (old world trace)	docs/history/MULTIPLAYER_LOG.md:551
+0x293c90	func	SaveRequestWriter	writer of [GameState+0xb4] (save requested)	docs/MULTIPLAYER_MAP.md:290
+0x2a0660	func	LootEntityDestroyStep	map loot destroy step on [[sim+8]+0x10]+0xa88, then MapDestroy	docs/history/MULTIPLAYER_LOG.md:843
+0x2bcdd0	func	ActionFindByName	(actor, string_view) action index by name; how AI finds enemy_aim	docs/MULTIPLAYER.md:33
+0x2bd030	func	RecastIndex	RecastIndex(actor): >= 0 counts as usable AP (HasPoints)	Mods/Coop/native/netplay/01_state.c:352
+0x2bd160	func	ActorFreeProbe	(actor); must be <0 for actor to count as free (run action now)	docs/MULTIPLAYER.md:36
 0x2fa390	func	HasPickup	HasPickup	Mods/Coop/native/netplay/34_interior_loot.c:15
 0x30aaa0	func	HasDoor	first branch of 0x444100 (0x4447f0)	Mods/Coop/native/netplay/34_interior_loot.c:16
 0x316c80	lua	Lua_EndMissionInVictory	Lua binding EndMissionInVictory	tools/re/lua_bindings.tsv
@@ -258,6 +447,7 @@ rva	kind	name	note	source
 0x328190	lua	Lua_SetWorldMapEncounterLocked	Lua binding SetWorldMapEncounterLocked	tools/re/lua_bindings.tsv
 0x328320	lua	Lua_GiveItem	Lua binding GiveItem	tools/re/lua_bindings.tsv
 0x3287c0	lua	Lua_SetHat	Lua binding SetHat	tools/re/lua_bindings.tsv
+0x328825	code	LuaSetHatEquipCaptainCall	Lua SetHat calls EquipCaptainHat	Mods/Coop/native/netplay/36_ui_watch.c:29
 0x328870	lua	Lua_AddManualCounter	Lua binding AddManualCounter	tools/re/lua_bindings.tsv
 0x328940	lua	Lua_AddTimerCounter	Lua binding AddTimerCounter	tools/re/lua_bindings.tsv
 0x328a10	lua	Lua_AddScalingTimerCounter	Lua binding AddScalingTimerCounter	tools/re/lua_bindings.tsv
@@ -284,87 +474,209 @@ rva	kind	name	note	source
 0x32a230	lua	Lua_SpawnWorldText	Lua binding SpawnWorldText	tools/re/lua_bindings.tsv
 0x32a6b0	lua	Lua_YesNoPopup	Lua binding YesNoPopup	tools/re/lua_bindings.tsv
 0x32a700	func	RegisterTacticsLua	registers tactics mission Lua bindings (167)	docs/EXE_NOTES.md
+0x35de50	func	PathVisualizer	tacticspathvisualizer.cpp path	docs/history/MULTIPLAYER_LOG.md:213
 0x371160	global	MapRigidTable	RigidPhysicsComponent table of an entity store	Mods/Coop/native/netplay/19_map_enemies.c:10
 0x376e30	func	TraceMake	TraceMake	Mods/Coop/native/netplay/03_log_sync.c:692
 0x377290	func	TraceAim	TraceAim	Mods/Coop/native/netplay/03_log_sync.c:694
-0x37c100	func	ActorPose	ActorPose	Mods/Coop/native/netplay/10_world.c:139
+0x3795d0	func	EntityManagerOfWorld	takes the entity manager from a system's [+0x10] world	Mods/Coop/native/netplay/04_aim.c:110
+0x37c100	func	ActorPose	ActorPose per-frame (world+0x3f8, dt, x); skeleton poses outside the world	Mods/Coop/native/netplay/10_world.c:139
+0x388000	code	ActorSimulatorCppStart	actorsimulator.cpp code range start (0x388000..0x39e000)	Mods/Coop/native/netplay/03_log_sync.c:236
+0x388900	func	TargetCtorEntity	Target alt 2 entity id (int); AI order+0x178, interact after move	docs/MULTIPLAYER.md:44
+0x3889a0	func	TargetCtorPath	Target alt 4 move path (vector of 16 B + 8 B); movement	docs/MULTIPLAYER.md:46
 0x3896d0	func	SimUpdate	ActionQueueUpdate: ActorSimulator queue update, calle	Mods/Coop/native/netplay.c:54,docs/EXE_NOTES.md
-0x38b9b0	func	RequestAction	RequestAction	Mods/Coop/native/netplay.c:53,docs/EXE_NOTES.md
+0x38b9b0	func	RequestAction	RequestAction: single entry for actor actions; queues action or runs now	Mods/Coop/native/netplay.c:53,docs/EXE_NOTES.md
+0x38c2c0	func	MoveRequest	builds move path and requests action; Lua MoveActorTo etc; 'no movement action' error	docs/MULTIPLAYER.md:46
 0x38e1e0	func	IsActionsOngoing	bool (ActorSimulator *) — Lua IsActionsOngoing	Mods/Coop/native/netplay.c:56
 0x38ee50	func	RecastSkip	RecastSkip	Mods/Coop/native/netplay/09_watch.c:635
-0x390930	func	SpendPoints	SpendPoints	Mods/Coop/native/netplay/05_wait_move.c:153
-0x390a90	func	SpendAction	SpendAction	Mods/Coop/native/netplay/05_wait_move.c:152
-0x390e20	func	EndActor	EndActor	Mods/Coop/native/netplay/05_wait_move.c:19
+0x390930	func	SpendPoints	SpendPoints: spends AP of an actor	Mods/Coop/native/netplay/05_wait_move.c:153
+0x390a90	func	SpendAction	SpendAction(sim, actor, index): uses to 0, 0x390b10, then ActorDoneEmit 0x390dd0 ends turn if no AP	Mods/Coop/native/netplay/05_wait_move.c:152
+0x390b10	func	ActionUsesStep	step of SpendAction after uses set to 0	Mods/Coop/native/netplay/05_wait_move.c:140
+0x390dd0	func	ActorDoneEmit	actor done	docs/history/MULTIPLAYER_LOG.md:319
+0x390e20	func	EndActor	EndActor: ends the actor's turn; also called directly by AI at 0x43cf9c	Mods/Coop/native/netplay/05_wait_move.c:19
+0x390f00	func	GrantActionRecast	kill_shot recast grant: [action entry+0x28] += n	docs/history/MULTIPLAYER_LOG.md:317
 0x391e30	func	ActionExecute	action execution (ActionStarted event, pre-simulating outcome)	docs/EXE_NOTES.md
-0x3a2ba0	func	EvacZones	EvacZones	Mods/Coop/native/netplay/09_watch.c:111
-0x3a2c90	func	EvacCount	EvacCount	Mods/Coop/native/netplay/09_watch.c:112
+0x393660	func	ActorSetAlert	SetActorAlert implementation	docs/MULTIPLAYER.md:257
+0x399ad0	func	ActionStartedEmit	emits ActionStarted event (events+0x1688)	docs/MULTIPLAYER.md:243
+0x39e160	func	AimWorldAngle	gives the world aim angle	docs/history/MULTIPLAYER_LOG.md:115
+0x3a2ba0	func	EvacZones	EvacZones(evacSystem): crew at the evac point check	Mods/Coop/native/netplay/09_watch.c:111
+0x3a2c90	func	EvacCount	EvacCount: evac counters (a > 0)	Mods/Coop/native/netplay/09_watch.c:112
 0x3a3000	func	GatherCheck	GatherCheck	Mods/Coop/native/netplay/09_watch.c:149
+0x3a603b	code	VictoryPopupCall	per-frame call of VictoryPopup	docs/MULTIPLAYER_MAP.md:457
+0x3a64b0	code	CrewSpawnCaller	caller of CrewSpawn (deploy)	docs/MULTIPLAYER_MAP.md:164
+0x3a7d90	func	PickupLootCollect	plain pickup -> calls MasterLootGive 0x3ad900	docs/MULTIPLAYER_MAP.md:414
+0x3ac69d	code	ObjectiveFailCheckpointLoad	fail popup loads script checkpoints itself (state+0xf68)	docs/MODDING.md:139
 0x3ac704	code	ObjectiveFailPopup	objective fail popup checks HasRestorePoint	docs/EXE_NOTES.md
-0x402800	func	CrewSpawn	CrewSpawn	Mods/Coop/native/netplay/21_map_mission.c:217
+0x3aca30	func	VictoryPopup	mission victory popup; per frame from 0x3a603b	docs/MULTIPLAYER_MAP.md:457
+0x3ad030	func	MasterLootUi	master loot UI after mission	docs/MULTIPLAYER_MAP.md:457
+0x3ad900	func	MasterLootGive	master loot give	docs/MULTIPLAYER_MAP.md:457
+0x3adeea	code	MasterLootGiveLootCall	AddItem (GiveLoot) call in MasterLootGive	docs/MULTIPLAYER_MAP.md:415
+0x3ae853	code	EquipHatCallerE	EquipHat caller	docs/MULTIPLAYER_MAP.md:217
+0x3ae8bd	code	QuestRewardsCallMasterLoot	QuestRewards caller in master loot	docs/MULTIPLAYER_MAP.md:456
+0x3ba750	func	ProjectileTraceApply	ShowActorProjectileTrace modifier apply	docs/history/MULTIPLAYER_LOG.md:120
+0x3ba8e4	code	SightLineTraceCall	call of TraceSystem (0x27ec60) with world	Mods/Coop/native/netplay/04_aim.c:194
+0x3bf450	func	ProjectileTraceRemove	ShowActorProjectileTrace modifier removal	docs/history/MULTIPLAYER_LOG.md:120
+0x3e7b40	func	RigidPhysicsUpdate	RigidPhysicsSimulator::Update(physSim=[mapSim+0x3c8], &dt); Box2D 1 m = 240 units	docs/MULTIPLAYER_MAP.md:437
+0x3e89c0	func	CritRoll	damagesimulator crit roll (gameplay RNG)	docs/history/MULTIPLAYER_LOG.md:44
+0x3fb275	code	CosmeticRngSite02	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x3ff740	func	CrewSpawnOne	spawns one deployed crew member from CrewSpawn	docs/MULTIPLAYER_MAP.md:165
+0x400240	func	CrewSpawnAlt	not the deploy path (never hit)	docs/MULTIPLAYER_MAP.md:168
+0x402800	func	CrewSpawn	deploy: TacticsSpawnSimulator reads [[sim+0x18]+0x5a0], trims to spawn group max, spawns via 0x3ff740	Mods/Coop/native/netplay/21_map_mission.c:217
 0x4099f0	func	SpawnReinf	SpawnReinf	Mods/Coop/native/netplay/11_scene.c:58
 0x40aae0	func	SpawnEntrance	SpawnEntrance	Mods/Coop/native/netplay/11_scene.c:59
-0x4166e0	func	EvacSystem	EvacSystem	Mods/Coop/native/netplay/09_watch.c:110
+0x4166e0	func	EvacSystem	EvacSystem(pts) getter used by 'Evacuate now?' check	Mods/Coop/native/netplay/09_watch.c:110
+0x423f70	func	VendorOpenShop	vendor; builds shop UI 0x19fd50	docs/MULTIPLAYER_MAP.md:214
+0x425510	func	VendorBuyEntry	shop buy entry (vendor sim vtable); AddItem at 0x425567, TakeMoney at 0x42557e	docs/MULTIPLAYER_MAP.md:327
 0x425518	code	VendorBuy	"after the entry's ""test dl, dl; je"": dl is set here"	Mods/Coop/native/netplay/24_gop.c:25
-0x43ac30	func	EnemyTurn	EnemyTurn	Mods/Coop/native/netplay/02_select_camera_skip.c:658
+0x425567	code	VendorBuyAddItemCall	AddItem call in vendor buy	docs/MULTIPLAYER_MAP.md:327
+0x42556c	code	VendorBuyAddItemRet	AddItem return address in vendor buy (inside 0x425510)	docs/MULTIPLAYER_MAP.md:350
+0x42557e	code	VendorBuyTakeMoneyCall	TakeMoney call in vendor buy	docs/MULTIPLAYER_MAP.md:327
+0x425980	func	VendorSimulator	vendorsimulator; calls RareBuybackList	docs/MULTIPLAYER_MAP.md:458
+0x430600	code	DeathSlowMoCall	SlowMoStart caller: death	docs/EXE_NOTES.md:91
+0x43a000	code	EnemyTurnSimulatorCppStart	enemyturnsimulator.cpp range 0x43a000..0x43e000 = ORIGIN_AI	Mods/Coop/native/netplay/03_log_sync.c:239
+0x43a930	func	TargetCtorNone	Target alt 0 none; evacuate, self abilities	docs/MULTIPLAYER.md:42
+0x43a9d0	func	TargetCtorPoint	Target alt 1 point (2 floats); AI order+0x158, projectile end	docs/MULTIPLAYER.md:43
+0x43aa70	func	TargetCtorAngle	Target alt 3 aim angle (float); player shot	docs/MULTIPLAYER.md:45
+0x43ab10	func	TargetCtorList	Target alt 5 list (vector of 8 B); AI order+0x180	docs/MULTIPLAYER.md:47
+0x43ac30	func	EnemyTurn	EnemyTurnSimulator frame (ets, dt): AI planning, orders, FactionDone	Mods/Coop/native/netplay/02_select_camera_skip.c:658
 0x43be40	func	AiOrderExecutor	AI order executor	docs/EXE_NOTES.md
-0x444100	func	Pickup	Pickup	Mods/Coop/native/netplay/34_interior_loot.c:13
-0x4487b0	func	AiStep	AiStep	Mods/Coop/native/netplay/02_select_camera_skip.c:651
+0x43c218	code	AiOrderExecutorCamera	order executor camera-target set	docs/history/MULTIPLAYER_LOG.md:419
+0x43cf9c	code	AiEndActorCall	AI call site of EndActor (0x390e20); logged as @done	docs/MULTIPLAYER.md:108
+0x4427e7	code	InteractCall	only caller of Pickup (0x444100): walk-to-interact sequence; return ignored	docs/MULTIPLAYER_MAP.md:411
+0x444100	func	Pickup	InteractableSimulator Pickup(interactSim, comp); only caller 0x4427e7	Mods/Coop/native/netplay/34_interior_loot.c:13
+0x4447f0	code	PickupFirstBranch	first branch of Pickup, calls HasDoor	Mods/Coop/native/netplay/34_interior_loot.c:16
+0x446cb0	func	EntityRemoveFromState	removes entity from (state+0x668, ent) after pickup	docs/MULTIPLAYER_MAP.md:413
+0x4487b0	func	AiStep	AI state machine step; runs every frame while [ai+0x210] != 0	Mods/Coop/native/netplay/02_select_camera_skip.c:651
+0x449a30	func	AiRequestOrders	RequestOrders in AI planning step	docs/MULTIPLAYER.md:247
+0x4548e0	func	OutcomeSimulatorRun	outcome preview entry; runs on a world COPY with own RNG	docs/MULTIPLAYER.md:53
 0x455060	func	OutcomeSimulate	OutcomeSimulator: runs WorldUpdate with fixed step	docs/EXE_NOTES.md
+0x4551e0	code	OutcomeSkeletonCallA	outcome preview calls skeleton sims after each world step (x = 1.0)	docs/history/MULTIPLAYER_LOG.md:54
+0x4551f7	code	OutcomeSkeletonCallB	outcome preview calls skeleton sims after each world step (x = 1.0)	docs/history/MULTIPLAYER_LOG.md:54
 0x455eb0	func	PlayerTurnSimulatorBase	PlayerTurnSimulator code start (bot/action selection)	docs/EXE_NOTES.md
+0x456580	func	PtsUpdate	PlayerTurnSimulator update; [pts+0x34] = 0 for crew turn end	docs/history/MULTIPLAYER_LOG.md:387
+0x458680	func	MoveCursorShow	shows the move cursor	Mods/Coop/native/netplay/09_watch.c:629
 0x458780	func	ConfirmByTargetType	PlayerTurnSimulator confirm by target type	docs/EXE_NOTES.md
-0x458e20	func	PtsPickAction	PtsPickAction	Mods/Coop/native/netplay/04_aim.c:239
+0x458e20	func	PtsPickAction	PtsPickAction(pts, index, keep); called with -1 after RequestAction in 0x4595c0/0x4597c0/0x459a10	Mods/Coop/native/netplay/04_aim.c:239
 0x4592b0	code	PtsMoveInteract	player confirm: move/interact action request	docs/MULTIPLAYER.md:51
 0x4595c0	code	PtsShot	player confirm: shot with angle	docs/MULTIPLAYER.md:51
+0x4597c0	code	PtsActorNoTargetCall	player caller of RequestAction: actor/no target	docs/MULTIPLAYER.md:52
+0x459a10	code	PtsPointCall	player caller of RequestAction: point target	docs/MULTIPLAYER.md:52
 0x459c40	func	PtsSelected	PtsSelected	Mods/Coop/native/netplay/05_wait_move.c:151
 0x459ec0	func	PtsUsable	PtsUsable	Mods/Coop/native/netplay/09_watch.c:633
-0x45a770	func	SelectFirst	SelectFirst	Mods/Coop/native/netplay/09_watch.c:328
-0x45ac50	func	CanSelect	CanSelect	Mods/Coop/native/netplay/01_state.c:587
+0x45a210	func	PtsSelectActor	PlayerTurnSimulator SelectActor; calls CanSelect	docs/MULTIPLAYER.md:145
+0x45a770	func	SelectFirst	SelectActor variant (with 0x45a210) called from 0x4807d5	Mods/Coop/native/netplay/09_watch.c:328
+0x45ac50	func	CanSelect	CanSelect(pts, id) -> bool: hook for ownership; called by SelectActor, Tab, turn-start select	Mods/Coop/native/netplay/01_state.c:587
 0x45ad80	func	PtsRecast	PtsRecast	Mods/Coop/native/netplay/09_watch.c:636
+0x45b690	func	PtsTurnStartSelect	turn-start selection; calls CanSelect	docs/MULTIPLAYER.md:145
+0x45b920	code	PtsRequestCaller45b920	player caller of RequestAction (unnamed)	docs/MULTIPLAYER.md:52
 0x45bb20	func	PtsWait	PtsWait	Mods/Coop/native/netplay/05_wait_move.c:150
-0x45bee0	func	PlayerTurnOver	PlayerTurnOver	Mods/Coop/native/netplay/09_watch.c:109
+0x45bc40	code	PtsEvacuateCall	player caller of RequestAction: evacuate	docs/MULTIPLAYER.md:52
+0x45bee0	func	PlayerTurnOver	PlayerTurnOver(pts): called from TurnOver 0x484c60; evac 'Evacuate now?' check	Mods/Coop/native/netplay/09_watch.c:109
+0x460000	code	ProjectileOriginRangeStart	projectile code range 0x460000..0x465000 = ORIGIN_PROJECTILE	Mods/Coop/native/netplay/03_log_sync.c:240
+0x462e30	code	ProjectileRequestCall	projectile caller of RequestAction (EndProjectileAction)	docs/MULTIPLAYER.md:53
+0x4647a0	code	HatSlowMoCall	SlowMoStart caller: hat	docs/EXE_NOTES.md:91
+0x470ec0	func	EventSubscribe	event subscription for Lua callbacks	docs/MULTIPLAYER.md:256
+0x473410	func	LuaOnActionStarted	Lua OnActionStarted handler (signal +0x1688)	docs/MULTIPLAYER.md:256
+0x473c00	func	YesNoPopupQueue	queues YesNoPopup window and returns 0 at once; unusable	docs/history/MULTIPLAYER_LOG.md:415
 0x47e720	func	CtxInitA	(ctx, scene, data, x): stores the campaign wrapper in ctx's service slot	Mods/Coop/native/netplay/24_gop.c:42
-0x480a10	func	WorldUpdate	WorldUpdate	Mods/Coop/native/netplay/10_world.c:120
+0x4807af	code	QuestRewardsCallWorld	QuestRewards caller	docs/MULTIPLAYER_MAP.md:456
+0x4807d5	code	SelectActorCall	call site of PtsSelectActor/SelectFirst in world update	Mods/Coop/native/netplay/09_watch.c:324
+0x480a10	func	WorldUpdate	tactics world update per frame; calls EnemyTurn at 0x480f82	Mods/Coop/native/netplay/10_world.c:120
 0x480b77	code	TimeScaleStore	store of time scale to game+0x1b70 (Turbo hook)	Mods/Turbo/Turbo.cs:19,docs/EXE_NOTES.md
-0x4845d0	func	BeginFaction	BeginFaction	Mods/Coop/native/netplay/09_watch.c:500
-0x484c60	func	TurnOver	TurnOver	Mods/Coop/native/netplay/09_watch.c:485
-0x484f60	func	FactionDone	FactionDone	Mods/Coop/native/netplay.c:55
-0x488bb0	func	SceneCreate	SceneCreate	Mods/Coop/native/netplay/02_select_camera_skip.c:675
+0x480f82	code	EnemyTurnCall	call site of EnemyTurn (0x43ac30) in world update	docs/MULTIPLAYER.md:246
+0x4810dd	code	InteractSimSet	world+0x398 InteractableSimulator access	Mods/Coop/native/netplay/34_interior_loot.c:19
+0x483b40	func	TurnManagerDoneCheck	turn manager 'faction done?' check; calls 0x484c60	docs/MULTIPLAYER.md:101
+0x483c00	func	RoundStart	turn manager round start; appends living actors' factions	docs/MULTIPLAYER.md:250
+0x4840a0	func	TurnManagerSwitch	turn manager faction switch; calls FactionDone (end o=other)	docs/MULTIPLAYER.md:101
+0x4845d0	func	BeginFaction	faction start: gathers its units, skips an empty one	Mods/Coop/native/netplay/09_watch.c:500
+0x484c60	func	TurnOver	turn manager 'turn done' step; calls PlayerTurnOver; ends faction via FactionDone	Mods/Coop/native/netplay/09_watch.c:485
+0x484f60	func	FactionDone	FactionDone: ends a faction's turn (Lua SetCurrentFactionDone)	Mods/Coop/native/netplay.c:55
+0x488bb0	func	SceneCreate	TacticsScene ctor; shuffles missionspawntabledecks	Mods/Coop/native/netplay/02_select_camera_skip.c:675
+0x49137d	code	JobUiSelectCallerF	JobUiSelectPersona caller	Mods/Coop/native/netplay/36_ui_watch.c:17
+0x49acf0	func	MissionCompleteUi	mission complete summary UI	docs/MULTIPLAYER_MAP.md:457
 0x49f1d0	func	PersUpUi	(ui): commit on the selected upgrade	Mods/Coop/native/netplay/24_gop_progress.c:12
+0x49f217	code	PersUpCommitStart	disasm range 0x49f217..0x49f2d1 = personal upgrade UI commit body	Mods/Coop/native/netplay/24_gop_progress.c:4
+0x49f2c7	code	TakeFragmentsCallPersUp	TakeFragments call in PersUpUi	docs/MULTIPLAYER_MAP.md:383
+0x49f377	code	MarkBuiltCallPersUp	ShipUpgradeMarkBuilt call in PersUpUi	docs/MULTIPLAYER_MAP.md:383
 0x49fbc0	func	PersUpSel	(ui, out): writes 2 pointers (V: disasm 0x49fbc0), out[1] = 0 if none	Mods/Coop/native/netplay/24_gop_progress.c:13
+0x4a1db0	func	UiFrame	every UI frame; calls AimUpdate	docs/history/MULTIPLAYER_LOG.md:112
+0x4c7440	func	LevelGenerator	levelgenerator.cpp; mission scene creation	docs/MULTIPLAYER_MAP.md:72
+0x557500	func	OutsetJobSetup	outset JobName/JobLevel/Cogs setup	docs/MULTIPLAYER_MAP.md:334
+0x558653	code	EquipHatCallerF	EquipHat caller	docs/MULTIPLAYER_MAP.md:217
+0x55a4f0	func	OutsetJobSet	outset job writer (guess)	docs/MULTIPLAYER_MAP.md:334
+0x55b000	func	OutsetCogsSet	outset cogs writer (guess)	docs/MULTIPLAYER_MAP.md:334
 0x55b790	func	RefreshCrew	(CrewState, &persona view)	Mods/Coop/native/netplay/24_gop.c:33
+0x55b9b0	func	PersistentLoad	persistent.cpp load; calls ship 0x11f920 and quest state 0x11cd50	docs/MULTIPLAYER_MAP.md:460
 0x561ae0	func	LoadSlots	SlotLoading: profile slot loading (cmp r14d,3 @0x561d	Mods/Coop/native/netplay/11_scene.c:597,docs/EXE_NOTES.md
 0x561d20	code	SlotLoopCmp	cmp r14d, count (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:31
-0x561d70	func	SetProfile	SetProfile	Mods/Coop/native/netplay/11_scene.c:595
+0x561d70	func	SetProfile	SetProfile(slot): sets Session.CurrentProfile; used by Continue	Mods/Coop/native/netplay/11_scene.c:595
 0x561e10	func	CurrentSlotGetter	clamps Session.CurrentProfile to 0..2	Mods/MoreSlots/MoreSlots.cs:34
 0x561f23	code	CurrentSlotClamp	mov eax,count-1 (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:36
+0x5626f0	func	LogLevelUser5626f0	contains 'cmp [..], 3' that is a log level check, not slot count	docs/EXE_NOTES.md:161
+0x562a20	func	LogLevelUser562a20	contains 'cmp [..], 3' that is a log level check, not slot count	docs/EXE_NOTES.md:161
+0x563630	func	AnimCompSeed	new animation component gets a random seed (at 0x563700)	docs/history/MULTIPLAYER_LOG.md:59
 0x563760	func	ProfileVectorAlloc	allocates profile vector new(3*0x108)	Mods/MoreSlots/MoreSlots.cs:26
 0x5637b5	code	ProfileAllocSize	add rax,size (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:28
 0x5637c9	code	ProfileAllocCount	mov edx,count (MoreSlots patch)	Mods/MoreSlots/MoreSlots.cs:29
+0x564530	func	AnimationSimulatorUpdate	AnimationSimulator transition logic; runs inside the world on steps	docs/history/MULTIPLAYER_LOG.md:55
 0x564bc0	func	AnimComp	AnimComp	Mods/Coop/native/netplay/10_world.c:387
+0x56529d	code	AnimRandomStart	new animation starts at random point of its cycle (random x length)	docs/history/MULTIPLAYER_LOG.md:58
 0x565890	func	AnimInput	AnimInput	Mods/Coop/native/netplay/03_log_sync.c:696
+0x569110	func	AudioUpdate	map sub-simulator +0x388 Audio update	docs/MULTIPLAYER_MAP.md:449
+0x570f80	func	MapEntityCreate	entity create helper between MapSpawnCreateOnly and EntityStoreCreate	docs/MULTIPLAYER_MAP.md:450
+0x5715d0	func	MapSpawnActivate	activation step used by Lua SpawnEntity with MapSpawnCreateOnly	Mods/Coop/native/netplay/20_map_spawn.c:14
 0x5716b0	func	MapDestroy	BaseEntitySimulator::DestroyEntity: deferred, flushed at the start of the map update	Mods/Coop/native/netplay/20_map_spawn.c:15
-0x5731b0	func	CamUpdate	CamUpdate	Mods/Coop/native/netplay/10_world.c:222
+0x5731b0	func	CamUpdate	camera sub-simulator update (map +0x320)	Mods/Coop/native/netplay/10_world.c:222
 0x575bc0	func	CameraTarget	CameraTarget	Mods/Coop/native/netplay/02_select_camera_skip.c:36
-0x57c4d0	func	Skinned	Skinned	Mods/Coop/native/netplay/10_world.c:140
+0x5793e0	func	PositionSetPosition	(posSim, posComp, vec2*): grid cell, AABB, rigid +0x59 = 1, children	docs/MULTIPLAYER_MAP.md:440
+0x579540	func	PositionSetEntityPosition	PositionSimulator::SetEntityPosition(posSim, id, vec2*); Lua SetEntityPosition	docs/MULTIPLAYER_MAP.md:440
+0x5797d0	func	PositionSnap	(posSim, id) snap; posComp+0x90 = -2, no interpolation	docs/MULTIPLAYER_MAP.md:440
+0x57ab40	func	PositionSetHeading	(posSim, posComp, const vec2* dir) set heading	docs/MULTIPLAYER_MAP.md:440
+0x57bb10	func	SequenceUpdate	map sub-simulator +0x328 Sequence update	docs/MULTIPLAYER_MAP.md:449
+0x57bf60	func	RequestSkip	RequestSkip(seq): seq+0x44 = 1 if flags & 0xa	docs/history/MULTIPLAYER_LOG.md:483
+0x57c4d0	func	Skinned	Skinned sim per-frame (world+0x388); culls by camera world+0x1c34	Mods/Coop/native/netplay/10_world.c:140
+0x5868a0	func	WorldTextUpdate	map sub-simulator +0x370 WorldText update	docs/MULTIPLAYER_MAP.md:449
+0x58fae0	func	OptionsBuildCategory	OptionsMenu::BuildCategory(menu, category); 0 Game 1 Audio 2 Graphics 3 Controls 4 Language	docs/EXE_NOTES.md:141
+0x58fb69	code	OptionsCategorySwitch	category switch: test edi, edi; je OptionsGameTab	docs/EXE_NOTES.md:141
 0x58fbce	code	OptionsControlsTab	Options Controls tab build	docs/EXE_NOTES.md
 0x58fd53	code	OptionsGraphicsTab	Options Graphics tab build	docs/EXE_NOTES.md
 0x5901a9	code	OptionsAudioTab	Options Audio tab build	docs/EXE_NOTES.md
 0x5904a4	code	OptionsGameTab	Options Game tab build	docs/EXE_NOTES.md
+0x590960	code	OptionsGameMouseExit	Game tab mouse early exits 0x590960..0x590996 to common exit	docs/EXE_NOTES.md:143
 0x590e63	code	OptionsCommonExit	Options menu common exit	docs/EXE_NOTES.md
 0x5913f0	func	MenuAddCheckbox	AddCheckbox (no step)	docs/EXE_NOTES.md
 0x591c10	func	MenuAddChoice	choice list (cursor)	docs/EXE_NOTES.md
 0x592720	func	MenuAddSlider	AddSlider(menu, group, &key, &label, &hint, optional step)	docs/EXE_NOTES.md
 0x594390	func	MenuLanguageHeaders	language headers	docs/EXE_NOTES.md
 0x5b3808	code	ParseSaveRestorePoints	parses GameConstants.SaveRestorePoints into constants+0x84	docs/EXE_NOTES.md
+0x5e7d00	lua	Lua_RandomInt	Lua RandomInt; uses shared RNG	docs/MULTIPLAYER.md:255
+0x5e7eb0	lua	Lua_RandomFloat	Lua RandomFloat; uses shared RNG	docs/MULTIPLAYER.md:255
 0x5e8550	func	LuaRequire	"custom require(""X""): loads Lua/X.lua from the bundle"	docs/EXE_NOTES.md
 0x5e8910	func	RegisterBaseLua	base Lua functions: print, LogInfo, RandomInt, Color	docs/EXE_NOTES.md
-0x5ee040	func	MenuUpdate	MenuUpdate	Mods/Coop/native/netplay/11_scene.c:593
-0x5eebe0	func	LoadingGame	LoadingGame	Mods/Coop/native/netplay/11_scene.c:596
+0x5ecab0	func	MainMenuStateCtor	MainMenuState ctor (0x1d8 bytes); 4th arg r9b -> [this+0xa1]	docs/EXE_NOTES.md:116
+0x5ed2e0	func	AnySaveExists	'any save exists' check; cmp rcx, 3 at 0x5ed3cc	docs/EXE_NOTES.md:161
+0x5ed3cc	code	AnySaveExistsSlotCmp	cmp rcx, 3 slot count	docs/EXE_NOTES.md:161
+0x5eddd0	func	MainMenuStateMethod8	MainMenuState method 8; end runs auto-load check; calls LoadingGame	docs/EXE_NOTES.md:118
+0x5ee040	func	MenuUpdate	MainMenuState::Update (vtable 0xbb5588 slot 4)	Mods/Coop/native/netplay/11_scene.c:593
+0x5eebe0	func	LoadingGame	LoadingGame(this): log 'Loading game', profile state check, queues task	Mods/Coop/native/netplay/11_scene.c:596
 0x5f0370	func	MainMenuBuild	main menu build (slot loop cmp ebx,3)	docs/EXE_NOTES.md
+0x5f0d4e	code	MainMenuSlotLoopCmp	cmp ebx, 3 in MainMenuBuild slot loop	docs/EXE_NOTES.md:160
+0x5f12d0	func	MainMenuSlotWidget	(this, &slots[i], i) finds widget main_menu_profile_slot	docs/EXE_NOTES.md:160
 0x5f1610	func	SlotFill	SlotFill	Mods/Coop/native/netplay/13_install.c:60
-0x5f9de0	func	CursorNode	CursorNode	Mods/Coop/native/netplay/05_wait_move.c:236
-0x5fa900	func	SlotUpdate	SlotUpdate	Mods/Coop/native/netplay/01_state.c:489
+0x5f2820	func	MenuContinueSlot	main menu 'Continue' on a slot: SetProfile(slot) + LoadingGame	docs/MULTIPLAYER.md:263
+0x5f9de0	func	CursorNode	CursorNode(cursor, node, -, -): move cursor node; called by tactics UI every frame	Mods/Coop/native/netplay/05_wait_move.c:236
+0x5f9e33	code	CursorNodeVectorRead	r10 = [game+0x1cc8] pointer to node vector	docs/history/MULTIPLAYER_LOG.md:226
+0x5fa900	func	SlotUpdate	party slot update(slot, int, std::string *persona)	Mods/Coop/native/netplay/01_state.c:489
+0x5fd760	func	TargetUiEnter	TacticsTargetUI enter (ui, actor, action index, shot callback 0x4595c0)	docs/history/MULTIPLAYER_LOG.md:111
+0x5fe970	func	TargetUiUpdate	tactics UI per-frame; with a unit selected calls CursorNode	docs/history/MULTIPLAYER_LOG.md:210
 0x608da0	func	AimUpdate	TacticsTargetUiUpdate: TacticsTargetUI aim mode, ever	Mods/Coop/native/netplay/03_log_sync.c:681,docs/EXE_NOTES.md
+0x609784	code	AimUiTraceUse	aim UI's own trace (component of the selected unit) faulted here in old world	Mods/Coop/native/netplay/04_aim.c:194
+0x60fca0	func	TacticsLoadoutUiBuild	tactics UI builds LoadoutUI too	docs/MULTIPLAYER_MAP.md:208
+0x612080	func	HudHideUpdate	HUD hide recomputed each frame from first not-done sequence	docs/history/MULTIPLAYER_LOG.md:1040
+0x615842	code	CosmeticRngSite03	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x615cdf	code	CosmeticRngSite04	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x617e96	code	CosmeticRngSite05	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x61a8df	code	CosmeticRngSite06	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x61e89e	code	CosmeticRngSite07	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
 0x66e300	lua	Lua_TutorialPopup_2	Lua binding TutorialPopup	tools/re/lua_bindings.tsv
 0x66e360	lua	Lua_TutorialShowInstructions_2	Lua binding TutorialShowInstructions	tools/re/lua_bindings.tsv
 0x66e420	lua	Lua_TutorialClearInstructions_2	Lua binding TutorialClearInstructions	tools/re/lua_bindings.tsv
@@ -404,45 +716,120 @@ rva	kind	name	note	source
 0x673550	lua	Lua_HighlightBoost	Lua binding HighlightBoost	tools/re/lua_bindings.tsv
 0x6735e0	func	RegisterWorldMapLua	registers world map Lua bindings	docs/EXE_NOTES.md
 0x695620	func	MapBehaviorUpdate	WorldMapBehaviorSimulator (+ 0x3d8)	Mods/Coop/native/netplay/19_map_enemies.c:13
+0x697d90	func	CordonSpawn	map entity spawner: cordon	docs/MULTIPLAYER_MAP.md:450
+0x69c3e0	func	MapEncounterUpdate	map sub-simulator +0x340 WorldMapEncounter update	docs/MULTIPLAYER_MAP.md:449
 0x69cf30	func	EncounterAt	(encSim, float xy[2], depth): best active encounter whose radius (def + 0x88) holds xy, or NULL	Mods/Coop/native/netplay/25_map_loot.c:12
-0x69e2d0	func	StartEncounter	StartEncounter	Mods/Coop/native/netplay/25_map_loot.c:11
-0x6a52a0	func	SetupConfirm	SetupConfirm	Mods/Coop/native/netplay/35_map_setup.c:19
+0x69d190	func	EncounterCurrent	(sim) current encounter: spatial query at the sub's pos/depth	docs/MULTIPLAYER_MAP.md:443
+0x69e070	func	EncounterCheckA	check used by StartEncounter	docs/MULTIPLAYER_MAP.md:70
+0x69e160	func	EncounterCheckB	check used by StartEncounter	docs/MULTIPLAYER_MAP.md:70
+0x69e2d0	func	StartEncounter	StartEncounter(encounterSim, enc); only caller MapUiStartEncounterCaller 0x6ef4b0	Mods/Coop/native/netplay/25_map_loot.c:11
+0x69f3b0	func	EncounterSpawnA	map entity spawner: encounters	docs/MULTIPLAYER_MAP.md:450
+0x69fc90	func	EncounterSpawnB	map entity spawner: encounters	docs/MULTIPLAYER_MAP.md:450
+0x6a03e0	func	EncounterThreat	computes MissionRequest threat float (+0x44)	docs/MULTIPLAYER_MAP.md:445
+0x6a1290	func	EncounterSpawnC	map entity spawner: encounters	docs/MULTIPLAYER_MAP.md:450
+0x6a2500	func	MapLootRoll	RNG roll for map loot	docs/MULTIPLAYER_MAP.md:444
+0x6a2870	func	MapLootPickup	encounter type 2 loot: GiveLoot then RNG roll 0x6a2500	docs/MULTIPLAYER_MAP.md:444
+0x6a2cac	code	AddItemCallLoot	AddItem call from loot/reward	docs/MULTIPLAYER_MAP.md:354
+0x6a4d70	func	LoadoutFuture	loadout future builder (called by StartEncounter at 0x69ef83)	docs/MULTIPLAYER_MAP.md:443
+0x6a52a0	func	SetupConfirm	loadout confirm lambda: emits MissionRequest via SignalEmit(mapScene+0x488)	Mods/Coop/native/netplay/35_map_setup.c:19
+0x6a53e0	func	LoadoutOpenerLambda	opener: calls 0x6a5b90 then LoadoutUiOpen (0x1abfe0)	docs/MULTIPLAYER_MAP.md:186
+0x6a54d0	func	MapLootDestroyLambda	lambda destroying the loot entity after pickup	docs/MULTIPLAYER_MAP.md:444
+0x6a5b90	func	LoadoutLambdaB	loadout std::function target (vtable 0xbbc378/0xbbc3b0)	docs/MULTIPLAYER_MAP.md:187
+0x6a5c10	func	LoadoutLambdaC	loadout std::function target (vtable 0xbbc378/0xbbc3b0)	docs/MULTIPLAYER_MAP.md:187
+0x6a6110	func	LoadoutBoolBoolLambda	(bool, bool) loadout lambda	docs/MULTIPLAYER_MAP.md:188
 0x6a6ec0	func	MapEnemyUpdate	WorldMapEnemySimulator update (mapSim + 0x3b8)	Mods/Coop/native/netplay/19_map_enemies.c:11
+0x6a8240	func	EnemyRespawn	enemy respawn (Lua RespawnSpawned, day begin); NOT the enemy simulator update	docs/MULTIPLAYER_MAP.md:449
+0x6b1c30	func	SpawnOnDeath	map entity spawner: SpawnOnDeath	docs/MULTIPLAYER_MAP.md:450
+0x6b5190	func	ReputationSpawn	map entity spawner: reputation	docs/MULTIPLAYER_MAP.md:450
+0x6bc4c0	func	MapLoadSpawner	spawner: map load	docs/MULTIPLAYER_MAP.md:450
+0x6bcdc0	func	MapSpawnCreateOnly	create entity without activation; calls 0x570f80 -> EntityStoreCreate	docs/MULTIPLAYER_MAP.md:450
 0x6bcec0	func	MapSpawn	WorldMapEntitySimulator: create + activate (Lua SpawnEntity uses 0x6bcdc0 + 0x5715d0)	Mods/Coop/native/netplay/20_map_spawn.c:14
 0x6bcf10	func	MapSetDepth	WorldMapEntitySimulator::SetEntityDepth	Mods/Coop/native/netplay/20_map_spawn.c:17
 0x6bdc10	func	MapMoveUpdate	WorldMapMovementSimulator (+ 0x3c0)	Mods/Coop/native/netplay/19_map_enemies.c:12
+0x6c1fd5	code	MapMoveInnerCall	call of 0x6c2060 inside MapMoveUpdate during sailing	docs/MULTIPLAYER_MAP.md:106
+0x6c2060	func	MapMoveInner	called inside the movement sim (from 0x6c1fd5); not the enemy sim	docs/MULTIPLAYER_MAP.md:449
+0x6c3d70	func	MapMusicUpdate	map sub-simulator +0x3f0 Music update	docs/MULTIPLAYER_MAP.md:449
+0x6c5630	func	MapSailingStep	map sailing step; skipped by input pass 0xc1ca0 when map menu open	docs/history/MULTIPLAYER_LOG.md:906
 0x6c5ab0	func	MapRegionCheck	region check, called every map frame	Mods/CheatMenu/CheatMenuMod.cs:71
+0x6c5f40	func	PlayerDepthInput	player sim; Q/E changes sub depth, fires scene+0xae8 signal	docs/MULTIPLAYER_MAP.md:452
+0x6c6080	code	PlayerDiveApply	player sim applies pending dive target here	Mods/Coop/native/netplay/20_map_spawn.c:329
+0x6c6156	code	PlayerDepthResync	player sim resync of scene depth and component each frame	docs/history/MULTIPLAYER_LOG.md:789
+0x6c81d0	func	PlayerDepthApply	player sim depth apply (from 0x6c6156)	docs/history/MULTIPLAYER_LOG.md:789
+0x6c8240	func	MapPlayerSim	player simulator: map start position; calls 0x6c90b0	docs/MULTIPLAYER_MAP.md:448
+0x6c90b0	func	MapPlayerStartPosition	outset start position, bar fallback	docs/MULTIPLAYER_MAP.md:448
+0x6cd4e0	func	MapLuaLoad	loads Lua/WorldMap/worldmap.lua	docs/MULTIPLAYER_MAP.md:454
 0x6cdc00	func	MapScriptUpdate	WorldMapScriptSimulator (+ 0x3a8): worldmap.lua triggers	Mods/Coop/native/netplay/19_map_enemies.c:14
+0x6d0360	func	ShipAudioUpdate	map sub-simulator +0x3e8 ShipAudio update	docs/MULTIPLAYER_MAP.md:449
 0x6d1c50	func	CtxInitB	the other scene kind, same	Mods/Coop/native/netplay/24_gop.c:43
-0x6d3350	func	MapUpdate	MapUpdate	Mods/Coop/native/netplay/16_map_probe.c:10
+0x6d31a8	code	QuestRewardsCallMap	QuestRewards caller in map update	docs/MULTIPLAYER_MAP.md:456
+0x6d3350	func	MapUpdate	WorldMapSimulator::Update(sim, &dt) every map frame	Mods/Coop/native/netplay/16_map_probe.c:10
 0x6d33de	code	MapUpdateRegionCheckCall	call site of RegionCheck in WorldMapSimulator::Update	Mods/CheatMenu/CheatMenuMod.cs:71
+0x6d3538	code	RigidPhysicsUpdateCall	call of RigidPhysicsUpdate near the end of the map update	docs/MULTIPLAYER_MAP.md:437
+0x6d3bb0	func	MapTutorialUpdate	map sub-simulator +0x400 Tutorial update	docs/MULTIPLAYER_MAP.md:449
+0x6d3eb0	func	WhirlpoolUpdate	map sub-simulator +0x408 Whirlpool update; per frame	docs/MULTIPLAYER_MAP.md:449
+0x6d63c0	func	MapDataLoad	load saved map data (chunk PWDT, FOW)	docs/MULTIPLAYER_MAP.md:441
+0x6e3e10	func	BountyUi	bounty UI	docs/MULTIPLAYER_MAP.md:459
+0x6e6850	func	MissionInfoBuild	mission_info_ui builder	docs/MULTIPLAYER_MAP.md:199
+0x6e7180	func	MissionInfoShow	mission info UI Show; 'No mission for encounter {}'	docs/MULTIPLAYER_MAP.md:447
 0x6e80c0	func	InfoLoadout	(mission_info_ui, 1): what the info window's loadout button does; no-op unless [mi+0x20] (info shown	Mods/Coop/native/netplay/35_map_setup.c:24
-0x6eb6a0	func	MapUiCtor	MapUiCtor	Mods/Coop/native/netplay/28_map_status.c:8
-0x6ef420	func	MapUiOpen	MapUiOpen	Mods/Coop/native/netplay/12_menu_session.c:97
+0x6e8b00	func	InfoLoadoutButtonLambda	mission info loadout button lambda = InfoLoadout(mi, 1)	docs/MULTIPLAYER_MAP.md:199
+0x6eb6a0	func	MapUiCtor	WorldMapUI ctor (from LoadSavedWorldMapData 0xc7f30)	Mods/Coop/native/netplay/28_map_status.c:8
+0x6ebb08	code	FindChildMainHud	FindChild call finding main_hud (ui+0xc0)	docs/history/MULTIPLAYER_LOG.md:983
+0x6ecfe5	code	MapUiDtorPath	WorldMapUI dtor path; frees child UIs	docs/MULTIPLAYER_MAP.md:227
+0x6ed490	func	MapBarsUpdate	letterbox bars recomputed each frame from first not-done sequence	docs/history/MULTIPLAYER_LOG.md:1040
+0x6ef420	func	MapUiOpen	MapUiOpen([[GS+0xf0]+0x420]): true when map menu open; input pass skips sailing step	Mods/Coop/native/netplay/12_menu_session.c:97
+0x6ef4b0	func	MapUiStartEncounterCaller	only caller of StartEncounter (WorldMapUI); bar/roaming use signal instead	docs/MULTIPLAYER_MAP.md:443
+0x6ef58f	code	MapUiBarEntry	bar/roaming entry tail-jumps signal FireSignal(scene+0x548, enc)	docs/history/MULTIPLAYER_LOG.md:993
+0x6f46b0	func	AudioCuesRngUser	audiocues consume RNG (cosmetic)	docs/history/MULTIPLAYER_LOG.md:43
+0x6f4a3c	code	CosmeticRngSite08	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x6f4b0c	code	CosmeticRngSite09	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
 0x717fb0	func	DebugObjectCtor	debug object ctor (UI/debug.me)	docs/EXE_NOTES.md
 0x719d00	func	DlcDefsLoad	creates mods from Definitions/dlc.xml	docs/EXE_NOTES.md
 0x71a670	func	ModMount	mod mounting	docs/EXE_NOTES.md
 0x729970	func	TextLookup	localization key lookup	docs/EXE_NOTES.md
 0x729bc0	func	LanguageLoad	loads Language/<lang>.csv and <lang>_*.csv	docs/EXE_NOTES.md
 0x742d10	func	MapDefinition	Lua GetEntityDefinition	Mods/Coop/native/netplay/16_map_probe.c:12
+0x742db0	func	EntityStoreCreate	EntityStore::Create; id = ++[scene+0xce8], never reused	docs/MULTIPLAYER_MAP.md:450
 0x7433e0	func	MapExists	EntityStore (store, id) -> bool	Mods/Coop/native/netplay/20_map_spawn.c:16
-0x747ff0	func	LabelSetText	LabelSetText	Mods/Coop/native/netplay/01_state.c:517,Mods/Coop/native/netplay/13_install.c:61
+0x743480	func	BaseEntityUpdate	map sub-simulator +0x330; flushes deferred entity destroys at map update start	docs/MULTIPLAYER_MAP.md:449
+0x745de0	func	ImageSetSource	(image, string_view*) set portrait image source	docs/MULTIPLAYER.md:176
+0x747ff0	func	LabelSetText	Label::SetText(label, string_view*)	Mods/Coop/native/netplay/01_state.c:517,Mods/Coop/native/netplay/13_install.c:61
+0x7481f0	func	TextByKey	string by key	docs/history/MULTIPLAYER_LOG.md:184
 0x74d400	func	PanelClear	clears a UI panel	docs/EXE_NOTES.md
 0x750b70	func	PlayCue	PlayCue	Mods/Coop/native/netplay/26_marks.c:20
 0x7535b0	func	LayoutDirty	LayoutDirty	Mods/Coop/native/netplay/12_menu_session.c:25
-0x7536b0	func	FindChild	FindChild	Mods/Coop/native/netplay/01_state.c:490
+0x7536b0	func	FindChild	FindChild(widget, name): child by name; used with DynCast to Widget/Label	Mods/Coop/native/netplay/01_state.c:490
+0x7934d0	func	ParticleRngUserC	particles consume RNG (cosmetic)	docs/history/MULTIPLAYER_LOG.md:42
+0x793503	code	CosmeticRngSite10	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x7974c7	code	CosmeticRngSite11	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x79753f	code	CosmeticRngSite12	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x7975aa	code	CosmeticRngSite13	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x797660	code	CosmeticRngSite14	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x79766e	code	CosmeticRngSite15	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x797748	code	CosmeticRngSite16	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x797a00	func	ParticleRngUser	particles consume RNG (cosmetic)	docs/history/MULTIPLAYER_LOG.md:42
+0x797b75	code	CosmeticRngSite17	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x798151	code	CosmeticRngSite18	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x7a0530	func	ParticleRngUserB	particles consume RNG (cosmetic)	docs/history/MULTIPLAYER_LOG.md:42
+0x7a0564	code	CosmeticRngSite19	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x7e11a0	func	RngSeed	RNG seeding at start (0x7e11a0..0x7e11e2): z=t, w=t*0xf4efb3	docs/MULTIPLAYER.md:254
+0x7e1d1c	code	DebugObjectCreateCall	always creates debug object (DebugObjectCtor), stored at framework+0x68	docs/EXE_NOTES.md:72
 0x7e8710	func	ModActivate	mod activation	docs/EXE_NOTES.md
 0x7e9dfc	code	CreateWindowCall	call site of SDL_CreateWindow	Mods/MapCoop/MapCoopMod.cs:15
 0x7f4d18	code	GamepadPollLoop	all gamepads polled in one loop	docs/EXE_NOTES.md
+0x7f5362	code	SdlGetMouseStateUse	SDL_GetMouseState use; game reads buttons only from it	docs/MULTIPLAYER.md:128
 0x7f84a0	func	DesktopModHandlerCreate	creates imf::DesktopModHandler when Bundle/Core mounted	docs/EXE_NOTES.md
 0x7f8a7a	code	SdlInitCall	call site of SDL_Init (Coop dll load hook)	Mods/Coop/CoopShared.cs:22
 0x7f9520	func	SdlEventPoll	SDL events handling	docs/EXE_NOTES.md
+0x80c0a0	func	OalSoundPlayerRngUser	oalsoundplayer consumes RNG (cosmetic)	docs/history/MULTIPLAYER_LOG.md:43
+0x80c24b	code	CosmeticRngSite20	RNG consumer call site redirected to cosmetic RNG (CosmeticRng)	Mods/Coop/native/netplay/12_menu_session.c:710
+0x831520	func	B2WorldStep	Box2D b2World step; then write-back via SetPosition/SetHeading	docs/MULTIPLAYER_MAP.md:437
 0x85a6a0	func	LuaPushLString	lua_pushlstring (static Lua 5.4)	docs/EXE_NOTES.md
 0x85a7f0	func	LuaPushCClosure	lua_pushcclosure	docs/EXE_NOTES.md
 0x85ae20	func	LuaSetTable	lua_settable/rawset (approx)	docs/EXE_NOTES.md
 0x85b620	func	LuaNewUserdataUv	lua_newuserdatauv	docs/EXE_NOTES.md
 0xa05748	func	OpNew	OpNew	Mods/Coop/native/netplay/06_request.c:310
-0xa08489	func	DynCast	DynCast	Mods/Coop/native/netplay/01_state.c:518,Mods/Coop/native/netplay/13_install.c:62
+0xa08489	func	DynCast	__RTDynamicCast call site/helper	Mods/Coop/native/netplay/01_state.c:518,Mods/Coop/native/netplay/13_install.c:62
 0xb47180	global	IatLoadLibraryA	IAT slot LoadLibraryA	Mods/Coop/CoopShared.cs:22,Mods/MapCoop/MapCoopMod.cs:15
 0xb47800	global	IatGetMouseState	IAT slot GetMouseState	Mods/Coop/native/swh2coop.c:39
 0xb47830	global	IatControllerGetAxis	IAT slot ControllerGetAxis	Mods/Coop/native/swh2coop.c:40
@@ -452,33 +839,56 @@ rva	kind	name	note	source
 0xb478f8	global	IatCreateWindow	IAT slot SDL_CreateWindow	Mods/MapCoop/MapCoopMod.cs:15
 0xb47930	global	IatGetKeyboardState	IAT slot GetKeyboardState	Mods/Coop/native/swh2coop.c:43
 0xb77420	global	LogoMovieTable	1-entry logo movie table (Movies/logo_thunderful)	docs/EXE_NOTES.md
+0xb785d8	global	LuaCallbackNameTable	Lua callback name table, 32 x {char*, len}	docs/MULTIPLAYER.md:256
+0xb787c8	global	LuaCallbackNameTableEnd	end of Lua callback name table (0xb785d8..0xb787c8); no OnMissionEnd/defeat entry	docs/MODDING.md:236
 0xb7ae40	global	LuaLibTable	table of standard libs opened (inlined luaL_openlibs)	docs/EXE_NOTES.md
-0xb80218	global	SeqCameraPan	CameraPan sequence type	docs/EXE_NOTES.md
-0xb802f8	global	SeqGeneric	Generic sequence type	docs/EXE_NOTES.md
-0xb80378	global	SeqScriptedCameraPan	ScriptedCameraPan sequence type	docs/EXE_NOTES.md
-0xb803b8	global	SeqPlayMovie	PlayMovie sequence type	docs/EXE_NOTES.md
-0xb943a8	global	SeqWait	Wait sequence type	docs/EXE_NOTES.md
+0xb7ea78	vtable	GameStateVtable	vtable holding 0xc3ad0 (per-frame skeleton poses) and Update 0xc2080	docs/history/MULTIPLAYER_LOG.md:51
+0xb80218	vtable	SeqCameraPan	CameraPan sequence vtable	docs/EXE_NOTES.md
+0xb802b0	vtable	SeqConversationVtable	Conversation sequence vtable	docs/EXE_NOTES.md:101
+0xb802f8	vtable	SeqGeneric	Generic sequence vtable	docs/EXE_NOTES.md
+0xb80378	vtable	SeqScriptedCameraPan	ScriptedCameraPan sequence vtable	docs/EXE_NOTES.md
+0xb803b8	vtable	SeqPlayMovie	PlayMovie sequence vtable	docs/EXE_NOTES.md
+0xb87eb8	vtable	LoadoutBackFunctionVtable	std::function vtable registered on generic_back/menu_cancel	docs/MULTIPLAYER_MAP.md:195
+0xb8b328	vtable	ConversationEndDayVtable	imf::ConversationEndDay vtable	docs/history/MULTIPLAYER_LOG.md:1020
+0xb943a8	vtable	SeqWait	Wait sequence vtable	docs/EXE_NOTES.md
 0xb948a0	vtable	LogosSystemStateVtable	LogosSystemState vtable	docs/EXE_NOTES.md
-0xb9e558	global	SeqDefeat	Defeat sequence type	docs/EXE_NOTES.md
-0xb9e640	global	SeqIntermissionCutscene	IntermissionCutscene sequence type	docs/EXE_NOTES.md
-0xb9e7e0	global	SeqProjectile	Projectile sequence type	docs/EXE_NOTES.md
-0xb9e8e0	global	SeqVictory	Victory sequence type	docs/EXE_NOTES.md
+0xb98c30	global	TargetCopyTable	std::variant Target copy table	docs/MULTIPLAYER.md:38
+0xb98c60	global	TargetDestroyTable	std::variant Target destroy table	docs/MULTIPLAYER.md:38
+0xb9e558	vtable	SeqDefeat	Defeat sequence vtable	docs/EXE_NOTES.md
+0xb9e640	vtable	SeqIntermissionCutscene	IntermissionCutscene sequence vtable	docs/EXE_NOTES.md
+0xb9e7e0	vtable	SeqProjectile	Projectile sequence vtable	docs/EXE_NOTES.md
+0xb9e870	vtable	SeqReinforcementsVtable	Reinforcements sequence vtable	docs/EXE_NOTES.md:101
+0xb9e8e0	vtable	SeqVictory	Victory sequence vtable	docs/EXE_NOTES.md
+0xb9edc8	vtable	SeqEnemyIntroVtable	EnemyIntro sequence vtable	docs/EXE_NOTES.md:101
+0xba3388	vtable	SeqTurretIntroVtable	TurretIntro sequence vtable	docs/EXE_NOTES.md:101
+0xbb5588	vtable	MainMenuStateVtable	MainMenuState vtable; slot 4 = Update 0x5ee040	docs/MULTIPLAYER.md:263
+0xbbc308	vtable	LoadoutBoolBoolVtable	loadout std::function vtable -> (bool,bool) lambda 0x6a6110	docs/MULTIPLAYER_MAP.md:188
+0xbbc378	vtable	LoadoutLambdaBVtable	loadout std::function vtable -> 0x6a5b90/0x6a5c10	docs/MULTIPLAYER_MAP.md:187
+0xbbc388	vtable	LoadoutOpenerVtable	loadout std::function vtable -> opener lambda 0x6a53e0	docs/MULTIPLAYER_MAP.md:186
+0xbbc3b0	vtable	LoadoutLambdaCVtable	loadout std::function vtable -> 0x6a5b90/0x6a5c10	docs/MULTIPLAYER_MAP.md:187
+0xbbc3c0	vtable	LoadoutConfirmVtable	loadout std::function vtable -> confirm lambda SetupConfirm 0x6a52a0	docs/MULTIPLAYER_MAP.md:187
 0xbc13b8	vtable	DLCDebugMenuVtable	imf::DLCDebugMenu vtable	docs/EXE_NOTES.md
 0xbc19d8	vtable	DebugMenuVtable	imf::DebugMenu vtable	docs/EXE_NOTES.md
-0xe6cd90	global	RttiWidget	RttiWidget	Mods/Coop/native/netplay/01_state.c:519,Mods/Coop/native/netplay/13_install.c:63
-0xe6cdb8	global	RttiLabel	RttiLabel	Mods/Coop/native/netplay/01_state.c:520,Mods/Coop/native/netplay/13_install.c:64
+0xe669f4	global	GamepadLastActive	last active gamepad (controller list polled in one loop)	docs/MODDING.md:303
+0xe6cd90	global	RttiWidget	RTTI type descriptor of Widget (DynCast target)	Mods/Coop/native/netplay/01_state.c:519,Mods/Coop/native/netplay/13_install.c:63
+0xe6cdb8	global	RttiLabel	RTTI type descriptor of Label (DynCast target)	Mods/Coop/native/netplay/01_state.c:520,Mods/Coop/native/netplay/13_install.c:64
+0xe9fb98	global	ServiceIndex	per-instance service index used by MapService locator 0xd4210	docs/MULTIPLAYER_MAP.md:462
+0xe9fba4	global	ServiceIndexGuard	guard of ServiceIndex	docs/MULTIPLAYER_MAP.md:462
+0xe9fbbc	global	SequenceSystemIndex	static SequenceSimulator system index	docs/EXE_NOTES.md:96
 0xe9fbe8	global	TextTable	TextTable	Mods/Coop/native/netplay/06_request.c:308,docs/EXE_NOTES.md
 0xe9fbf0	global	SettingsGlobal	settings object (mutex + hash)	docs/EXE_NOTES.md
+0xea18e0	global	CameraSystemIndex	static camera system index; set in world ctor CtxInitA	docs/EXE_NOTES.md:92
 0xea19c1	global	SlotsLoaded	SlotsLoaded	Mods/Coop/native/netplay/11_scene.c:598
 0xea19d0	global	CursorOffset	pointer to the tuning values; + 0xc44 / ALSO: PersCostTable: data: pointer to the upgrade table; co	Mods/Coop/native/netplay/05_wait_move.c:237,Mods/Coop/native/netplay/24_gop_progress.c:15
 0xea1b98	global	RngPtr	-> { u32 z, u32 w }	Mods/Coop/native/netplay.c:58
 0xea1ba8	global	TaskGlobal	global task object (vt[1]) used by logo skip	docs/EXE_NOTES.md
-0xea27f1	global	SavesDisabled	SavesDisabled	Mods/Coop/native/netplay/14_campaign.c:10
+0xea27f1	global	SavesDisabled	byte: saves disabled flag (WorldMap SaveCheckpoint message)	Mods/Coop/native/netplay/14_campaign.c:10
+0xea5178	global	ProfileStates	profile state array, stride 0x108; state == 1 means usable	docs/EXE_NOTES.md:120
 0xea52a7	global	DebugFlag	flag never written in release	docs/EXE_NOTES.md
 0xea9068	global	FactionDoneTypeId	simulator slot of the FactionDone object (Lua SetCurrentFactionDone)	Mods/Coop/native/netplay.c:59
 0xeb07a8	global	ActionDefs	value index * 2 -> definition	Mods/Coop/native/netplay/03_log_sync.c:690
 0xeb07c0	global	ActionMap	action definitions by name: find 0xbad10(map, string_view *) -> index	Mods/Coop/native/netplay/03_log_sync.c:687
-0xeb07d8	global	ActionMapEnd	ActionMapEnd	Mods/Coop/native/netplay/03_log_sync.c:688
+0xeb07d8	global	ActionMapEnd	end of ActionMap hash table (find returns slot == end for none)	Mods/Coop/native/netplay/03_log_sync.c:688
 0xeb07e8	global	ActionMapIdx	entries of 40 bytes, value index at + 0x20	Mods/Coop/native/netplay/03_log_sync.c:689
 0xeb3548	global	MapDefArray	-> EntityDefinition* array, 16 bytes per entry	Mods/Coop/native/netplay/20_map_spawn.c:21
 0xeb3560	global	MapDefMap	name (FNV-1a) -> slot hash map (data): +0x18 capacity, +0x28 entries of 0x28 bytes, +0x20 int index	Mods/Coop/native/netplay/20_map_spawn.c:20

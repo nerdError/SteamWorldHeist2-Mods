@@ -1,34 +1,178 @@
 struct	offset	type	name	note	source
-SCENE	0x1078	int	PlayerDepth	player sim writes it via SetEntityDepth on Q/E	Mods/Coop/native/netplay/20_map_spawn.c:22
-MapScene	0x488	obj	MissionSignal	mission signal; scene = [[mapSim+0x340]+0x10]	Mods/Coop/native/netplay/21_map_mission.c:12
-IngameSystemState	0xa0	obj	MissionData	mission data pointer (0xca280: rdi = state+0xa0)	Mods/Coop/native/netplay/21_map_mission.c:21
-IngameSystemState	0x5a0	obj	MissionCrew	mission crew	Mods/Coop/native/netplay/21_map_mission.c:22
-WorldMapSimulator	0x340	ptr	EncSim	encSim; encSim+0x10 = map scene	Mods/Coop/native/netplay/25_map_loot.c:13
-MapUi	0xc0	obj	Hud	map UI HUD	Mods/Coop/native/netplay/28_map_status.c:9
-MapScene	0xd88	obj	ExitToMap	exit to map	Mods/Coop/native/netplay/29_interior.c:38
-TacticsWorld	0x468	ptr	ConversationSimulator	world -> ConversationSimulator	Mods/Coop/native/netplay/33_interior_conv.c:9
-Sequence	0x90	obj	Skip	sequence skip	Mods/Coop/native/netplay/33_interior_conv.c:11
-Sequence	0xc	u32	Flags	flags; bit 0x40000 = done (SEQ_DONE_FLAG)	Mods/Coop/native/netplay/33_interior_conv.c:10
-TacticsWorld	0x1c48	obj	Store	entity/component storage (actors, interactables, anims)	Mods/Coop/native/netplay/34_interior_loot.c:18
-TacticsWorld	0x398	ptr	InteractableSimulator	world -> InteractableSimulator (0x4810dd)	Mods/Coop/native/netplay/34_interior_loot.c:19
-Target	0x28	obj	SIZE	sizeof(Target) (variant of 6 simple types)	Mods/Coop/native/netplay.c:61
-PlayerInput	0x104	obj	AimInput	aim input block at +0x104	Mods/Coop/native/netplay/04_aim.c:248
-PlayerInput	0x30	obj	AimInputLen	length of aim input block (0x30)	Mods/Coop/native/netplay/04_aim.c:249
-Component	0x18	ptr	NodeComponent	node + 0x18 = component, shared header first	Mods/Coop/native/netplay/17_map_watch.c:8
-PositionComponent	0x10	float	XY	x,y floats at +0x10	Mods/Coop/native/netplay/16_map_probe.c:11
-WorldMapDepthComponent	0x10	int	Depth	depth	Mods/Coop/native/netplay/20_map_spawn.c
-TacticsWorld	0x1b70	float	TimeScale	time scale written each frame; dt multiplier	docs/EXE_NOTES.md
+ActionDef	0x110	u32	TargetTypeMask	bit mask of allowed target types	docs/MULTIPLAYER.md:34
+Actor	0x90	int	ActionPoints	AP; AI order executor writes 0 directly bypassing RequestAction	docs/MULTIPLAYER.md:103
 Actor	0xe0	float	AimAngleX	aim angle (+0xe0/+0xe4)	docs/EXE_NOTES.md:176
 Actor	0xe4	float	AimAngleY	aim angle	docs/EXE_NOTES.md:176
 Actor	0xf8	obj	SightLine	sight line	docs/EXE_NOTES.md:176
+Actor	0x1b4	int	ActionFreeIndex	actor is free when < 0	docs/MULTIPLAYER.md:36
+Actor	0x1b8	obj	ActionQueue	deque of {index, Target, flag}, element size 0x38	docs/MULTIPLAYER.md:37
+Actor	0x1d8	int	ActionFreeFlag	actor is free when == 0	docs/MULTIPLAYER.md:36
+Actor	0x288	str	WeaponName	weapon name (or +0x268)	Mods/Coop/native/netplay/03_log_sync.c:686
+Actor	0x320	u8	AlertFlag	only alerted units join a faction turn	docs/MULTIPLAYER.md:257
+ActorSimulator	0x8	ptr	Registry	simulator registry S; faction turn-end object = [S+8+8*[0xea9068]]	docs/MULTIPLAYER.md:56
+ActorSimulator	0x10	ptr	World	TacticsWorld	docs/MULTIPLAYER.md:55
+AiOrder	0x158	obj	TargetPoint	Target variant 1 (point) of AI order	docs/MULTIPLAYER.md:43
+AiOrder	0x178	obj	TargetEntity	Target variant 2 (entity id) of AI order	docs/MULTIPLAYER.md:44
+AiOrder	0x180	obj	TargetList	Target variant 5 (list) of AI order	docs/MULTIPLAYER.md:47
+AiOrder	0x198	int	ActionIndex	action index of the order	docs/MULTIPLAYER.md:53
+AiState	0x210	int	State	AI planning state; 0 = no orders	docs/MULTIPLAYER.md:247
+AiState	0x214	ptr	Actor	AI planning actor	docs/MULTIPLAYER.md:247
+AimState	0x6d	u8	AngleValid	angle valid	docs/history/MULTIPLAYER_LOG.md:112
+AimState	0xc8	u8	LineShown	aim line shown	docs/history/MULTIPLAYER_LOG.md:112
+Camera	0xac	int	SequenceActiveA	IsCameraSequenceActive = +0xac or +0xdc	docs/EXE_NOTES.md:92
+Camera	0xdc	int	SequenceActiveB	IsCameraSequenceActive = +0xac or +0xdc	docs/EXE_NOTES.md:92
+CogRecord	0x48	obj	Entries	40-byte entries	docs/MULTIPLAYER_MAP.md:366
+CogRecord	0x90	obj	CogSet	cog set: open addressing; +0x18 end index, +0x20 metadata bytes, +0x28 32-byte std::string slots	docs/MULTIPLAYER_MAP.md:367
+Component	0x18	ptr	NodeComponent	node + 0x18 = component, shared header first	Mods/Coop/native/netplay/17_map_watch.c:8
+Controller	0x48	ptr	SdlHandle	SDL gamepad handle in the controller list	docs/MODDING.md:303
+CrewEntry	0x20	int	WeaponId	equipped weapon item id; roster entry stride 0x58	docs/MULTIPLAYER_MAP.md:360
+CrewEntry	0x24	int	UtilityItem1	utility slot items +0x24..+0x30	docs/MULTIPLAYER_MAP.md:362
+CrewEntry	0x50	u8	SkipDeploy	entries with +0x50 set are skipped when filling an empty deploy list	docs/MULTIPLAYER_MAP.md:165
+CrewRecord	0x24	int	UtilitySlot	crew utility slot written by EquipU	docs/MULTIPLAYER_MAP.md:330
+CrewRecord	0x88	int	PersonalUpgradeLevel	personal upgrade level+1	docs/MULTIPLAYER_MAP.md:333
+CrewRecord	0x1f0	str	JobName	job name string (guess)	docs/MULTIPLAYER_MAP.md:334
+CrewSelectUi	0x38	ptr	JobUi	JobUI child pointer	docs/MULTIPLAYER_MAP.md:227
+CrewState	0x18c	int	Fragments	fragments	Mods/Coop/native/netplay/24_gop_progress.c:14
+CrewState	0x260	obj	Inventory	inventory (InvFind, EquipHat)	Mods/Coop/native/netplay/24_gop.c
+CrewState	0x368	obj	Roster	crew vector (+0x368/+0x370), 0x58-byte entries, persona name std::string at +0	docs/MULTIPLAYER_MAP.md:446
+CrewState	0x7e0	obj	CogRecords	cog records (CogRec)	Mods/Coop/native/netplay/24_gop.c:34
+DaySim	0x39	u8	AdvanceDay	when set, Day update increments GameState day	docs/MULTIPLAYER_MAP.md:453
+Encounter	0x10	str	MissionName	mission name string	docs/MULTIPLAYER_MAP.md:443
+Encounter	0x150	int	PopupFlag	!= 0 shows popup instead of starting	docs/MULTIPLAYER_MAP.md:443
+EntityManager	0x58	int	EntityIdCounter	ids from 0x742db0 = ++[entityManager+0x58]; entityManager = world+0x1c48	docs/history/MULTIPLAYER_LOG.md:240
+EntityStore	0xd0	obj	Entities	unordered_map of entities	docs/MULTIPLAYER_MAP.md:437
+Events	0x1688	obj	ActionStartedSignal	ActionStarted signal	docs/MULTIPLAYER.md:243
 GameConstants	0x84	int	SaveRestorePoints	default 2	docs/EXE_NOTES.md
+GameState	0xb0	int	Mode	3 = battle reloaded from in-memory save	docs/history/MULTIPLAYER_LOG.md:23
+GameState	0xb4	int	SaveRequested	set to request a save; written by 0xccc00, 0x293c90, Coop menu session	docs/MULTIPLAYER_MAP.md:289
+GameState	0xc0	obj	BattleLevel	battle level	docs/MULTIPLAYER.md:262
+GameState	0xe8	obj	MapLevel	map level	docs/MULTIPLAYER.md:262
+GameState	0x110	int	LevelKind	0-1 battle, 2-3 map	docs/MULTIPLAYER.md:262
+GameState	0x1fc	int	Day	current day (GameState = [DaySim+0x10], persistent)	docs/MULTIPLAYER_MAP.md:453
 GameState	0x4b8	obj	RestorePoints	HasRestorePoint(state+0x4b8)	docs/EXE_NOTES.md
 GameState	0xf08	obj	CheckpointRequest	Lua SaveCheckpoint request	docs/EXE_NOTES.md
-CrewState	0x260	obj	Inventory	inventory (InvFind, EquipHat)	Mods/Coop/native/netplay/24_gop.c
-CrewState	0x7e0	obj	CogRecords	cog records (CogRec)	Mods/Coop/native/netplay/24_gop.c:34
-CrewState	0x18c	int	Fragments	fragments	Mods/Coop/native/netplay/24_gop_progress.c:14
-WorldMapSimulator	0x3d8	obj	BehaviorSim	WorldMapBehaviorSimulator	Mods/Coop/native/netplay/19_map_enemies.c:13
+GameState	0xf68	obj	FailCheckpoints	script checkpoints loaded by the objective fail popup	docs/EXE_NOTES.md:136
+IngameSystemState	0xa0	obj	MissionData	mission data pointer (0xca280: rdi = state+0xa0)	Mods/Coop/native/netplay/21_map_mission.c:21
+IngameSystemState	0x5a0	obj	MissionCrew	mission crew	Mods/Coop/native/netplay/21_map_mission.c:22
+ItemPanel	0x78	int	Dirty	dirty flag set by SetItems; refresh-if-dirty reads it	docs/MULTIPLAYER_MAP.md:212
+JobUi	0x90	obj	PendingToggles	pending job/cog set (hash map)	docs/MULTIPLAYER_MAP.md:334
+Level	0x428	obj	QuitSignal	signal fired by pause 'quit' yes (FireSignal 0xcfb10)	docs/MULTIPLAYER.md:262
+LoadoutUI	0x18	ptr	CrewSelect	crewselect UI (size 0x198)	docs/MULTIPLAYER_MAP.md:226
+LoadoutUI	0x20	ptr	ItemInventoryPopup	item_inventory_popup UI (size 0x368)	docs/MULTIPLAYER_MAP.md:226
+LoadoutUI	0x28	ptr	EquipmentUi	EquipmentUI (size 0x1d8)	docs/MULTIPLAYER_MAP.md:227
+LoadoutUI	0x30	ptr	JobUi	JobUI (size 0x228)	docs/MULTIPLAYER_MAP.md:226
+LoadoutUI	0x40	int	Shown	shown flag (guess); SetupBack sets 0	docs/MULTIPLAYER_MAP.md:190
+LoadoutUI	0x68	ptr	CrewState	CrewState pointer 	docs/MULTIPLAYER_MAP.md:207
+LoadoutUI	0x88	ptr	BackCallback	callback invoked by SetupBack via vfunc+0x10 with false	docs/MULTIPLAYER_MAP.md:189
+LoadoutUI	0xd0	str	Persona	persona std::string 	docs/MULTIPLAYER_MAP.md:207
+LoadoutUI	0xd8	obj	Crew	crew vector kept by the UI	docs/MULTIPLAYER_MAP.md:446
+LogosSystemState	0x18	int	MovieIndex	movie index; at count a new MainMenuState is created	docs/EXE_NOTES.md:115
+MainMenuState	0xa0	int	LoadRequested	auto-load: if set (or debug flag and not +0xa1) calls LoadingGame	docs/EXE_NOTES.md:119
+MainMenuState	0xa1	u8	CtorFlag	4th ctor arg r9b	docs/EXE_NOTES.md:116
+MainMenuState	0xa2	u8	LoadQueued	set to 1 after LoadingGame queues its task	docs/EXE_NOTES.md:121
+MapScene	0x488	obj	MissionSignal	mission signal; scene = [[mapSim+0x340]+0x10]	Mods/Coop/native/netplay/21_map_mission.c:12
+MapScene	0x548	obj	EncounterSignal	bar/roaming entry signal	docs/history/MULTIPLAYER_LOG.md:993
+MapScene	0xae8	obj	DepthChangedSignal	signal -> Lua OnPlayerDepthChanged	docs/MULTIPLAYER_MAP.md:452
+MapScene	0xbcc	float	CameraTargetX	camera target = pos (+0xbd0 y)	docs/MULTIPLAYER_MAP.md:438
+MapScene	0xc90	obj	EntityStore	entity store, tables by component type id	docs/MULTIPLAYER_MAP.md:437
+MapScene	0xce8	int	EntityIdCounter	id = ++[scene+0xce8], never reused	docs/MULTIPLAYER_MAP.md:450
+MapScene	0xd08	obj	SequenceList	first not-done sequence range [+0xd08,+0xd10)	docs/history/MULTIPLAYER_LOG.md:1040
+MapScene	0xd88	obj	ExitToMap	exit to map	Mods/Coop/native/netplay/29_interior.c:38
+MapScene	0xe18	int	PlayerEntityId	player entity id	docs/MULTIPLAYER_MAP.md:437
+MapScene	0xed0	float	SecondsSinceEntry	seconds since map entry	docs/MULTIPLAYER_MAP.md:438
+MapUi	0x50	obj	LoadoutUi	persistent LoadoutUI member (ctor 0x1ab070)	docs/MULTIPLAYER_MAP.md:207
+MapUi	0x60	obj	LootUi	loot_ui member	docs/MULTIPLAYER_MAP.md:209
+MapUi	0x80	obj	MissionInfoUi	mission_info_ui member	docs/MULTIPLAYER_MAP.md:199
+MapUi	0xa0	obj	PauseUi	PauseUI member	docs/MULTIPLAYER_MAP.md:209
+MapUi	0xc0	obj	Hud	map UI HUD	Mods/Coop/native/netplay/28_map_status.c:9
+MissionInfoUi	0x20	int	Shown	shown flag	docs/MULTIPLAYER_MAP.md:199
+MissionRequest	0x0	str	Mission	mission name string	docs/MULTIPLAYER_MAP.md:445
+MissionRequest	0x40	int	EncounterId	encounter id	docs/MULTIPLAYER_MAP.md:445
+MissionRequest	0x44	float	Threat	threat (0x6a03e0)	docs/MULTIPLAYER_MAP.md:445
+MissionRequest	0x48	u8	Immediate	0 = queued at state+0x300, +0x528 = 1	docs/MULTIPLAYER_MAP.md:445
+MissionState	0x668	obj	PickupEntities	entity container used by EntityRemoveFromState	docs/MULTIPLAYER_MAP.md:413
+MissionState	0x2060	obj	LootVector	loot vector, stride 0x58, collected byte +0x50	docs/MULTIPLAYER_MAP.md:414
+OutcomeSimulator	0x60	obj	StateCopy	state copy used for preview	docs/MULTIPLAYER.md:252
+PauseUi	0x88	int	Open	open flag	docs/MULTIPLAYER_MAP.md:210
+PlayerInput	0x30	obj	AimInputLen	length of aim input block (0x30)	Mods/Coop/native/netplay/04_aim.c:249
+PlayerInput	0x104	obj	AimInput	aim input block at +0x104	Mods/Coop/native/netplay/04_aim.c:248
+PlayerTurnSimulator	0x18	ptr	Selection	selection object; [+0x40] = selected actor	docs/MULTIPLAYER.md:146
+PlayerTurnSimulator	0x30	ptr	SelectedAction	selected action	docs/MULTIPLAYER.md:147
+PlayerTurnSimulator	0x34	int	TurnDoneFlag	0 during crew turn end	docs/history/MULTIPLAYER_LOG.md:387
+PositionComponent	0x10	float	XY	x,y floats at +0x10	Mods/Coop/native/netplay/16_map_probe.c:11
+PositionComponent	0x18	float	HeadingX	heading unit vector x (+0x1c y)	docs/MULTIPLAYER_MAP.md:438
+PositionComponent	0x90	int	SnapFlag	-2 = no interpolation (snap)	docs/MULTIPLAYER_MAP.md:440
+RigidPhysicsComponent	0x38	ptr	Body	b2Body*	docs/MULTIPLAYER_MAP.md:439
+RigidPhysicsComponent	0x40	float	VelocityX	velocity x units/s (+0x44 y)	docs/MULTIPLAYER_MAP.md:438
+RigidPhysicsComponent	0x59	u8	Dirty	1 = copy PositionComponent into the body	docs/MULTIPLAYER_MAP.md:439
+SCENE	0x1078	int	PlayerDepth	player sim writes it via SetEntityDepth on Q/E	Mods/Coop/native/netplay/20_map_spawn.c:22
+Sequence	0x8	int	Segment	segment	docs/EXE_NOTES.md:97
+Sequence	0xc	u32	Flags	flags; bit 0x40000 = done (SEQ_DONE_FLAG)	Mods/Coop/native/netplay/33_interior_conv.c:10
+Sequence	0x44	u8	SkipRequested	set by RequestSkip when flags & 0xa	docs/history/MULTIPLAYER_LOG.md:483
+Sequence	0x68	int	ConvState	conversation line state (2 shown waiting, 3 -> 4)	docs/history/MULTIPLAYER_LOG.md:486
+Sequence	0x88	int	ConvLine	conversation line number	docs/history/MULTIPLAYER_LOG.md:486
+Sequence	0x90	obj	Skip	sequence skip	Mods/Coop/native/netplay/33_interior_conv.c:11
+Sequence	0x98	int	ConvSayDone	set when Say ends / answer given	docs/history/MULTIPLAYER_LOG.md:608
+SequenceSimulator	0x10	ptr	Sequences	vector<unique_ptr<Sequence>>; only the first is processed per frame (object 0x38 bytes)	docs/EXE_NOTES.md:96
+SequenceWait	0x68	float	Timer	wait timer	docs/EXE_NOTES.md:99
+Services	0x10	ptr	CrewState	CrewState; roster vector +0x368/+0x370	docs/MULTIPLAYER_MAP.md:462
+Services	0x18	ptr	Wallet	wallet int*; value = *(int*)*[owner+0x18]	docs/MULTIPLAYER_MAP.md:462
+Services	0x20	ptr	MoneySignal	signal target fired on money change	docs/MULTIPLAYER_MAP.md:462
+SlotWidget	0x7e8	ptr	SlotRecord	loadout slot record; cleared by SlotRecordClear	docs/MULTIPLAYER_MAP.md:196
+SpawnGroupDef	0x320	int	MaxCrew	max crew deployed from the spawn group	docs/MULTIPLAYER_MAP.md:165
+TacticsTargetUI	0x20	obj	AimState	AimState s	docs/history/MULTIPLAYER_LOG.md:112
+TacticsTargetUI	0xf0	int	Mode	mode variant (2 = aim)	docs/history/MULTIPLAYER_LOG.md:111
+TacticsTargetUI	0xfc	int	ActorId	aiming actor id	docs/history/MULTIPLAYER_LOG.md:112
+TacticsTargetUI	0x100	int	ActionIndex	aiming action index	docs/history/MULTIPLAYER_LOG.md:112
+TacticsTargetUI	0x1b0	int	CursorNode	node under cursor, -1 none	docs/history/MULTIPLAYER_LOG.md:210
+TacticsWorld	0x388	obj	SkinnedSim	passed to Skinned 0x57c4d0 per frame	docs/MULTIPLAYER.md:240
+TacticsWorld	0x398	ptr	InteractableSimulator	world -> InteractableSimulator (0x4810dd)	Mods/Coop/native/netplay/34_interior_loot.c:19
+TacticsWorld	0x3f8	obj	PoseSim	passed to ActorPose 0x37c100 per frame	docs/MULTIPLAYER.md:240
+TacticsWorld	0x468	ptr	ConversationSimulator	world -> ConversationSimulator	Mods/Coop/native/netplay/33_interior_conv.c:9
+TacticsWorld	0x4b0	ptr	TimeSimulator	cached TimeSimulator	docs/EXE_NOTES.md:91
+TacticsWorld	0x960	obj	TacticsTargetUi	TacticsTargetUI object ([game+0x960])	docs/history/MULTIPLAYER_LOG.md:111
+TacticsWorld	0x1b70	float	TimeScale	time scale written each frame; dt multiplier	docs/EXE_NOTES.md
+TacticsWorld	0x1c34	obj	Camera	camera used by Skinned culling	docs/MULTIPLAYER.md:240
+TacticsWorld	0x1c48	obj	Store	entity/component storage (actors, interactables, anims)	Mods/Coop/native/netplay/34_interior_loot.c:18
+TacticsWorld	0x1cc8	ptr	NodeVectorPtr	pointer TO the cursor node vector (first=[p], last=[p+8])	docs/history/MULTIPLAYER_LOG.md:226
+TacticsWorld	0x1ed4	ptr	SelectedActor	selected actor (alternative to PTS selection)	docs/MULTIPLAYER.md:146
+Target	0x28	obj	SIZE	sizeof(Target) (variant of 6 simple types)	Mods/Coop/native/netplay.c:61
+TimeSimulator	0x8	ptr	World	world (object size 0x20)	docs/EXE_NOTES.md:90
+TimeSimulator	0x10	float	SlowMoMultiplier	slow-mo multiplier	docs/EXE_NOTES.md:90
+TimeSimulator	0x14	float	SlowMoDuration	slow-mo duration	docs/EXE_NOTES.md:90
+TimeSimulator	0x18	float	SlowMoElapsed	slow-mo elapsed	docs/EXE_NOTES.md:90
+TurnManager	0x18	ptr	TurnState	turn state object	docs/MULTIPLAYER.md:250
+TurnState	0x4	int	Round	round number	docs/MULTIPLAYER.md:250
+TurnState	0x8	obj	FactionNames	vector of 32-byte std::string faction names (+0x08..+0x18)	docs/MULTIPLAYER.md:250
+TurnState	0x20	int	CurrentIndex	current faction index	docs/MULTIPLAYER.md:250
+TurnState	0x24	int	Done	faction done flag	docs/MULTIPLAYER.md:250
+TurnState	0x28	obj	TurnUnits	turn's units vector (+0x28..+0x30)	docs/MULTIPLAYER.md:250
+TurnState	0x48	obj	StillToAct	vector<int> of units still to act	docs/MULTIPLAYER.md:102
+Widget	0x2c0	u32	Flags	bit 4 = hidden	docs/MULTIPLAYER.md:177
+WorldMapActorComponent	0x34	float	TargetX	target (+0x38 y), speed +0x3c, has-target +0x40, stopped +0x50	docs/MULTIPLAYER_MAP.md:440
+WorldMapDepthComponent	0x10	int	Depth	depth	Mods/Coop/native/netplay/20_map_spawn.c
+WorldMapSimulator	0x308	obj	PositionSim	Position sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x320	obj	CameraSim	Camera sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x328	obj	SequenceSim	Sequence sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x330	obj	EntitySim	BaseEntity / WorldMapEntitySimulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x338	obj	PlayerSim	WorldMapPlayer sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x340	ptr	EncSim	encSim; encSim+0x10 = map scene	Mods/Coop/native/netplay/25_map_loot.c:13
+WorldMapSimulator	0x358	obj	DaySim	Day sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x360	obj	FowSim	Fow sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x370	obj	WorldTextSim	WorldText sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x378	obj	QuestSim	Quest sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x388	obj	AudioSim	Audio sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x398	obj	ConversationSim	Conversation sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x3a0	obj	TutorialPopUpSim	TutorialPopUp sub-simulator	docs/MULTIPLAYER_MAP.md:449
 WorldMapSimulator	0x3a8	obj	ScriptSim	WorldMapScriptSimulator	Mods/Coop/native/netplay/19_map_enemies.c:14
+WorldMapSimulator	0x3b0	obj	CordonSim	Cordon sub-simulator (inline)	docs/MULTIPLAYER_MAP.md:449
 WorldMapSimulator	0x3b8	obj	EnemySim	WorldMapEnemySimulator	Mods/Coop/native/netplay/19_map_enemies.c:11
 WorldMapSimulator	0x3c0	obj	MovementSim	WorldMapMovementSimulator	Mods/Coop/native/netplay/19_map_enemies.c:12
-Actor	0x288	str	WeaponName	weapon name (or +0x268)	Mods/Coop/native/netplay/03_log_sync.c:686
+WorldMapSimulator	0x3c8	obj	RigidPhysicsSim	RigidPhysics sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x3d8	obj	BehaviorSim	WorldMapBehaviorSimulator	Mods/Coop/native/netplay/19_map_enemies.c:13
+WorldMapSimulator	0x3e0	ptr	Death	WorldMapDeath sub-simulator; scene = [[sim+0x3e0]+0x10]	docs/MULTIPLAYER_MAP.md:437
+WorldMapSimulator	0x3e8	obj	ShipAudioSim	ShipAudio sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x3f0	obj	MusicSim	Music sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x400	obj	TutorialSim	Tutorial sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x408	obj	WhirlpoolSim	Whirlpool sub-simulator	docs/MULTIPLAYER_MAP.md:449
+WorldMapSimulator	0x410	obj	BarkSim	Bark sub-simulator	docs/MULTIPLAYER_MAP.md:449

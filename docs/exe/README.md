@@ -16,7 +16,7 @@ Goal: never re-derive a fact. Every address we understand gets a name here; Ghid
   `GhidraProjects\exe\swh2_steam.exe` first; batch breaks on `(x86)` paths), then `gh.py apply`, `gh.py export`.
 - Headless only; the user's Ghidra GUI may open the same project when no script runs (project lock).
 
-## Export (grep these, never read whole) — `C:\Users\user\GhidraProjects\export\`
+## Export (87k functions, 73 MB; grep these, never read whole) — `C:\Users\user\GhidraProjects\export\`
 - `decomp/rXXXX.c` — pseudo-C of every function, file = RVA >> 16 (0x1adae0 -> `r001a.c`). Function header line:
   `//// 0x<rva> <name>`. Find: `grep -n "^//// 0x1adae0 " decomp/r001a.c`, then Read that range.
 - `functions.tsv` (rva name size callers callees thunk signature), `calls.tsv` (caller callee),
